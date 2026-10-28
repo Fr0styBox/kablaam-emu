@@ -1,0 +1,55 @@
+# kablaam-emu
+
+A hand-written NES emulator that plays real cartridge ROMs by reproducing the console's observable behavior.
+
+## Language
+
+### Code ownership
+
+**Core**:
+The emulation itself (CPU, PPU, APU, bus, cartridge and mappers), written by hand by the project's author, test-first.
+_Avoid_: engine, backend
+
+**Tooling**:
+Everything that reads or drives the Core without changing how it emulates: save states, the debugger UI, the frontend. Agents may write Tooling.
+_Avoid_: extras, add-ons
+
+**Frontend**:
+The Tooling that presents the Core to a player: window, frame drawing, controller input, audio output.
+_Avoid_: UI, shell, host
+
+### Working method
+
+**Unit of work**:
+A small, nameable slice of Core behavior (e.g. "LDA addressing modes", "PPUCTRL register") worked through one test at a time.
+_Avoid_: task, story, feature
+
+**Test list**:
+The full set of tests an agent proposes for a Unit of work before the first one is written.
+_Avoid_: test plan, spec
+
+**Test-ROM harness**:
+The headless runner that executes community test ROMs against the Core and checks their reported result.
+_Avoid_: integration suite, ROM runner
+
+**Game acceptance check**:
+A check that one of the target games is playable on the Core.
+_Avoid_: playtest, smoke test
+
+### Emulation
+
+**Behavioral emulation**:
+Reproducing what the NES does as seen by software, not how its circuits do it; signal-level detail is modeled only when a game's behavior depends on it.
+_Avoid_: circuit emulation, hardware-accurate
+
+**Target game**:
+One of the four games that define done: Metroid, The Legend of Zelda, Final Fantasy, Super Mario Bros. 3.
+_Avoid_: test game
+
+**Battery save**:
+Cartridge memory a game expects to persist across power cycles, as Zelda and Final Fantasy use.
+_Avoid_: SRAM save (ambiguous with Save state)
+
+**Save state**:
+A Tooling snapshot of the entire emulated machine at an instant, restorable later.
+_Avoid_: snapshot, quicksave, savegame

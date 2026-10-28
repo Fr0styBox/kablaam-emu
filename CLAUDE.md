@@ -1,0 +1,38 @@
+# kablaam-emu
+
+NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GLOSSARY.md` for terms (**Core**, **Tooling**, **Unit of work**, ...).
+
+## Agent working rules
+
+### Core vs Tooling
+
+- **Core** (CPU, PPU, APU, bus, cartridge, mappers) is hand-written by the author. Agents never edit Core's non-test files.
+- **Tooling** (Frontend, Save states, debugger UI) may be agent-written. Tooling reads and drives the Core; it never changes how it emulates.
+- Core keeps each component's state in plain exported structs, so Tooling can serialize and inspect it without Core changes.
+
+### Test-first loop
+
+1. The author picks a **Unit of work**.
+2. The agent proposes the full **Test list** for it, recorded on the issue as a checklist.
+3. The agent writes **one** failing test; the author writes Core code until it passes; repeat.
+4. Agents edit only `_test.go` files and test helpers. Refactoring after green is the author's call. Agents review implementation code only when asked.
+
+### Teaching Go
+
+- Tests use the standard library only (`testing`, table-driven style); no testify or other assertion libraries.
+- When a test uses a Go feature the author may not have met yet, briefly explain it.
+- When asked to review, flag non-idiomatic Go as well as bugs.
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked in GitHub Issues on `seanscott00/kablaam-emu` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
