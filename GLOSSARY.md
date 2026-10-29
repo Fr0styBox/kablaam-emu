@@ -73,7 +73,7 @@ Reproducing what the NES does as seen by software, not how its circuits do it; s
 _Avoid_: circuit emulation, hardware-accurate
 
 **Target game**:
-One of the four games that define done: Metroid, The Legend of Zelda, Final Fantasy, Super Mario Bros. 3.
+One of the five games that define done: Super Mario Bros., Metroid, The Legend of Zelda, Final Fantasy, Super Mario Bros. 3.
 _Avoid_: test game
 
 **Mapper**:

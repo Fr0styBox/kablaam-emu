@@ -13,6 +13,7 @@ How a **Target game** is proven playable. Decided in [Game acceptance check appr
 
 A route covers the hardware demands of its game, not the whole game:
 
+- **Super Mario Bros.**: title → 1-1 with a steady status bar (sprite-0 split) and horizontal scrolling → down the pipe to the underground bonus room and back out → grab a power-up → flagpole → 1-2 starts.
 - **Metroid**: title → start → Brinstar with horizontal and vertical scrolling (runtime mirroring switch) → collect the Morph Ball → enter a password from the title screen.
 - **The Legend of Zelda**: create a save file with name entry → overworld scrolling with a steady status bar (sprite-0 split) → enter a cave and Level 1 → save and quit → power-cycle → the save loads (**Battery save**).
 - **Final Fantasy**: create the party → Coneria dialogue box and screen wipe (cycle-counted raster effects) → one battle → save at the inn → power-cycle → the save loads.
@@ -20,7 +21,7 @@ A route covers the hardware demands of its game, not the whole game:
 
 ## As Gates
 
-- During the milestone, the **checklist** is the Gate. It's a task list on the milestone issue, ticked off during the recorded run.
+- During the milestone, the **checklist** is the Gate. It's a task list on the milestone's Gate issue (see `docs/plan/milestones.md`), ticked off during the recorded run.
 - When the milestone closes, the **Replay** joins `TestGames`. It stays a Gate for every later milestone.
 
 ## ROM dumps

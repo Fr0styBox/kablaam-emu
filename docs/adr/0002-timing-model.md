@@ -1,6 +1,6 @@
 # Timing model: instruction-stepped catch-up with exact Dot timekeeping
 
-The CPU executes one whole instruction, then the PPU catches up 3 Dots per CPU cycle and the APU one step per CPU cycle (OAM DMA counts as 513/514 stalled CPU cycles). The PPU keeps exact Scanline/Dot time and fires its events on their exact Dot, but draws each visible Scanline whole when it reaches the Scanline's start; sprite 0 hit is still flagged at its exact Dot. The CPU checks NMI/IRQ between instructions. This is the coarsest model that satisfies every Target game (see the "Hardware demands of the Target games" research), per ADR 0001: Final Fantasy needs exact CPU cycle counts, Zelda and SMB3 need splits on the right Scanline, and none needs per-Dot rendering or mid-instruction timing.
+The CPU executes one whole instruction, then the PPU catches up 3 Dots per CPU cycle and the APU one step per CPU cycle (OAM DMA counts as 513/514 stalled CPU cycles, and each DMC DMA sample fetch as 4). The PPU keeps exact Scanline/Dot time and fires its events on their exact Dot, but draws each visible Scanline whole when it reaches the Scanline's start; sprite 0 hit is still flagged at its exact Dot. The CPU checks NMI/IRQ between instructions. This is the coarsest model that satisfies every Target game (see the "Hardware demands of the Target games" research), per ADR 0001: Final Fantasy needs exact CPU cycle counts, Zelda and SMB3 need splits on the right Scanline, and none needs per-Dot rendering or mid-instruction timing.
 
 ## Considered Options
 

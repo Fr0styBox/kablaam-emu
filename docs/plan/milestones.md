@@ -1,0 +1,113 @@
+# Milestones
+
+The phased order the Core is built in, from an empty repo to all five **Target games** playable. Decided in [Milestone order](https://github.com/seanscott00/kablaam-emu/issues/11). Gate ROMs and their judges: `docs/agents/test-rom-harness.md`. Game routes: `docs/agents/game-acceptance-checks.md`.
+
+## On GitHub
+
+- Each milestone below is one **GitHub Milestone**. All of them exist from the start, each with a one-line description linking to its section here.
+- When the author starts a milestone, its issues are created:
+  - one **Gate issue**, whose task list is the milestone's Gates (ROMs, or for a game milestone, its route). It closes last, and the Milestone closes with it.
+  - one `ready-for-human` issue per **Unit of work**, holding its **Test list** (see `docs/agents/unit-tests.md`).
+  - one `ready-for-agent` issue per piece of **Tooling** the milestone needs.
+- One **GitHub Project** board spans all issues, using only the built-in Status field (Todo / In progress / Done), grouped by Milestone.
+- Tooling has no milestones of its own. Each piece is listed under the milestone that first needs it.
+- A Gate stays a Gate for every later milestone. Landmarks run but never fail (see the harness doc).
+
+## 1. CPU
+
+All 151 official opcodes, addressing modes, flags, stack, cycle counts, NMI/IRQ/BRK entry, behind the bus interface.
+
+- **Gates**: SingleStepTests `nes6502`, official opcodes (unit tests).
+- **Tooling**: none.
+
+## 2. Console + NROM
+
+iNES loader, NROM (PRG-ROM, 8 KiB PRG-RAM at $6000, CHR-ROM and CHR-RAM), `nes.Console` wiring, `Reset`, `Peek`, deterministic power-on.
+
+- **Gates**: nestest lines 1–5003 (golden log); `cpu_reset` ram_after_reset and registers (`$6000`).
+- **Landmarks**: nestest 5004+; instr_test-v5 singles 01–11 (they mix in unofficial opcodes).
+- **Tooling**: harness manifest, `cmd/fetchtestdata` and golden-log judge; `$6000` judge.
+
+## 3. PPU registers + VBL/NMI
+
+$2000–$2007 and mirrors, the VRAM read buffer, palette RAM and its mirroring, OAM via $2003/$2004, OAM DMA, the vblank flag and NMI, the frame counter, Scanline/Dot timekeeping.
+
+- **Gates**: `ppu_vbl_nmi` 01-vbl_basics; blargg_ppu_tests_2005 palette_ram, vram_access, sprite_ram (zero-page); `oam_read`.
+- **Landmarks**: `ppu_vbl_nmi` 02–03; `vbl_clear_time`.
+- **Tooling**: zero-page judge; nestest PPU columns switched on.
+
+## 4. PPU background
+
+Background fetch and drawing into the palette-index frame buffer, scrolling, nametable mirroring, left-column clipping.
+
+- **Gates**: Holy Mapperel, mapper-0 build (frame hash).
+- **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer).
+
+## 5. PPU sprites
+
+Sprite evaluation, 8x8 and 8x16 sprites, priority, sprite 0 hit at its exact Dot, the overflow flag.
+
+- **Gates**: sprite_hit_tests_2005 01–06, sprite_overflow_tests 1–2 (zero-page).
+- **Tooling**: none.
+
+## 6. APU timing
+
+Frame counter and frame IRQ, length counters, $4015 and $4017. No sound yet.
+
+- **Gates**: apu_test 1, 2, 3, 5; apu_reset; cpu_interrupts_v2 1-cli_latency; instr_timing 2-branch_timing.
+- **Landmarks**: apu_test 4 and 6 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack, see ADR 0002); instr_timing 1 (times unofficial opcodes).
+- **Tooling**: none.
+
+## 7. Super Mario Bros.
+
+Controller ports ($4016/$4017) and the first Game acceptance check.
+
+- **Gates**: the Super Mario Bros. route.
+- **Landmarks**: AccuracyCoin scorecard (it needs controller input).
+- **Tooling**: Frontend video and input, record mode, Replay files, `TestGames`; report-only judge.
+
+## 8. APU sound
+
+Pulse, triangle, noise and DMC channels, DMC DMA (ADR 0002), mixing, sample output.
+
+- **Gates**: apu_test 7-dmc_basics, 8-dmc_rates; the Super Mario Bros. Replay played back in the Frontend and judged by ear.
+- **Tooling**: Frontend audio and pacing (see "Emulation pacing and audio/video sync" on the map).
+
+From here on, every game route is recorded with sound.
+
+## 9. MMC1
+
+The shift-register interface, PRG and CHR banking modes, runtime mirroring control, PRG-RAM enable.
+
+- **Gates**: MMC1 unit tests; Holy Mapperel, mapper-1 build; instr_test-v5 `official_only.nes`.
+- **Excluded**: `MMC1_A12` (an interactive demo with no result).
+- **Tooling**: none.
+
+## 10. Metroid
+
+- **Gates**: the Metroid route.
+- **Tooling**: none.
+
+## 11. The Legend of Zelda
+
+- **Gates**: the Zelda route, including the Battery save across a power cycle.
+- **Tooling**: Battery save files (see "Battery save handling" on the map).
+
+## 12. Final Fantasy
+
+- **Gates**: the Final Fantasy route.
+- **Tooling**: none.
+
+## 13. MMC3
+
+PRG and CHR banking, mirroring, PRG-RAM protect, the scanline IRQ counter (see "MMC3 IRQ clocking under the timing model" on the map).
+
+- **Gates**: MMC3 unit tests; mmc3_test_2 1, 2, 3, 5; Holy Mapperel, mapper-4 build.
+- **Landmarks**: mmc3_test_2 4-scanline_timing.
+- **Excluded**: mmc3_test_2 6 (the alternate MMC3 revision).
+- **Tooling**: none.
+
+## 14. Super Mario Bros. 3
+
+- **Gates**: the Super Mario Bros. 3 route.
+- **Tooling**: Save states, scheduled after this milestone's Gate; no Gate needs them, and record mode refuses them.

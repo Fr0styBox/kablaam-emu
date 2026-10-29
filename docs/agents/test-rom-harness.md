@@ -5,7 +5,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 ## Ownership and growth
 
 - The harness is **Tooling**, so agents write it outside the test-first loop, as `ready-for-agent` issues.
-- It grows one judge at a time. The first issue, opened when the nestest milestone starts, builds the manifest, `cmd/fetchtestdata` and the golden-log judge. The `$6000`, frame-hash and report-only judges each get their own issue when the first milestone that needs them starts. No judge is built ahead of time against Core APIs that don't exist yet.
+- It grows one judge at a time. The first issue, opened when the Console + NROM milestone starts, builds the manifest, `cmd/fetchtestdata` and the golden-log judge. The `$6000`, zero-page, frame-hash and report-only judges each get their own issue when the first milestone that needs them starts. No judge is built ahead of time against Core APIs that don't exist yet.
 
 ## Layout
 
@@ -26,7 +26,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 ## Gates and Landmarks
 
 - Every entry is a `Gate` or a `Landmark`.
-- A ROM enters the manifest as a `Gate` when its milestone **starts**, and is red until the milestone is done. Gates for later milestones are listed on their milestone issues, not in the manifest.
+- A ROM enters the manifest as a `Gate` when its milestone **starts**, and is red until the milestone is done. Gates for later milestones are listed in `docs/plan/milestones.md` and on their Gate issues, not in the manifest.
 - A `Landmark` runs. If it fails, it calls `t.Skip("Landmark: <reason>")` and never fails the run. If it passes, it shows as PASS and logs "Landmark now passes; consider promoting".
 - ROMs that a correct emulator *can't* pass are left out of the manifest, with a comment saying why (e.g. `mmc3_test_2` test 6, which tests the alternate MMC3 revision).
 
@@ -47,6 +47,12 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 - `$81`: run about 6 more frames (at least 100 ms), call `Console.Reset()`, and continue.
 - `$00` is a pass. Any other code is a fail, reported with the code and the null-terminated text at $6004.
 - Each entry has a **frame budget** (default 600 frames, about 10 s emulated; overridable per entry). Running past it is a fail that reports the $6004 text so far.
+
+### Zero-page (blargg 2005 PPU ROMs)
+
+- blargg_ppu_tests_2005 leaves its result at `$F0`; sprite_hit_tests_2005 and sprite_overflow_tests leave theirs at `$F8`.
+- Run the entry's frame budget, then `Peek` the result byte. `1` is a pass; any other value is a fail, reported with the value (the ROM's error code).
+- This lets these ROMs gate before the PPU renders, instead of being judged by frame hash.
 
 ### Frame hash (screen-only ROMs, Holy Mapperel)
 
@@ -71,7 +77,7 @@ Agents can't change the Core, so each of these becomes a Test-list item on the C
 - `Console.Reset()`: a soft reset.
 - `Console.Peek(addr) byte`: a read with no side effects (reading $2002 through the bus would clear vblank), used for $6000–$60FF and $02/$03.
 - An exported PPU frame counter that the harness watches to find frame boundaries.
-- NROM always maps 8 KiB of PRG-RAM at $6000.
+- NROM always maps 8 KiB of PRG-RAM at $6000, and supports 8 KiB of CHR-RAM when the header declares no CHR-ROM (the 2005 PPU ROMs need it).
 - Controller button state as an exported field.
 - **Determinism**: power-on RAM, PPU and register state are fixed values (zeros, apart from documented power-on registers). The Core has no randomness and no wall-clock input. Any future RAM randomization would be a Tooling option, off by default.
 
