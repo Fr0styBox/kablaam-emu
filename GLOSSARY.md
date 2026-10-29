@@ -72,6 +72,10 @@ _Avoid_: circuit emulation, hardware-accurate
 One of the four games that define done: Metroid, The Legend of Zelda, Final Fantasy, Super Mario Bros. 3.
 _Avoid_: test game
 
+**Mapper**:
+The cartridge hardware that maps the cartridge's PRG and CHR banks into the console's address spaces, identified by its iNES mapper number (NROM, MMC1, MMC3, ...).
+_Avoid_: MMC (names only Nintendo's chips), board
+
 **Battery save**:
 Cartridge memory a game expects to persist across power cycles, as Zelda and Final Fantasy use.
 _Avoid_: SRAM save (ambiguous with Save state)
