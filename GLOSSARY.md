@@ -79,3 +79,7 @@ _Avoid_: SRAM save (ambiguous with Save state)
 **Save state**:
 A Tooling snapshot of the entire emulated machine at an instant, restorable later.
 _Avoid_: snapshot, quicksave, savegame
+
+**Unofficial opcode**:
+One of the 105 CPU opcodes the 6502 designers left undocumented, which the hardware nonetheless executes; distinct from the 151 official opcodes.
+_Avoid_: illegal opcode, undocumented instruction
