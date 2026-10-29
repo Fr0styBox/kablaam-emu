@@ -24,6 +24,7 @@ Starting a milestone (breaking it into Units of work, the Gate issue, the Toolin
 
 ### Teaching Go
 
+- `docs/idiomatic-go.md` is the author's Go reference. Keep it current: when a Unit of work needs a Go concept it doesn't cover, add it; when the author struggles with a topic it covers, deepen that part. Keep its examples project-agnostic.
 - Tests use the standard library only (`testing`, table-driven style); no testify or other assertion libraries.
 - When a test uses a Go feature the author may not have met yet, briefly explain it.
 - When asked to review, flag non-idiomatic Go as well as bugs.
