@@ -18,6 +18,7 @@ NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GL
 4. Agents edit only `_test.go` files and test helpers. Refactoring after green is the author's call. Agents review implementation code only when asked.
 
 Test structure, fakes, the handoff and SingleStepTests rules: see `docs/agents/unit-tests.md`.
+Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.
 
 ### Teaching Go
 

@@ -1,0 +1,77 @@
+# Test-ROM harness
+
+How the **Test-ROM harness** runs community test ROMs against the Core. Decided in [Test-ROM harness design](https://github.com/seanscott00/kablaam-emu/issues/8). Which ROMs gate which phase: [Community test-ROM catalogue](https://github.com/seanscott00/kablaam-emu/issues/3).
+
+## Ownership and growth
+
+- The harness is **Tooling**, so agents write it outside the test-first loop, as `ready-for-agent` issues.
+- It grows one judge at a time. The first issue, opened when the nestest milestone starts, builds the manifest, `cmd/fetchtestdata` and the golden-log judge. The `$6000`, frame-hash and report-only judges each get their own issue when the first milestone that needs them starts. No judge is built ahead of time against Core APIs that don't exist yet.
+
+## Layout
+
+- `internal/testroms`: the **manifest**, a typed Go table with one entry per ROM (path, source URL, SHA-256, judge, `Gate` or `Landmark`, frame budget, optional input script). It also holds the fetch and cache logic.
+- `internal/testroms/harness_test.go`: the harness. It sees only exported Core identifiers, the same view as any other Tooling.
+- `cmd/fetchtestdata`: a thin `main` over `internal/testroms`.
+- `testdata/roms/<suite>/`: committed MIT/zlib ROMs (Holy Mapperel, AccuracyCoin, the SingleStepTests subset), each with its LICENSE file.
+- `testdata/cache/<suite>/`: fetched ROMs, gitignored. blargg's suites come from the `christopherpow/nes-test-roms` mirror pinned to a commit hash, and nestest comes from qmtpro. A file whose SHA-256 doesn't match is refused.
+- `testdata/out/`: gitignored. The harness writes PNGs here.
+
+## Running under go test
+
+- There is one `TestROMs`, with one `t.Parallel()` subtest per manifest entry, named `<suite>/<rom>` (e.g. `blargg/instr_test/01-basics`). Run one ROM with `-run TestROMs/nestest`.
+- The whole test skips under `-short`, so the unit-test loop stays fast.
+- A missing ROM calls `t.Skip("missing; run go run ./cmd/fetchtestdata")`.
+- An `*UnknownOpcodeError` from `Step` stops that ROM at once. Its message (opcode, PC, frames run) becomes the failure reason.
+
+## Gates and Landmarks
+
+- Every entry is a `Gate` or a `Landmark`.
+- A ROM enters the manifest as a `Gate` when its milestone **starts**, and is red until the milestone is done. Gates for later milestones are listed on their milestone issues, not in the manifest.
+- A `Landmark` runs. If it fails, it calls `t.Skip("Landmark: <reason>")` and never fails the run. If it passes, it shows as PASS and logs "Landmark now passes; consider promoting".
+- ROMs that a correct emulator *can't* pass are left out of the manifest, with a comment saying why (e.g. `mmc3_test_2` test 6, which tests the alternate MMC3 revision).
+
+## Judges
+
+### Golden log (nestest)
+
+- Set `CPU.PC = 0xC000` (automation mode) and run.
+- Before each instruction, compare PC, A, X, Y, P, SP and CYC with the matching `nestest.log` line. The PPU scanline/dot columns are compared only when the entry's PPU flag is on, which happens once the PPU milestone lands. Opcode bytes and disassembly text are ignored.
+- Stop at the first mismatch and show the expected and actual lines side by side.
+- Lines 1–5003 are the Gate. Lines 5004 and later are a separate Landmark subtest (unofficial opcodes).
+- Then assert `$02 == $03 == $00`.
+
+### `$6000` status (blargg)
+
+- Step until the signature `DE B0 61` appears at $6001–3. Before it appears, the status byte means nothing.
+- Then step until the status at $6000 is no longer `$80`.
+- `$81`: run about 6 more frames (at least 100 ms), call `Console.Reset()`, and continue.
+- `$00` is a pass. Any other code is a fail, reported with the code and the null-terminated text at $6004.
+- Each entry has a **frame budget** (default 600 frames, about 10 s emulated; overridable per entry). Running past it is a fail that reports the $6004 text so far.
+
+### Frame hash (screen-only ROMs, Holy Mapperel)
+
+- Run the entry's N frames, then take SHA-256 over the frame buffer (palette indices plus emphasis bits).
+- Expected hashes are **approved by a human**, never recorded automatically. If an entry has no hash, or the hash doesn't match, the harness writes the frame to `testdata/out/<name>.png` (using a fixed palette in the test helper), prints the actual hash, and fails. The author looks at the PNG and, if it shows a pass, pastes the hash into the manifest.
+
+### Report-only (AccuracyCoin)
+
+- Run the input script (press Start), run N frames, write `testdata/out/<name>.png`, and always `t.Skip("Landmark scorecard: see testdata/out/<name>.png")`.
+- If AccuracyCoin's RAM result layout is ever found, a pass-count judge can replace this one.
+
+## Input scripts
+
+- An entry may carry `Input []Press`, where each `Press` is `{Frame int; Buttons byte}` for player 1.
+- A press is applied at the start of its frame and held until the next press.
+
+## What the harness needs from the Core
+
+Agents can't change the Core, so each of these becomes a Test-list item on the Core **Unit of work** that first needs it:
+
+- `Console.Reset()`: a soft reset.
+- `Console.Peek(addr) byte`: a read with no side effects (reading $2002 through the bus would clear vblank), used for $6000–$60FF and $02/$03.
+- An exported PPU frame counter that the harness watches to find frame boundaries.
+- NROM always maps 8 KiB of PRG-RAM at $6000.
+- Controller button state as an exported field.
+- **Determinism**: power-on RAM, PPU and register state are fixed values (zeros, apart from documented power-on registers). The Core has no randomness and no wall-clock input. Any future RAM randomization would be a Tooling option, off by default.
+
+Free under the state rule (ADR 0003): setting `CPU.PC`, and reading the registers, the cycle count and the PPU scanline/dot.
