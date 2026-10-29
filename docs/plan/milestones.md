@@ -45,7 +45,7 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 
 ## 5. PPU sprites
 
-Sprite evaluation, 8x8 and 8x16 sprites, priority, sprite 0 hit at its exact Dot, the overflow flag.
+Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority (including sprites behind the background), sprite 0 hit at its exact Dot (also when behind the background), the overflow flag. The sprite limit must be in place before the first Replay is recorded, since frame hashes capture it.
 
 - **Gates**: sprite_hit_tests_2005 01–06, sprite_overflow_tests 1–2 (zero-page).
 - **Tooling**: none.
@@ -60,7 +60,7 @@ Frame counter and frame IRQ, length counters, $4015 and $4017. No sound yet.
 
 ## 7. Super Mario Bros.
 
-Controller ports ($4016/$4017) and the first Game acceptance check.
+Controller ports ($4016/$4017), with an unconnected port and the unused D1 line reading 0 (SMB1 ORs D0 and D1 of both ports, so anything else blocks Start on the title screen). Then the first Game acceptance check.
 
 - **Gates**: the Super Mario Bros. route.
 - **Landmarks**: AccuracyCoin scorecard (it needs controller input).
