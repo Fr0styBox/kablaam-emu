@@ -32,9 +32,35 @@ _Avoid_: test plan, spec
 The headless runner that executes community test ROMs against the Core and checks their reported result.
 _Avoid_: integration suite, ROM runner
 
+**Gate**:
+A test ROM or Game acceptance check that must pass for a milestone to count as done.
+_Avoid_: exit criteria, blocker
+
+**Landmark**:
+A test ROM the Core is not yet expected to pass, kept as a marker of a future accuracy upgrade.
+_Avoid_: stretch goal, known failure
+
 **Game acceptance check**:
 A check that one of the target games is playable on the Core.
 _Avoid_: playtest, smoke test
+
+### Time
+
+**CPU cycle**:
+One clock of the NES CPU; the unit instruction costs and DMA stalls are counted in.
+_Avoid_: tick, clock
+
+**Dot**:
+One clock of the PPU, three per CPU cycle; most visible dots produce a pixel, but not all dots do.
+_Avoid_: PPU cycle, pixel
+
+**Scanline**:
+One row of PPU time, 341 Dots long; 240 of them are visible.
+_Avoid_: line, row
+
+**Frame**:
+One full PPU pass of 262 Scanlines, beginning a new picture.
+_Avoid_: field
 
 ### Emulation
 
