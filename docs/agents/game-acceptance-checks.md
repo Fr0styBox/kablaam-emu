@@ -28,6 +28,16 @@ A route covers the hardware demands of its game, not the whole game:
 
 - Commercial ROMs are never committed. They live outside the repo (which sits under OneDrive) in the folder named by `KABLAAM_GAMES`.
 - Each game is pinned by the SHA-256 of one specific dump (revision). A ROM with the wrong hash is refused. If the variable is unset or a ROM is missing, `TestGames` calls `t.Skip` with a message saying what's missing.
+- The hash is **headerless**: strip the 16-byte iNES/NES 2.0 header, then hash PRG followed by CHR. Header bytes for the same game data differ between sources (No-Intro, GoodNES, the disassemblies), so a headered hash would refuse a good dump.
+- Pinned dumps, chosen in [Target game ROM revisions and hashes](https://github.com/seanscott00/kablaam-emu/issues/14) and [Super Mario Bros. ROM revision, hash and hardware demands](https://github.com/seanscott00/kablaam-emu/issues/17). Confirm each against your own dump the first time; the SHA-256 values have only one source.
+
+| Game | No-Intro dump | Headerless SHA-256 |
+|---|---|---|
+| Super Mario Bros. | `Super Mario Bros. (World)` | `fcb6a0ef3a20c19b356005fbb21dc8009563b1cb5a9aaebc8e9386b4a8c5912e` |
+| Metroid | `Metroid (USA)` | `649db8035018f2512ccea70aca6606c3b3a6988cd9ed43953b38dc5103dec7bb` |
+| The Legend of Zelda | `Legend of Zelda, The (USA)` (PRG0) | `085e5397a3487357c263dfa159fb0fe20a5f3ea8ef82d7af6a7e848d3b9364e8` |
+| Final Fantasy | `Final Fantasy (USA)` | `fa456d852372173ea31b192459ba1a2026f779df67793327ba6e132476c1d034` |
+| Super Mario Bros. 3 | `Super Mario Bros. 3 (USA) (Rev 1)` (PRG1) | `959fdd32c71735d6fb2bd16a646d39f4ee65623273dd035e6a968e991bd13ef8` |
 
 ## Replay files
 
