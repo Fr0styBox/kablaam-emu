@@ -5,7 +5,7 @@ The phased order the Core is built in, from an empty repo to all five **Target g
 ## On GitHub
 
 - Each milestone below is one **GitHub Milestone**. All of them exist from the start, each with a one-line description linking to its section here.
-- When the author starts a milestone, its issues are created:
+- When the author starts a milestone, its issues are created, following `docs/agents/milestone-kickoff.md`:
   - one **Gate issue**, whose task list is the milestone's Gates (ROMs, or for a game milestone, its route). It closes last, and the Milestone closes with it.
   - one `ready-for-human` issue per **Unit of work**, holding its **Test list** (see `docs/agents/unit-tests.md`).
   - one `ready-for-agent` issue per piece of **Tooling** the milestone needs.
@@ -18,15 +18,15 @@ The phased order the Core is built in, from an empty repo to all five **Target g
 All 151 official opcodes, addressing modes, flags, stack, cycle counts, NMI/IRQ/BRK entry, behind the bus interface.
 
 - **Gates**: SingleStepTests `nes6502`, official opcodes (unit tests).
-- **Tooling**: none.
+- **Tooling**: `cmd/fetchtestdata`, SingleStepTests data only.
 
 ## 2. Console + NROM
 
-iNES loader, NROM (PRG-ROM, 8 KiB PRG-RAM at $6000, CHR-ROM and CHR-RAM), `nes.Console` wiring, `Reset`, `Peek`, deterministic power-on.
+iNES loader, NROM (PRG-ROM, 8 KiB PRG-RAM at $6000, CHR-ROM and CHR-RAM), `nes.Console` wiring, `Reset` (a `cpu` Unit for the CPU's reset sequence, an `nes` Unit for the wiring), `Peek`, deterministic power-on.
 
 - **Gates**: nestest lines 1–5003 (golden log); `cpu_reset` ram_after_reset and registers (`$6000`).
 - **Landmarks**: nestest 5004+; instr_test-v5 singles 01–11 (they mix in unofficial opcodes).
-- **Tooling**: harness manifest, `cmd/fetchtestdata` and golden-log judge; `$6000` judge.
+- **Tooling**: harness manifest, `cmd/fetchtestdata` extended to test ROMs, and golden-log judge; `$6000` judge.
 
 ## 3. PPU registers + VBL/NMI
 

@@ -20,6 +20,7 @@ NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GL
 Test structure, fakes, the handoff and SingleStepTests rules: see `docs/agents/unit-tests.md`.
 Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.
 Game acceptance checks (routes, Replays, ROM dumps): see `docs/agents/game-acceptance-checks.md`.
+Starting a milestone (breaking it into Units of work, the Gate issue, the Tooling issues): see `docs/agents/milestone-kickoff.md`.
 
 ### Teaching Go
 

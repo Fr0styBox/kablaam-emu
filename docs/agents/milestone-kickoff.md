@@ -1,0 +1,54 @@
+# Milestone kickoff
+
+How a milestone from `docs/plan/milestones.md` is broken into issues when the author starts it. Decided in [Milestone kickoff: breaking a milestone into Units of work](https://github.com/seanscott00/kablaam-emu/issues/16).
+
+## The procedure
+
+1. The author says which milestone starts.
+2. The agent checks the milestone's Gates against its listed Tooling. If a Gate needs Tooling that isn't listed there (or is scheduled for a later milestone), the agent proposes moving or adding it, and updates `milestones.md` once approved.
+3. The agent proposes the breakdown in the session: each Unit of work's title and one-line scope, the Tooling issues, and the dependency edges between them. Nothing goes onto the tracker until the author approves it.
+4. The agent creates the issues (see **On the tracker**), then wires the edges in a second pass, once every issue has an id.
+
+## Sizing a Unit of work
+
+- A Unit introduces **one new mechanism** (e.g. "every addressing mode", "carry and overflow arithmetic"), plus whatever instructions or registers exercise it. Expect about 5–8 Units per milestone, each one feature branch of 10–30 table rows.
+- A Unit lives in **exactly one package**, so it has one `_test.go` home and one fake. Behavior that crosses components is split into one Unit per package. The wiring half is an `nes` Unit tested through the `Console`.
+- A Unit is done when its Test list is all ticked. For a CPU Unit, the last item is that SingleStepTests pass for each of its opcodes (see `docs/agents/unit-tests.md`).
+
+## Issue bodies
+
+- **Unit of work**: labelled `ready-for-human`, with the scope only. The Test list is proposed when the author picks the Unit (`CLAUDE.md`, *Test-first loop*), so it can reuse names that earlier Units approved.
+- **Tooling**: labelled `ready-for-agent`, with what it builds and which Gate or Unit needs it.
+- **Gate issue**: a task list of the milestone's Gates, as `milestones.md` lists them. The agent ticks a Gate only after it has seen it pass. The Gate issue closes last, once every Gate is ticked and every sub-issue is closed, and the GitHub Milestone closes with it.
+
+## On the tracker
+
+- Titles: `<package>: <Name>` for Units and Tooling (`cpu: Addressing modes`, `cmd/fetchtestdata: SingleStepTests data`); `Gate: <N>. <Milestone>` for the Gate issue.
+- Every issue is assigned to the milestone's GitHub Milestone.
+- The Gate issue is the parent. Units and Tooling are its sub-issues (see `docs/agents/issue-tracker.md`).
+- Order uses GitHub's native `blocked_by` edges, added only for real dependencies. Unit titles carry no numbers, and Units with no edge between them can be taken in either order.
+
+## Worked example: milestone 1 (CPU)
+
+| Unit | New mechanism | Opcodes |
+|---|---|---|
+| `cpu: Step and immediate loads` | `cpu.CPU`, `cpu.Bus`, `Step() (cycles, error)`, `*UnknownOpcodeError`, N/Z flags | LDA, LDX, LDY immediate |
+| `cpu: Addressing modes` | every addressing mode, page-cross cycles, dummy reads | LDA, LDX, LDY, STA, STX, STY in all modes |
+| `cpu: Transfers, flags and increments` | implied-mode operations | TAX, TAY, TXA, TYA, TSX, TXS, CLC, SEC, CLI, SEI, CLV, CLD, SED, INX, INY, DEX, DEY, NOP |
+| `cpu: Stack` | push and pull, P's B flag and bit 5 | PHA, PLA, PHP, PLP |
+| `cpu: ALU` | carry and overflow arithmetic (binary only: the NES has no decimal mode) | ADC, SBC, AND, ORA, EOR, CMP, CPX, CPY, BIT |
+| `cpu: Read-modify-write` | the double write, the accumulator form | ASL, LSR, ROL, ROR, INC, DEC |
+| `cpu: Branches and jumps` | taken and page-cross branch cycles, the JMP indirect page-wrap bug | BCC, BCS, BEQ, BMI, BNE, BPL, BVC, BVS, JMP, JSR, RTS |
+| `cpu: Interrupts` | NMI and IRQ entry between instructions, I-flag masking | BRK, RTI, the `NMI` and `IRQ` fields |
+
+Edges (blocker → blocked):
+
+- Step and immediate loads → Addressing modes
+- Addressing modes → Transfers, flags and increments; ALU; Read-modify-write; Branches and jumps
+- Transfers, flags and increments → Stack (TXS sets SP)
+- Stack → Branches and jumps (JSR, RTS) and Interrupts
+- Branches and jumps → Interrupts (RTI follows RTS)
+
+Tooling: `cmd/fetchtestdata: SingleStepTests data` blocks only the Gate issue. Build it first anyway; until then, the SingleStepTests items skip.
+
+The CPU reset sequence is not in this milestone: struct literals set up every test's starting state. It is a `cpu` Unit in milestone 2, alongside the `nes` Unit for `Console.Reset`.

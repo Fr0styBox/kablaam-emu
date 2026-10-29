@@ -5,7 +5,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 ## Ownership and growth
 
 - The harness is **Tooling**, so agents write it outside the test-first loop, as `ready-for-agent` issues.
-- It grows one judge at a time. The first issue, opened when the Console + NROM milestone starts, builds the manifest, `cmd/fetchtestdata` and the golden-log judge. The `$6000`, zero-page, frame-hash and report-only judges each get their own issue when the first milestone that needs them starts. No judge is built ahead of time against Core APIs that don't exist yet.
+- It grows one judge at a time. `cmd/fetchtestdata` first appears in the CPU milestone, fetching SingleStepTests data only. The first harness issue, opened when the Console + NROM milestone starts, builds the manifest, extends `cmd/fetchtestdata` to test ROMs, and adds the golden-log judge. The `$6000`, zero-page, frame-hash and report-only judges each get their own issue when the first milestone that needs them starts. No judge is built ahead of time against Core APIs that don't exist yet.
 
 ## Layout
 

@@ -42,7 +42,7 @@ The author commits at green. Agents never commit during the loop.
 ## SingleStepTests
 
 - The SingleStepTests JSON runs as an ordinary unit test in `cpu_test`: a loader with one subtest per case.
-- The last Test list item of each instruction's Unit of work is "SingleStepTests pass for its opcodes". Hand-written rows build the behavior first, and the suite then sweeps the edge cases.
+- For each instruction in a Unit of work, the last Test list item is "SingleStepTests pass for its opcodes". Hand-written rows build the behavior first, and the suite then sweeps the edge cases.
 - Gates per case: final registers, final RAM, the cycle count returned by `Step`, and the **sequence** of bus accesses (compared against the bus log). Per-cycle timing is ignored (ADR 0002).
 - Unofficial opcodes are Landmarks: the loader calls `t.Skip` with a reason like `unofficial opcode $XX: Landmark` (see [Unofficial opcode scope](https://github.com/seanscott00/kablaam-emu/issues/13)).
 - If the gitignored test-data cache is missing, the test calls `t.Skip` with a message naming the fetch command.
