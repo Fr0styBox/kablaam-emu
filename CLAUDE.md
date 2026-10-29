@@ -17,6 +17,8 @@ NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GL
 3. The agent writes **one** failing test; the author writes Core code until it passes; repeat.
 4. Agents edit only `_test.go` files and test helpers. Refactoring after green is the author's call. Agents review implementation code only when asked.
 
+Test structure, fakes, the handoff and SingleStepTests rules: see `docs/agents/unit-tests.md`.
+
 ### Teaching Go
 
 - Tests use the standard library only (`testing`, table-driven style); no testify or other assertion libraries.
