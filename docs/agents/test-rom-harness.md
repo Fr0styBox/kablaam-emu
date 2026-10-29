@@ -62,6 +62,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 
 - An entry may carry `Input []Press`, where each `Press` is `{Frame int; Buttons byte}` for player 1.
 - A press is applied at the start of its frame and held until the next press.
+- `Press` also carries an event (power cycle, reset, checkpoint) so **Replays** share the type. See `docs/agents/game-acceptance-checks.md`.
 
 ## What the harness needs from the Core
 

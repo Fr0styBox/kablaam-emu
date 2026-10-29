@@ -41,8 +41,12 @@ A test ROM the Core is not yet expected to pass, kept as a marker of a future ac
 _Avoid_: stretch goal, known failure
 
 **Game acceptance check**:
-A check that one of the target games is playable on the Core.
+A checklist route through one Target game that proves it playable: first by the author playing the route, then kept proven by its Replay.
 _Avoid_: playtest, smoke test
+
+**Replay**:
+A recorded sequence of player inputs, power cycles and resets that reproduces a session on the Core from power-on, without a player.
+_Avoid_: movie, TAS, demo
 
 ### Time
 
