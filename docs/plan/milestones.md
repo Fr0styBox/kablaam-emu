@@ -41,7 +41,7 @@ $2000–$2007 and mirrors, the VRAM read buffer, palette RAM and its mirroring, 
 Background fetch and drawing into the palette-index frame buffer, scrolling, nametable mirroring, left-column clipping.
 
 - **Gates**: Holy Mapperel, mapper-0 build (frame hash).
-- **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer).
+- **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer). A disassembler in any debugger slice is the trigger in ADR 0004 to move CPU opcode dispatch from a switch to an opcode table.
 
 ## 5. PPU sprites
 

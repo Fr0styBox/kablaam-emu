@@ -48,17 +48,40 @@ func (b *fakeBus) Write(addr uint16, v uint8) {
 	b.log = append(b.log, busAccess{Addr: addr, Value: v, Write: true})
 }
 
-// checkStep places program at start.PC, connects a fake bus and runs one Step.
-// It expects the CPU to end as start changed by want, after wantCycles cycles.
-func checkStep(t *testing.T, start cpu.CPU, program []uint8, want func(*cpu.CPU), wantCycles int) {
+// stepTest is one table row for an instruction test: a starting CPU and
+// memory, one Step, and the expected result.
+type stepTest struct {
+	name    string
+	start   cpu.CPU
+	mem     map[uint16]uint8 // bytes to place in memory besides the program
+	program []uint8          // placed at start.PC
+	want    func(c *cpu.CPU) // changes Step should make to start
+	cycles  int
+	wantMem map[uint16]uint8 // bytes Step should write; every other byte must stay the same
+	wantBus []busAccess      // expected bus log, in order; nil means not checked
+}
+
+// checkStep sets up tt's memory and program on a fake bus, runs one Step and
+// expects the CPU to end as tt.start changed by tt.want, after tt.cycles cycles,
+// and memory to end as it started changed by tt.wantMem.
+func checkStep(t *testing.T, tt stepTest) {
 	t.Helper()
 
 	bus := &fakeBus{}
-	copy(bus.mem[start.PC:], program)
+	for addr, v := range tt.mem {
+		bus.mem[addr] = v
+	}
+	copy(bus.mem[tt.start.PC:], tt.program)
+	start := tt.start
 	start.Connect(bus)
 
 	wantCPU := start
-	want(&wantCPU)
+	tt.want(&wantCPU)
+	wantCycles := tt.cycles
+	wantMem := bus.mem // arrays are values: this is a full copy
+	for addr, v := range tt.wantMem {
+		wantMem[addr] = v
+	}
 
 	got := start
 	cycles, err := got.Step()
@@ -71,6 +94,23 @@ func checkStep(t *testing.T, start cpu.CPU, program []uint8, want func(*cpu.CPU)
 	if cycles != wantCycles {
 		t.Errorf("Step() cycles = %d, want %d", cycles, wantCycles)
 	}
+	if bus.mem != wantMem {
+		t.Errorf("memory mismatch:\n%s", memDiff(bus.mem, wantMem))
+	}
+	if tt.wantBus != nil && !slices.Equal(bus.log, tt.wantBus) {
+		t.Errorf("bus accesses:\n got %v\nwant %v", bus.log, tt.wantBus)
+	}
+}
+
+// memDiff lists the addresses where two memory images differ.
+func memDiff(got, want [0x10000]uint8) string {
+	var b strings.Builder
+	for addr := range got {
+		if got[addr] != want[addr] {
+			fmt.Fprintf(&b, "  $%04X: got $%02X, want $%02X\n", addr, got[addr], want[addr])
+		}
+	}
+	return b.String()
 }
 
 // diff lists the exported fields of two structs of the same type that differ.
