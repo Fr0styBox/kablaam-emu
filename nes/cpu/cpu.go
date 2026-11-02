@@ -111,31 +111,31 @@ func (c *CPU) Step() (int, error) {
 		c.ldy(c.absolute())
 	case 0xBC: // LDY - Load Y register absolute X
 		c.ldy(c.absoluteIndexed(c.X, forRead))
-	case 0x85: // STA zero page
+	case 0x85: // STA - Store value from Accumulator zero page
 		c.sta(c.zeroPage())
-	case 0x95: // STA zero page X
+	case 0x95: // STA - Store value from Accumulator zero page X
 		c.sta(c.zeroPageIndexed(c.X))
-	case 0x8D: // STA absolute
+	case 0x8D: // STA - Store value from Accumulator absolute
 		c.sta(c.absolute())
-	case 0x9D: // STA absolute X
+	case 0x9D: // STA - Store value from Accumulator absolute X
 		c.sta(c.absoluteIndexed(c.X, forWrite))
-	case 0x99: // STA absolute Y
+	case 0x99: // STA - Store value from Accumulator absolute Y
 		c.sta(c.absoluteIndexed(c.Y, forWrite))
-	case 0x81: // STA indirect X
+	case 0x81: // STA - Store value from Accumulator indirect X
 		c.sta(c.indirectX())
-	case 0x91: // STA indirect Y
+	case 0x91: // STA - Store value from Accumulator indirect Y
 		c.sta(c.indirectY(forWrite))
-	case 0x86: // STX zero page
+	case 0x86: // STX - Store value from X register zero page
 		c.stx(c.zeroPage())
-	case 0x96: // STX zero page Y
+	case 0x96: // STX - Store value from X register zero page Y
 		c.stx(c.zeroPageIndexed(c.Y))
-	case 0x8E: // STX absolute
+	case 0x8E: // STX - Store value from X register absolute
 		c.stx(c.absolute())
-	case 0x84: // STY zero page
+	case 0x84: // STY - Store value from Y register zero page
 		c.sty(c.zeroPage())
-	case 0x94: // STY zero page X
+	case 0x94: // STY - Store value from Y register zero page X
 		c.sty(c.zeroPageIndexed(c.X))
-	case 0x8C: // STY absolute
+	case 0x8C: // STY - Store value from Y register absolute
 		c.sty(c.absolute())
 	case 0xAA: // TAX - Transfer A to X
 		c.implied(c.tax)
@@ -217,10 +217,10 @@ func (c *CPU) absolute() uint16 {
 	return c.fetch16()
 }
 
-func (c *CPU) absoluteIndexed(index uint8, read_write bool) uint16 {
+func (c *CPU) absoluteIndexed(index uint8, readOrWrite bool) uint16 {
 	base := c.fetch16()
 	addr := base + uint16(index)
-	if (base&0xFF00 != addr&0xFF00) || read_write {
+	if (base&0xFF00 != addr&0xFF00) || readOrWrite {
 		c.read(base&0xFF00 | addr&0x00FF)
 	}
 	return (addr)
@@ -234,13 +234,13 @@ func (c *CPU) indirectX() uint16 {
 	return uint16(low) | uint16(high)<<8
 }
 
-func (c *CPU) indirectY(read_write bool) uint16 {
+func (c *CPU) indirectY(readOrWrite bool) uint16 {
 	operand := c.fetch()
 	pointerLow := c.read(uint16(operand))
 	pointerHigh := c.read(uint16(operand+1) & 0xFF)
 	base := (uint16(pointerLow) | uint16(pointerHigh)<<8)
 	addr := (uint16(pointerLow) | uint16(pointerHigh)<<8) + uint16(c.Y)
-	if base&0xFF00 != addr&0xFF00 || read_write {
+	if base&0xFF00 != addr&0xFF00 || readOrWrite {
 		c.read(base&0xFF00 | addr&0x00FF)
 	}
 	return addr
@@ -338,24 +338,23 @@ func (c *CPU) sed() {
 }
 
 func (c *CPU) inx() {
-	c.X = c.X + 1
+	c.X++
 	c.setArithmeticFlags(c.X)
 }
 
 func (c *CPU) iny() {
-	c.Y = c.Y + 1
+	c.Y++
 	c.setArithmeticFlags(c.Y)
 }
 
 func (c *CPU) dex() {
-	c.X = c.X - 1
+	c.X--
 	c.setArithmeticFlags(c.X)
 }
 
 func (c *CPU) dey() {
-	c.Y = c.Y - 1
+	c.Y--
 	c.setArithmeticFlags(c.Y)
 }
 
-func (c *CPU) nop() {
-}
+func (c *CPU) nop() {}
