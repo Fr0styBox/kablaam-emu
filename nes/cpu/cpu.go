@@ -18,15 +18,17 @@ type CPU struct {
 }
 
 const (
-	FlagC    = 0x01
-	FlagZ    = 0x02
-	FlagI    = 0x04
-	FlagD    = 0x08
-	FlagB    = 0x10
-	FlagV    = 0x40
-	FlagN    = 0x80
-	forRead  = false
-	forWrite = true
+	FlagC     = 0x01
+	FlagZ     = 0x02
+	FlagI     = 0x04
+	FlagD     = 0x08
+	FlagB     = 0x10
+	FlagU     = 0x20
+	FlagV     = 0x40
+	FlagN     = 0x80
+	forRead   = false
+	forWrite  = true
+	stackBase = 0x0100
 )
 
 type Bus interface {
@@ -67,6 +69,17 @@ func (c *CPU) fetch16() uint16 {
 	low := c.fetch()
 	high := c.fetch()
 	return uint16(low) | uint16(high)<<8
+}
+
+func (c *CPU) push(v uint8) {
+	c.write(uint16(stackBase)+uint16(c.SP), v)
+	c.SP--
+}
+
+func (c *CPU) pull() uint8 {
+	c.read(uint16(stackBase) + uint16(c.SP))
+	c.SP++
+	return c.read(uint16(stackBase) + uint16(c.SP))
 }
 
 func (c *CPU) Step() (int, error) {
@@ -173,6 +186,14 @@ func (c *CPU) Step() (int, error) {
 		c.implied(c.dey)
 	case 0xEA: // NOP - No operation
 		c.implied(c.nop)
+	case 0x48: // PHA - Push A
+		c.implied(c.pha)
+	case 0x08: // PHP - Push Processor Status
+		c.implied(c.php)
+	case 0x68: // PLA - Pull A
+		c.implied(c.pla)
+	case 0x28: // PLP - Pull Processor Status
+		c.implied(c.plp)
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -358,3 +379,21 @@ func (c *CPU) dey() {
 }
 
 func (c *CPU) nop() {}
+
+func (c *CPU) pha() {
+	c.push(c.A)
+}
+
+func (c *CPU) php() {
+	c.push(c.P | FlagB | FlagU)
+}
+
+func (c *CPU) pla() {
+	c.A = c.pull()
+	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) plp() {
+	flags := c.pull()
+	c.P = flags&^FlagB | FlagU
+}

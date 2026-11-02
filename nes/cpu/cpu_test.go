@@ -927,6 +927,153 @@ func TestNOP(t *testing.T) {
 	}
 }
 
+func TestPHA(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "pushes A to the stack and decrements SP",
+			start:   cpu.CPU{A: 0x42, SP: 0xFD, PC: 0x8000},
+			program: []uint8{0x48},
+			want:    func(c *cpu.CPU) { c.SP = 0xFC; c.PC = 0x8001 },
+			cycles:  3,
+			wantMem: map[uint16]uint8{0x01FD: 0x42},
+		},
+		{
+			name:    "dummy-reads the byte after the opcode, then writes the stack",
+			start:   cpu.CPU{A: 0x42, SP: 0xFD, PC: 0x8000},
+			program: []uint8{0x48, 0xEA},
+			want:    func(c *cpu.CPU) { c.SP = 0xFC; c.PC = 0x8001 },
+			cycles:  3,
+			wantMem: map[uint16]uint8{0x01FD: 0x42},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x48},
+				{Addr: 0x8001, Value: 0xEA},
+				{Addr: 0x01FD, Value: 0x42, Write: true},
+			},
+		},
+		{
+			name:    "wraps SP from $00 to $FF",
+			start:   cpu.CPU{A: 0x42, SP: 0x00, PC: 0x8000},
+			program: []uint8{0x48},
+			want:    func(c *cpu.CPU) { c.SP = 0xFF; c.PC = 0x8001 },
+			cycles:  3,
+			wantMem: map[uint16]uint8{0x0100: 0x42},
+		},
+		{
+			name:    "changes no flags",
+			start:   cpu.CPU{A: 0x00, SP: 0xFD, PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0x48},
+			want:    func(c *cpu.CPU) { c.SP = 0xFC; c.PC = 0x8001 },
+			cycles:  3,
+			wantMem: map[uint16]uint8{0x01FD: 0x00},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestPHP(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "pushes P with B and bit 5 set and leaves P unchanged",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagN | cpu.FlagC},
+			program: []uint8{0x08},
+			want:    func(c *cpu.CPU) { c.SP = 0xFC; c.PC = 0x8001 },
+			cycles:  3,
+			wantMem: map[uint16]uint8{0x01FD: cpu.FlagN | cpu.FlagU | cpu.FlagB | cpu.FlagC},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestPLA(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "increments SP and pulls A from the stack",
+			start:   cpu.CPU{SP: 0xFC, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FD: 0x42},
+			program: []uint8{0x68},
+			want:    func(c *cpu.CPU) { c.A = 0x42; c.SP = 0xFD; c.PC = 0x8001 },
+			cycles:  4,
+		},
+		{
+			name:    "dummy-reads the byte after the opcode and the stack at the old SP before pulling",
+			start:   cpu.CPU{SP: 0xFC, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FC: 0x11, 0x01FD: 0x42},
+			program: []uint8{0x68, 0xEA},
+			want:    func(c *cpu.CPU) { c.A = 0x42; c.SP = 0xFD; c.PC = 0x8001 },
+			cycles:  4,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x68},
+				{Addr: 0x8001, Value: 0xEA},
+				{Addr: 0x01FC, Value: 0x11},
+				{Addr: 0x01FD, Value: 0x42},
+			},
+		},
+		{
+			name:    "wraps SP from $FF to $00",
+			start:   cpu.CPU{SP: 0xFF, PC: 0x8000},
+			mem:     map[uint16]uint8{0x0100: 0x42},
+			program: []uint8{0x68},
+			want:    func(c *cpu.CPU) { c.A = 0x42; c.SP = 0x00; c.PC = 0x8001 },
+			cycles:  4,
+		},
+		{
+			name:    "sets Z when the pulled byte is zero",
+			start:   cpu.CPU{A: 0x42, SP: 0xFC, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FD: 0x00},
+			program: []uint8{0x68},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.SP = 0xFD; c.PC = 0x8001; c.P = cpu.FlagZ },
+			cycles:  4,
+		},
+		{
+			name:    "sets N when the pulled byte has bit 7 set",
+			start:   cpu.CPU{SP: 0xFC, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FD: 0x80},
+			program: []uint8{0x68},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.SP = 0xFD; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestPLP(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "increments SP and pulls P from the stack",
+			start:   cpu.CPU{SP: 0xFC, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FD: 0xE3},
+			program: []uint8{0x28},
+			want:    func(c *cpu.CPU) { c.SP = 0xFD; c.PC = 0x8001; c.P = 0xE3 },
+			cycles:  4,
+		},
+		{
+			name:    "ignores the pulled B and bit 5: B ends clear, bit 5 ends set",
+			start:   cpu.CPU{SP: 0xFC, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FD: cpu.FlagB},
+			program: []uint8{0x28},
+			want:    func(c *cpu.CPU) { c.SP = 0xFD; c.PC = 0x8001; c.P = cpu.FlagU },
+			cycles:  4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1028,6 +1175,10 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "DEX", opcode: 0xCA},
 		{name: "DEY", opcode: 0x88},
 		{name: "NOP", opcode: 0xEA},
+		{name: "PHA", opcode: 0x48},
+		{name: "PHP", opcode: 0x08},
+		{name: "PLA", opcode: 0x68},
+		{name: "PLP", opcode: 0x28},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
