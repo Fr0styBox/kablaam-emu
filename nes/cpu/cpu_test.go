@@ -1074,6 +1074,79 @@ func TestPLP(t *testing.T) {
 	}
 }
 
+func TestADC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "adds the operand to A",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000},
+			program: []uint8{0x69, 0x22},
+			want:    func(c *cpu.CPU) { c.A = 0x32; c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "adds the carry in and clears C when nothing carries out",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x69, 0x22},
+			want:    func(c *cpu.CPU) { c.A = 0x33; c.PC = 0x8002; c.P = 0x00 },
+			cycles:  2,
+		},
+		{
+			name:    "sets C and Z when the sum wraps",
+			start:   cpu.CPU{A: 0xFF, PC: 0x8000},
+			program: []uint8{0x69, 0x01},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets V and N when two positives give a negative",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000},
+			program: []uint8{0x69, 0x50},
+			want:    func(c *cpu.CPU) { c.A = 0xA0; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets V and C when two negatives give a positive",
+			start:   cpu.CPU{A: 0xD0, PC: 0x8000},
+			program: []uint8{0x69, 0x90},
+			want:    func(c *cpu.CPU) { c.A = 0x60; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "clears V when same-sign operands don't overflow",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x69, 0x10},
+			want:    func(c *cpu.CPU) { c.A = 0x20; c.PC = 0x8002; c.P = 0x00 },
+			cycles:  2,
+		},
+		{
+			name:    "the carry in can cause overflow",
+			start:   cpu.CPU{A: 0x00, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x69, 0x7F},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "clears V when the operands' signs differ",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x69, 0x90},
+			want:    func(c *cpu.CPU) { c.A = 0xE0; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "ignores D and adds in binary",
+			start:   cpu.CPU{A: 0x09, PC: 0x8000, P: cpu.FlagD},
+			program: []uint8{0x69, 0x01},
+			want:    func(c *cpu.CPU) { c.A = 0x0A; c.PC = 0x8002 },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1179,6 +1252,14 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "PHP", opcode: 0x08},
 		{name: "PLA", opcode: 0x68},
 		{name: "PLP", opcode: 0x28},
+		{name: "ADC immediate", opcode: 0x69},
+		{name: "ADC zero page", opcode: 0x65},
+		{name: "ADC zero page,X", opcode: 0x75},
+		{name: "ADC absolute", opcode: 0x6D},
+		{name: "ADC absolute,X", opcode: 0x7D},
+		{name: "ADC absolute,Y", opcode: 0x79},
+		{name: "ADC (indirect,X)", opcode: 0x61},
+		{name: "ADC (indirect),Y", opcode: 0x71},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

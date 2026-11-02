@@ -194,6 +194,22 @@ func (c *CPU) Step() (int, error) {
 		c.implied(c.pla)
 	case 0x28: // PLP - Pull Processor Status
 		c.implied(c.plp)
+	case 0x69: // ADC - Add with Carry immediate
+		c.adc(c.immediate())
+	case 0x65: // ADC - Add with Carry zero page
+		c.adc(c.zeroPage())
+	case 0x75: // ADC - Add with Carry zero page,X
+		c.adc(c.zeroPageIndexed(c.X))
+	case 0x6D: // ADC - Add with Carry absolute
+		c.adc(c.absolute())
+	case 0x7D: // ADC - Add with Carry absolute X
+		c.adc(c.absoluteIndexed(c.X, forRead))
+	case 0x79: // ADC - Add with Carry absolute Y
+		c.adc(c.absoluteIndexed(c.Y, forRead))
+	case 0x61: // ADC - Add with Carry indirect X
+		c.adc(c.indirectX())
+	case 0x71: // ADC - Add with Carry indirect Y
+		c.adc(c.indirectY(forRead))
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -396,4 +412,23 @@ func (c *CPU) pla() {
 func (c *CPU) plp() {
 	flags := c.pull()
 	c.P = flags&^FlagB | FlagU
+}
+
+func (c *CPU) adc(addr uint16) {
+	memVal := c.read(addr)
+	startingA := c.A
+	memPlusCarry := uint16(memVal) + uint16(c.P&FlagC)
+	sum := uint16(c.A) + memPlusCarry
+	carry := sum >> 8
+	c.A = uint8(sum)
+	c.P = c.P &^ FlagC
+	c.setArithmeticFlags(c.A)
+	if carry == 0x1 {
+		c.P = c.P | FlagC
+	}
+	if startingA>>7 != uint8(memVal)>>7 || startingA>>7 == uint8(sum)>>7 {
+		c.P = c.P &^ FlagV
+	} else if startingA>>7 != uint8(sum)>>7 {
+		c.P = c.P | FlagV
+	}
 }
