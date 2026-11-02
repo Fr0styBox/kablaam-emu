@@ -75,41 +75,41 @@ func (c *CPU) Step() (int, error) {
 	opcode := c.fetch()
 
 	switch opcode {
-	case 0xA9: // LDA immediate
+	case 0xA9: // LDA - Load Accumulator immediate
 		c.lda(c.immediate())
-	case 0xA5: // LDA zero page
+	case 0xA5: // LDA - Load Accumulator zero page
 		c.lda(c.zeroPage())
-	case 0xB5: // LDA zero page,X
+	case 0xB5: // LDA - Load Accumulator zero page,X
 		c.lda(c.zeroPageIndexed(c.X))
-	case 0xAD: // LDA absolute
+	case 0xAD: // LDA - Load Accumulator absolute
 		c.lda(c.absolute())
-	case 0xBD: // LDA absolute X
+	case 0xBD: // LDA - Load Accumulator absolute X
 		c.lda(c.absoluteIndexed(c.X, forRead))
-	case 0xB9: // LDA absolute Y
+	case 0xB9: // LDA - Load Accumulator absolute Y
 		c.lda(c.absoluteIndexed(c.Y, forRead))
-	case 0xA1: // LDA indirect X
+	case 0xA1: // LDA - Load Accumulator indirect X
 		c.lda(c.indirectX())
-	case 0xB1: // LDA indirect Y
+	case 0xB1: // LDA - Load Accumulator indirect Y
 		c.lda(c.indirectY(forRead))
-	case 0xA2: // LDX immediate
+	case 0xA2: // LDX - Load X register immediate
 		c.ldx(c.immediate())
-	case 0xA6: // LDX zero page
+	case 0xA6: // LDX - Load X register zero page
 		c.ldx(c.zeroPage())
-	case 0xB6: // LDX zero page Y
+	case 0xB6: // LDX - Load X register zero page Y
 		c.ldx(c.zeroPageIndexed(c.Y))
-	case 0xAE: // LDX absolute
+	case 0xAE: // LDX - Load X register absolute
 		c.ldx(c.absolute())
-	case 0xBE: // LDX absolute Y
+	case 0xBE: // LDX - Load X register absolute Y
 		c.ldx(c.absoluteIndexed(c.Y, forRead))
-	case 0xA0: // LDY immediate
+	case 0xA0: // LDY - Load Y register immediate
 		c.ldy(c.immediate())
-	case 0xA4: // LDY zero page
+	case 0xA4: // LDY - Load Y register zero page
 		c.ldy(c.zeroPage())
-	case 0xB4: // LDY zero page X
+	case 0xB4: // LDY - Load Y register zero page X
 		c.ldy(c.zeroPageIndexed(c.X))
-	case 0xAC: // LDY absolute
+	case 0xAC: // LDY - Load Y register absolute
 		c.ldy(c.absolute())
-	case 0xBC: // LDY absolute X
+	case 0xBC: // LDY - Load Y register absolute X
 		c.ldy(c.absoluteIndexed(c.X, forRead))
 	case 0x85: // STA zero page
 		c.sta(c.zeroPage())
@@ -137,6 +137,42 @@ func (c *CPU) Step() (int, error) {
 		c.sty(c.zeroPageIndexed(c.X))
 	case 0x8C: // STY absolute
 		c.sty(c.absolute())
+	case 0xAA: // TAX - Transfer A to X
+		c.implied(c.tax)
+	case 0xA8: // TAY - Transfer A to Y
+		c.implied(c.tay)
+	case 0x8A: // TXA - Transfer X to A
+		c.implied(c.txa)
+	case 0x98: // TYA - Transfer Y to A
+		c.implied(c.tya)
+	case 0xBA: // TSX - Transfer SP to X
+		c.implied(c.tsx)
+	case 0x9A: // TXS - Transfer X to SP
+		c.implied(c.txs)
+	case 0x18: // CLC - Clear carry flag
+		c.implied(c.clc)
+	case 0x38: // SEC - Set carry flag
+		c.implied(c.sec)
+	case 0x58: // CLI - Clear interrupt disable
+		c.implied(c.cli)
+	case 0x78: // SEI - Set interrupt disable
+		c.implied(c.sei)
+	case 0xB8: // CLV - Clear overflow flag
+		c.implied(c.clv)
+	case 0xD8: // CLD - Clear decimal flag
+		c.implied(c.cld)
+	case 0xF8: // SED - Set decimal flag
+		c.implied(c.sed)
+	case 0xE8: // INX - Increment X register
+		c.implied(c.inx)
+	case 0xC8: // INY - Increment Y register
+		c.implied(c.iny)
+	case 0xCA: // DEX - Decrement X register
+		c.implied(c.dex)
+	case 0x88: // DEY - Decrement Y register
+		c.implied(c.dey)
+	case 0xEA: // NOP - No operation
+		c.implied(c.nop)
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -210,6 +246,11 @@ func (c *CPU) indirectY(read_write bool) uint16 {
 	return addr
 }
 
+func (c *CPU) implied(op func()) {
+	c.read(c.PC) // dummy read without advancing PC
+	op()
+}
+
 // operations
 
 func (c *CPU) lda(addr uint16) {
@@ -237,4 +278,84 @@ func (c *CPU) stx(addr uint16) {
 
 func (c *CPU) sty(addr uint16) {
 	c.write(addr, c.Y)
+}
+
+func (c *CPU) tax() {
+	c.X = c.A
+	c.setArithmeticFlags(c.X)
+}
+
+func (c *CPU) tay() {
+	c.Y = c.A
+	c.setArithmeticFlags(c.Y)
+}
+
+func (c *CPU) txa() {
+	c.A = c.X
+	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) tya() {
+	c.A = c.Y
+	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) tsx() {
+	c.X = c.SP
+	c.setArithmeticFlags(c.X)
+}
+
+func (c *CPU) txs() {
+	c.SP = c.X
+}
+
+func (c *CPU) clc() {
+	c.P &^= FlagC
+}
+
+func (c *CPU) sec() {
+	c.P |= FlagC
+}
+
+func (c *CPU) cli() {
+	c.P &^= FlagI
+}
+
+func (c *CPU) sei() {
+	c.P |= FlagI
+}
+
+func (c *CPU) clv() {
+	c.P &^= FlagV
+}
+
+func (c *CPU) cld() {
+	c.P &^= FlagD
+}
+
+func (c *CPU) sed() {
+	c.P |= FlagD
+}
+
+func (c *CPU) inx() {
+	c.X = c.X + 1
+	c.setArithmeticFlags(c.X)
+}
+
+func (c *CPU) iny() {
+	c.Y = c.Y + 1
+	c.setArithmeticFlags(c.Y)
+}
+
+func (c *CPU) dex() {
+	c.X = c.X - 1
+	c.setArithmeticFlags(c.X)
+}
+
+func (c *CPU) dey() {
+	c.Y = c.Y - 1
+	c.setArithmeticFlags(c.Y)
+}
+
+func (c *CPU) nop() {
 }
