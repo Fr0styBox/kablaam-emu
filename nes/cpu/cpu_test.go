@@ -540,6 +540,393 @@ func TestSTY(t *testing.T) {
 	}
 }
 
+func TestTAX(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "transfers A to X",
+			start:   cpu.CPU{A: 0x37, PC: 0x8000},
+			program: []uint8{0xAA},
+			want:    func(c *cpu.CPU) { c.X = 0x37; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "dummy-reads the byte after the opcode without advancing past it",
+			start:   cpu.CPU{A: 0x37, PC: 0x8000},
+			program: []uint8{0xAA, 0x99, 0x88},
+			want:    func(c *cpu.CPU) { c.X = 0x37; c.PC = 0x8001 },
+			cycles:  2,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0xAA},
+				{Addr: 0x8001, Value: 0x99},
+			},
+		},
+		{
+			name:    "sets Z when A is zero",
+			start:   cpu.CPU{X: 0x37, PC: 0x8000},
+			program: []uint8{0xAA},
+			want:    func(c *cpu.CPU) { c.X = 0x00; c.PC = 0x8001; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets N when bit 7 of A is set",
+			start:   cpu.CPU{A: 0x80, PC: 0x8000},
+			program: []uint8{0xAA},
+			want:    func(c *cpu.CPU) { c.X = 0x80; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestTAY(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "transfers A to Y",
+			start:   cpu.CPU{A: 0x37, PC: 0x8000},
+			program: []uint8{0xA8},
+			want:    func(c *cpu.CPU) { c.Y = 0x37; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when A is zero",
+			start:   cpu.CPU{Y: 0x37, PC: 0x8000},
+			program: []uint8{0xA8},
+			want:    func(c *cpu.CPU) { c.Y = 0x00; c.PC = 0x8001; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestTXA(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "transfers X to A",
+			start:   cpu.CPU{X: 0x37, PC: 0x8000},
+			program: []uint8{0x8A},
+			want:    func(c *cpu.CPU) { c.A = 0x37; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "sets N when bit 7 of X is set",
+			start:   cpu.CPU{X: 0x80, PC: 0x8000},
+			program: []uint8{0x8A},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestTYA(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "transfers Y to A",
+			start:   cpu.CPU{Y: 0x37, PC: 0x8000},
+			program: []uint8{0x98},
+			want:    func(c *cpu.CPU) { c.A = 0x37; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when Y is zero",
+			start:   cpu.CPU{A: 0x37, PC: 0x8000},
+			program: []uint8{0x98},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8001; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestTSX(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "transfers SP to X and sets N when bit 7 is set",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000},
+			program: []uint8{0xBA},
+			want:    func(c *cpu.CPU) { c.X = 0xFD; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestTXS(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "transfers X to SP and changes no flags",
+			start:   cpu.CPU{X: 0x00, SP: 0xFD, PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0x9A},
+			want:    func(c *cpu.CPU) { c.SP = 0x00; c.PC = 0x8001 },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestCLC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "clears C and leaves the other flags",
+			start:   cpu.CPU{PC: 0x8000, P: 0xFF},
+			program: []uint8{0x18},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = 0xFF &^ cpu.FlagC },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestSEC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "sets C and leaves the other flags",
+			start:   cpu.CPU{PC: 0x8000, P: 0x00},
+			program: []uint8{0x38},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestCLI(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "clears I and leaves the other flags",
+			start:   cpu.CPU{PC: 0x8000, P: 0xFF},
+			program: []uint8{0x58},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = 0xFF &^ cpu.FlagI },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestSEI(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "sets I and leaves the other flags",
+			start:   cpu.CPU{PC: 0x8000, P: 0x00},
+			program: []uint8{0x78},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = cpu.FlagI },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestCLV(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "clears V and leaves the other flags",
+			start:   cpu.CPU{PC: 0x8000, P: 0xFF},
+			program: []uint8{0xB8},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = 0xFF &^ cpu.FlagV },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestCLD(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "clears D and leaves the other flags",
+			start:   cpu.CPU{PC: 0x8000, P: 0xFF},
+			program: []uint8{0xD8},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = 0xFF &^ cpu.FlagD },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestSED(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "sets D and leaves the other flags",
+			start:   cpu.CPU{PC: 0x8000, P: 0x00},
+			program: []uint8{0xF8},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = cpu.FlagD },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestINX(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "increments X",
+			start:   cpu.CPU{X: 0x37, PC: 0x8000},
+			program: []uint8{0xE8},
+			want:    func(c *cpu.CPU) { c.X = 0x38; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "wraps $FF to $00 and sets Z",
+			start:   cpu.CPU{X: 0xFF, PC: 0x8000},
+			program: []uint8{0xE8},
+			want:    func(c *cpu.CPU) { c.X = 0x00; c.PC = 0x8001; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets N when the result has bit 7 set",
+			start:   cpu.CPU{X: 0x7F, PC: 0x8000},
+			program: []uint8{0xE8},
+			want:    func(c *cpu.CPU) { c.X = 0x80; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestINY(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "increments Y",
+			start:   cpu.CPU{Y: 0x37, PC: 0x8000},
+			program: []uint8{0xC8},
+			want:    func(c *cpu.CPU) { c.Y = 0x38; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "wraps $FF to $00 and sets Z",
+			start:   cpu.CPU{Y: 0xFF, PC: 0x8000},
+			program: []uint8{0xC8},
+			want:    func(c *cpu.CPU) { c.Y = 0x00; c.PC = 0x8001; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestDEX(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "decrements X",
+			start:   cpu.CPU{X: 0x37, PC: 0x8000},
+			program: []uint8{0xCA},
+			want:    func(c *cpu.CPU) { c.X = 0x36; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "wraps $00 to $FF and sets N",
+			start:   cpu.CPU{X: 0x00, PC: 0x8000},
+			program: []uint8{0xCA},
+			want:    func(c *cpu.CPU) { c.X = 0xFF; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestDEY(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "decrements Y",
+			start:   cpu.CPU{Y: 0x37, PC: 0x8000},
+			program: []uint8{0x88},
+			want:    func(c *cpu.CPU) { c.Y = 0x36; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when the result is zero",
+			start:   cpu.CPU{Y: 0x01, PC: 0x8000},
+			program: []uint8{0x88},
+			want:    func(c *cpu.CPU) { c.Y = 0x00; c.PC = 0x8001; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestNOP(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "changes nothing but PC",
+			start:   cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFD, PC: 0x8000, P: 0xFF},
+			program: []uint8{0xEA},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001 },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -623,6 +1010,24 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "STY zero page", opcode: 0x84},
 		{name: "STY zero page,X", opcode: 0x94},
 		{name: "STY absolute", opcode: 0x8C},
+		{name: "TAX", opcode: 0xAA},
+		{name: "TAY", opcode: 0xA8},
+		{name: "TXA", opcode: 0x8A},
+		{name: "TYA", opcode: 0x98},
+		{name: "TSX", opcode: 0xBA},
+		{name: "TXS", opcode: 0x9A},
+		{name: "CLC", opcode: 0x18},
+		{name: "SEC", opcode: 0x38},
+		{name: "CLI", opcode: 0x58},
+		{name: "SEI", opcode: 0x78},
+		{name: "CLV", opcode: 0xB8},
+		{name: "CLD", opcode: 0xD8},
+		{name: "SED", opcode: 0xF8},
+		{name: "INX", opcode: 0xE8},
+		{name: "INY", opcode: 0xC8},
+		{name: "DEX", opcode: 0xCA},
+		{name: "DEY", opcode: 0x88},
+		{name: "NOP", opcode: 0xEA},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
