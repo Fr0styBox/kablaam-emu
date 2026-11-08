@@ -1074,6 +1074,352 @@ func TestPLP(t *testing.T) {
 	}
 }
 
+func TestADC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "adds the operand to A",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000},
+			program: []uint8{0x69, 0x22},
+			want:    func(c *cpu.CPU) { c.A = 0x32; c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "adds the carry in and clears C when nothing carries out",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x69, 0x22},
+			want:    func(c *cpu.CPU) { c.A = 0x33; c.PC = 0x8002; c.P = 0x00 },
+			cycles:  2,
+		},
+		{
+			name:    "sets C and Z when the sum wraps",
+			start:   cpu.CPU{A: 0xFF, PC: 0x8000},
+			program: []uint8{0x69, 0x01},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets V and N when two positives give a negative",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000},
+			program: []uint8{0x69, 0x50},
+			want:    func(c *cpu.CPU) { c.A = 0xA0; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets V and C when two negatives give a positive",
+			start:   cpu.CPU{A: 0xD0, PC: 0x8000},
+			program: []uint8{0x69, 0x90},
+			want:    func(c *cpu.CPU) { c.A = 0x60; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "clears V when same-sign operands don't overflow",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x69, 0x10},
+			want:    func(c *cpu.CPU) { c.A = 0x20; c.PC = 0x8002; c.P = 0x00 },
+			cycles:  2,
+		},
+		{
+			name:    "the carry in can cause overflow",
+			start:   cpu.CPU{A: 0x00, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x69, 0x7F},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "clears V when the operands' signs differ",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x69, 0x90},
+			want:    func(c *cpu.CPU) { c.A = 0xE0; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "ignores D and adds in binary",
+			start:   cpu.CPU{A: 0x09, PC: 0x8000, P: cpu.FlagD},
+			program: []uint8{0x69, 0x01},
+			want:    func(c *cpu.CPU) { c.A = 0x0A; c.PC = 0x8002 },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestSBC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "subtracts the operand when C is set, and C stays set",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x10},
+			want:    func(c *cpu.CPU) { c.A = 0x40; c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "subtracts one more when C is clear",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000},
+			program: []uint8{0xE9, 0x10},
+			want:    func(c *cpu.CPU) { c.A = 0x3F; c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "clears C and sets N when the result borrows",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x20},
+			want:    func(c *cpu.CPU) { c.A = 0xF0; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when A equals the operand",
+			start:   cpu.CPU{A: 0x42, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x42},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets V when a positive minus a negative gives a negative",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0xB0},
+			want:    func(c *cpu.CPU) { c.A = 0xA0; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets V when a negative minus a positive gives a positive",
+			start:   cpu.CPU{A: 0xD0, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x70},
+			want:    func(c *cpu.CPU) { c.A = 0x60; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "ignores D and subtracts in binary",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagC | cpu.FlagD},
+			program: []uint8{0xE9, 0x01},
+			want:    func(c *cpu.CPU) { c.A = 0x0F; c.PC = 0x8002 },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestAND(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "ANDs the operand into A",
+			start:   cpu.CPU{A: 0xF0, PC: 0x8000},
+			program: []uint8{0x29, 0x3C},
+			want:    func(c *cpu.CPU) { c.A = 0x30; c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when the result is zero",
+			start:   cpu.CPU{A: 0xF0, PC: 0x8000},
+			program: []uint8{0x29, 0x0F},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets N when the result has bit 7 set",
+			start:   cpu.CPU{A: 0xF0, PC: 0x8000},
+			program: []uint8{0x29, 0x80},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestORA(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "ORs the operand into A and sets N",
+			start:   cpu.CPU{A: 0x80, PC: 0x8000},
+			program: []uint8{0x09, 0x01},
+			want:    func(c *cpu.CPU) { c.A = 0x81; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when both are zero",
+			start:   cpu.CPU{A: 0x00, PC: 0x8000},
+			program: []uint8{0x09, 0x00},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestEOR(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "XORs the operand into A and sets N",
+			start:   cpu.CPU{A: 0xFF, PC: 0x8000},
+			program: []uint8{0x49, 0x0F},
+			want:    func(c *cpu.CPU) { c.A = 0xF0; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when A equals the operand",
+			start:   cpu.CPU{A: 0x42, PC: 0x8000},
+			program: []uint8{0x49, 0x42},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestCMP(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "sets C and clears Z when A is greater, leaving A unchanged",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagZ},
+			program: []uint8{0xC9, 0x30},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "sets C and Z when A equals the operand, whatever the carry in",
+			start:   cpu.CPU{A: 0x42, PC: 0x8000},
+			program: []uint8{0xC9, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "clears C and sets N when A is less",
+			start:   cpu.CPU{A: 0x30, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xC9, 0x50},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "takes N from the difference, not from A",
+			start:   cpu.CPU{A: 0x80, PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0xC9, 0x01},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "leaves V unchanged",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0xC9, 0x30},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagC },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestCPX(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "sets C and Z when X equals the operand",
+			start:   cpu.CPU{X: 0x42, PC: 0x8000},
+			program: []uint8{0xE0, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "clears C when X is less",
+			start:   cpu.CPU{X: 0x30, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE0, 0x50},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestCPY(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "sets C and Z when Y equals the operand",
+			start:   cpu.CPU{Y: 0x42, PC: 0x8000},
+			program: []uint8{0xC0, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "clears C when Y is less",
+			start:   cpu.CPU{Y: 0x30, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xC0, 0x50},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBIT(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "zero page sets Z when A AND memory is zero, leaving A unchanged",
+			start:   cpu.CPU{A: 0x0F, PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x30},
+			program: []uint8{0x24, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  3,
+		},
+		{
+			name:    "copies memory's bits 7 and 6 into N and V whatever A is",
+			start:   cpu.CPU{A: 0xFF, PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0xC0},
+			program: []uint8{0x24, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN | cpu.FlagV },
+			cycles:  3,
+		},
+		{
+			name:    "clears N and V when memory's bits 7 and 6 are clear",
+			start:   cpu.CPU{A: 0x01, PC: 0x8000, P: cpu.FlagN | cpu.FlagV},
+			mem:     map[uint16]uint8{0x0042: 0x3F},
+			program: []uint8{0x24, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = 0x00 },
+			cycles:  3,
+		},
+		{
+			name:    "absolute reads from a 16-bit address",
+			start:   cpu.CPU{A: 0x0F, PC: 0x8000},
+			mem:     map[uint16]uint8{0x1234: 0x30},
+			program: []uint8{0x2C, 0x34, 0x12},
+			want:    func(c *cpu.CPU) { c.PC = 0x8003; c.P = cpu.FlagZ },
+			cycles:  4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1179,6 +1525,62 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "PHP", opcode: 0x08},
 		{name: "PLA", opcode: 0x68},
 		{name: "PLP", opcode: 0x28},
+		{name: "ADC immediate", opcode: 0x69},
+		{name: "ADC zero page", opcode: 0x65},
+		{name: "ADC zero page,X", opcode: 0x75},
+		{name: "ADC absolute", opcode: 0x6D},
+		{name: "ADC absolute,X", opcode: 0x7D},
+		{name: "ADC absolute,Y", opcode: 0x79},
+		{name: "ADC (indirect,X)", opcode: 0x61},
+		{name: "ADC (indirect),Y", opcode: 0x71},
+		{name: "SBC immediate", opcode: 0xE9},
+		{name: "SBC zero page", opcode: 0xE5},
+		{name: "SBC zero page,X", opcode: 0xF5},
+		{name: "SBC absolute", opcode: 0xED},
+		{name: "SBC absolute,X", opcode: 0xFD},
+		{name: "SBC absolute,Y", opcode: 0xF9},
+		{name: "SBC (indirect,X)", opcode: 0xE1},
+		{name: "SBC (indirect),Y", opcode: 0xF1},
+		{name: "AND immediate", opcode: 0x29},
+		{name: "AND zero page", opcode: 0x25},
+		{name: "AND zero page,X", opcode: 0x35},
+		{name: "AND absolute", opcode: 0x2D},
+		{name: "AND absolute,X", opcode: 0x3D},
+		{name: "AND absolute,Y", opcode: 0x39},
+		{name: "AND (indirect,X)", opcode: 0x21},
+		{name: "AND (indirect),Y", opcode: 0x31},
+		{name: "ORA immediate", opcode: 0x09},
+		{name: "ORA zero page", opcode: 0x05},
+		{name: "ORA zero page,X", opcode: 0x15},
+		{name: "ORA absolute", opcode: 0x0D},
+		{name: "ORA absolute,X", opcode: 0x1D},
+		{name: "ORA absolute,Y", opcode: 0x19},
+		{name: "ORA (indirect,X)", opcode: 0x01},
+		{name: "ORA (indirect),Y", opcode: 0x11},
+		{name: "EOR immediate", opcode: 0x49},
+		{name: "EOR zero page", opcode: 0x45},
+		{name: "EOR zero page,X", opcode: 0x55},
+		{name: "EOR absolute", opcode: 0x4D},
+		{name: "EOR absolute,X", opcode: 0x5D},
+		{name: "EOR absolute,Y", opcode: 0x59},
+		{name: "EOR (indirect,X)", opcode: 0x41},
+		{name: "EOR (indirect),Y", opcode: 0x51},
+		{name: "CMP immediate", opcode: 0xC9},
+		{name: "CMP zero page", opcode: 0xC5},
+		{name: "CMP zero page,X", opcode: 0xD5},
+		{name: "CMP absolute", opcode: 0xCD},
+		{name: "CMP absolute,X", opcode: 0xDD},
+		{name: "CMP absolute,Y", opcode: 0xD9},
+		{name: "CMP (indirect,X)", opcode: 0xC1},
+		{name: "CMP (indirect),Y", opcode: 0xD1},
+		{name: "CPX immediate", opcode: 0xE0},
+		{name: "CPX zero page", opcode: 0xE4},
+		{name: "CPX absolute", opcode: 0xEC},
+		{name: "CPY immediate", opcode: 0xC0},
+		{name: "CPY zero page", opcode: 0xC4},
+		{name: "CPY absolute", opcode: 0xCC},
+		{name: "BIT zero page", opcode: 0x24},
+		{name: "BIT absolute", opcode: 0x2C},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

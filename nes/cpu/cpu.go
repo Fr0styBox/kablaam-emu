@@ -1,41 +1,54 @@
+// Package cpu emulates the NES's 6502 CPU core. It is binary only: the NES's
+// 6502 has no decimal mode, so the D flag is stored but never used.
 package cpu
 
 import (
 	"fmt"
 )
 
+// CPU is the 6502's state. The exported fields are the whole architectural
+// state, so Tooling can save and inspect it; the unexported fields are wiring
+// (ADR 0003).
 type CPU struct {
-	//  cpu registers
-	A  uint8
-	X  uint8
-	Y  uint8
-	SP uint8
-	PC uint16
-	P  uint8
+	A  uint8  // accumulator
+	X  uint8  // index register X
+	Y  uint8  // index register Y
+	SP uint8  // stack pointer: an offset into page $01
+	PC uint16 // program counter
+	P  uint8  // status flags, one bit per Flag constant
 
-	bus    Bus
-	cycles int
+	bus    Bus // set by Connect
+	cycles int // bus accesses so far in the current Step; always 0 between Steps
 }
 
 const (
-	FlagC     = 0x01
-	FlagZ     = 0x02
-	FlagI     = 0x04
-	FlagD     = 0x08
-	FlagB     = 0x10
-	FlagU     = 0x20
-	FlagV     = 0x40
-	FlagN     = 0x80
-	forRead   = false
-	forWrite  = true
-	stackBase = 0x0100
+	// Bits of the status register P.
+	FlagC = 0x01 // carry: unsigned carry out of bit 7, or "no borrow" for subtraction
+	FlagZ = 0x02 // zero: the last result was 0
+	FlagI = 0x04 // interrupt disable
+	FlagD = 0x08 // decimal: stored but ignored on the NES
+	FlagB = 0x10 // break: exists only in copies of P pushed to the stack
+	FlagU = 0x20 // unused bit 5: always reads as 1
+	FlagV = 0x40 // overflow: signed overflow, or bit 6 of memory after BIT
+	FlagN = 0x80 // negative: bit 7 of the last result
+
+	// Arguments for the indexed addressing modes. A write always pays the
+	// extra dummy read; a read pays it only when the index crosses a page.
+	forRead  = false
+	forWrite = true
+
+	stackBase = 0x0100 // the stack lives in page $01, at stackBase+SP
 )
 
+// Bus is what the CPU reads and writes through. The CPU declares it; the
+// console's memory map implements it, and tests use a fake.
 type Bus interface {
 	Read(addr uint16) uint8
 	Write(addr uint16, v uint8)
 }
 
+// UnknownOpcodeError is returned by Step for an opcode it doesn't implement.
+// Opcode and PC are the opcode byte and the address it was fetched from.
 type UnknownOpcodeError struct {
 	Opcode uint8
 	PC     uint16
@@ -45,9 +58,15 @@ func (e *UnknownOpcodeError) Error() string {
 	return fmt.Sprintf("unknown op $%02X at pc $%04X", e.Opcode, e.PC)
 }
 
+// Connect attaches the bus the CPU reads and writes through. Call it before
+// Step.
 func (c *CPU) Connect(bus Bus) {
 	c.bus = bus
 }
+
+// read and write are the only ways the CPU touches the bus. The 6502 makes
+// exactly one bus access per cycle, so counting accesses here gives Step its
+// cycle count (ADR 0004).
 
 func (c *CPU) read(addr uint16) uint8 {
 	c.cycles++
@@ -59,35 +78,91 @@ func (c *CPU) write(addr uint16, v uint8) {
 	c.bus.Write(addr, v)
 }
 
+// fetch reads the byte at PC and advances PC past it.
 func (c *CPU) fetch() uint8 {
 	v := c.read(c.PC)
 	c.PC++
 	return v
 }
 
+// fetch16 reads a 16-bit value at PC, low byte first (the 6502 is
+// little-endian), and advances PC past both bytes.
 func (c *CPU) fetch16() uint16 {
 	low := c.fetch()
 	high := c.fetch()
 	return uint16(low) | uint16(high)<<8
 }
 
+// push writes v to the top of the stack. The stack grows down: SP points at
+// the next free byte, and wraps within page $01.
 func (c *CPU) push(v uint8) {
 	c.write(uint16(stackBase)+uint16(c.SP), v)
 	c.SP--
 }
 
+// pull reads the byte above SP and moves SP up to it. The 6502 spends a cycle
+// reading the current top of the stack before it increments SP, so that dummy
+// read is made too.
 func (c *CPU) pull() uint8 {
 	c.read(uint16(stackBase) + uint16(c.SP))
 	c.SP++
 	return c.read(uint16(stackBase) + uint16(c.SP))
 }
 
+// setFlag sets flag in P when condition is true and clears it otherwise.
+func (c *CPU) setFlag(flag uint8, condition bool) {
+	c.P &^= flag
+	if condition {
+		c.P |= flag
+	}
+}
+
+// setArithmeticFlags sets Z when value is zero and N from value's bit 7.
+// Most instructions that produce a result call it.
+func (c *CPU) setArithmeticFlags(value uint8) {
+	c.setFlag(FlagZ, value == 0)
+	c.setFlag(FlagN, value&FlagN != 0)
+}
+
+// addWithCarry sets A to A + value + C. It sets C when the sum carries out of
+// bit 7, V when it overflows as a signed number, and N and Z from the result.
+// ADC and SBC share it: SBC passes the operand's bits flipped, because
+// A - M - (1-C) equals A + ^M + C.
+func (c *CPU) addWithCarry(value uint8) {
+	// C is bit 0, so P&FlagC is already 0 or 1.
+	memPlusCarry := uint16(value) + uint16(c.P&FlagC)
+	sum := uint16(c.A) + memPlusCarry
+	overflow := c.A>>7 == value>>7 && c.A>>7 != uint8(sum)>>7 // same-sign inputs, sign flipped
+	c.setFlag(FlagV, overflow)
+
+	carry := sum >> 8
+	c.A = uint8(sum)
+	c.setArithmeticFlags(c.A)
+	c.setFlag(FlagC, carry == 0x1)
+}
+
+// compare sets C, Z and N as if computing reg - value, without storing the result.
+// CMP, CPX and CPY share it. V is left alone, and the carry going in is
+// ignored.
+func (c *CPU) compare(reg, value uint8) {
+	c.setArithmeticFlags(reg - value) // uint8 wraps, like the 6502
+	c.setFlag(FlagC, reg >= value)    // no borrow
+}
+
+// Step runs one instruction and returns how many cycles it took, which is the
+// number of bus accesses it made (ADR 0004). For an opcode it doesn't
+// implement, Step returns 0 cycles and an *UnknownOpcodeError, and leaves the
+// CPU as it was.
+//
+// Each case is one opcode: an addressing mode works out where the operand is,
+// and the operation decides what to do with it.
 func (c *CPU) Step() (int, error) {
-	defer func() { c.cycles = 0 }()
-	pc := c.PC
+	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
+	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
 	opcode := c.fetch()
 
 	switch opcode {
+	// Loads
 	case 0xA9: // LDA - Load Accumulator immediate
 		c.lda(c.immediate())
 	case 0xA5: // LDA - Load Accumulator zero page
@@ -124,6 +199,7 @@ func (c *CPU) Step() (int, error) {
 		c.ldy(c.absolute())
 	case 0xBC: // LDY - Load Y register absolute X
 		c.ldy(c.absoluteIndexed(c.X, forRead))
+	// Stores
 	case 0x85: // STA - Store value from Accumulator zero page
 		c.sta(c.zeroPage())
 	case 0x95: // STA - Store value from Accumulator zero page X
@@ -150,6 +226,7 @@ func (c *CPU) Step() (int, error) {
 		c.sty(c.zeroPageIndexed(c.X))
 	case 0x8C: // STY - Store value from Y register absolute
 		c.sty(c.absolute())
+	// Register transfers
 	case 0xAA: // TAX - Transfer A to X
 		c.implied(c.tax)
 	case 0xA8: // TAY - Transfer A to Y
@@ -162,6 +239,7 @@ func (c *CPU) Step() (int, error) {
 		c.implied(c.tsx)
 	case 0x9A: // TXS - Transfer X to SP
 		c.implied(c.txs)
+	// Flag sets and clears
 	case 0x18: // CLC - Clear carry flag
 		c.implied(c.clc)
 	case 0x38: // SEC - Set carry flag
@@ -176,6 +254,7 @@ func (c *CPU) Step() (int, error) {
 		c.implied(c.cld)
 	case 0xF8: // SED - Set decimal flag
 		c.implied(c.sed)
+	// Increments and decrements
 	case 0xE8: // INX - Increment X register
 		c.implied(c.inx)
 	case 0xC8: // INY - Increment Y register
@@ -184,8 +263,10 @@ func (c *CPU) Step() (int, error) {
 		c.implied(c.dex)
 	case 0x88: // DEY - Decrement Y register
 		c.implied(c.dey)
+	// No operation
 	case 0xEA: // NOP - No operation
 		c.implied(c.nop)
+	// Stack
 	case 0x48: // PHA - Push A
 		c.implied(c.pha)
 	case 0x08: // PHP - Push Processor Status
@@ -194,50 +275,166 @@ func (c *CPU) Step() (int, error) {
 		c.implied(c.pla)
 	case 0x28: // PLP - Pull Processor Status
 		c.implied(c.plp)
+	// Arithmetic
+	case 0x69: // ADC - Add with Carry immediate
+		c.adc(c.immediate())
+	case 0x65: // ADC - Add with Carry zero page
+		c.adc(c.zeroPage())
+	case 0x75: // ADC - Add with Carry zero page,X
+		c.adc(c.zeroPageIndexed(c.X))
+	case 0x6D: // ADC - Add with Carry absolute
+		c.adc(c.absolute())
+	case 0x7D: // ADC - Add with Carry absolute X
+		c.adc(c.absoluteIndexed(c.X, forRead))
+	case 0x79: // ADC - Add with Carry absolute Y
+		c.adc(c.absoluteIndexed(c.Y, forRead))
+	case 0x61: // ADC - Add with Carry indirect X
+		c.adc(c.indirectX())
+	case 0x71: // ADC - Add with Carry indirect Y
+		c.adc(c.indirectY(forRead))
+	case 0xE9: // SBC - Subtract with Carry immediate
+		c.sbc(c.immediate())
+	case 0xE5: // SBC - Subtract with Carry zero page
+		c.sbc(c.zeroPage())
+	case 0xF5: // SBC - Subtract with Carry zero page,X
+		c.sbc(c.zeroPageIndexed(c.X))
+	case 0xED: // SBC - Subtract with Carry absolute
+		c.sbc(c.absolute())
+	case 0xFD: // SBC - Subtract with Carry absolute X
+		c.sbc(c.absoluteIndexed(c.X, forRead))
+	case 0xF9: // SBC - Subtract with Carry absolute Y
+		c.sbc(c.absoluteIndexed(c.Y, forRead))
+	case 0xE1: // SBC - Subtract with Carry indirect X
+		c.sbc(c.indirectX())
+	case 0xF1: // SBC - Subtract with Carry indirect Y
+		c.sbc(c.indirectY(forRead))
+	// Logic
+	case 0x29: // AND - Bitwise AND immediate
+		c.and(c.immediate())
+	case 0x25: // AND - Bitwise AND zero page
+		c.and(c.zeroPage())
+	case 0x35: // AND - Bitwise AND zero page,X
+		c.and(c.zeroPageIndexed(c.X))
+	case 0x2D: // AND - Bitwise AND absolute
+		c.and(c.absolute())
+	case 0x3D: // AND - Bitwise AND absolute X
+		c.and(c.absoluteIndexed(c.X, forRead))
+	case 0x39: // AND - Bitwise AND absolute Y
+		c.and(c.absoluteIndexed(c.Y, forRead))
+	case 0x21: // AND - Bitwise AND indirect X
+		c.and(c.indirectX())
+	case 0x31: // AND - Bitwise AND indirect Y
+		c.and(c.indirectY(forRead))
+	case 0x09: // ORA - Bitwise OR immediate
+		c.ora(c.immediate())
+	case 0x05: // ORA - Bitwise OR zero page
+		c.ora(c.zeroPage())
+	case 0x15: // ORA - Bitwise OR zero page,X
+		c.ora(c.zeroPageIndexed(c.X))
+	case 0x0D: // ORA - Bitwise OR absolute
+		c.ora(c.absolute())
+	case 0x1D: // ORA - Bitwise OR absolute X
+		c.ora(c.absoluteIndexed(c.X, forRead))
+	case 0x19: // ORA - Bitwise OR absolute Y
+		c.ora(c.absoluteIndexed(c.Y, forRead))
+	case 0x01: // ORA - Bitwise OR indirect X
+		c.ora(c.indirectX())
+	case 0x11: // ORA - Bitwise OR indirect Y
+		c.ora(c.indirectY(forRead))
+	case 0x49: // EOR - Bitwise Exclusive OR immediate
+		c.eor(c.immediate())
+	case 0x45: // EOR - Bitwise Exclusive OR zero page
+		c.eor(c.zeroPage())
+	case 0x55: // EOR - Bitwise Exclusive OR zero page,X
+		c.eor(c.zeroPageIndexed(c.X))
+	case 0x4D: // EOR - Bitwise Exclusive OR absolute
+		c.eor(c.absolute())
+	case 0x5D: // EOR - Bitwise Exclusive OR absolute X
+		c.eor(c.absoluteIndexed(c.X, forRead))
+	case 0x59: // EOR - Bitwise Exclusive OR absolute Y
+		c.eor(c.absoluteIndexed(c.Y, forRead))
+	case 0x41: // EOR - Bitwise Exclusive OR indirect X
+		c.eor(c.indirectX())
+	case 0x51: // EOR - Bitwise Exclusive OR indirect Y
+		c.eor(c.indirectY(forRead))
+	// Compares
+	case 0xC9: // CMP - Compare accumulator against memory value immediate
+		c.cmp(c.immediate())
+	case 0xC5: // CMP - Compare accumulator against memory value zero page
+		c.cmp(c.zeroPage())
+	case 0xD5: // CMP - Compare accumulator against memory value zero page,X
+		c.cmp(c.zeroPageIndexed(c.X))
+	case 0xCD: // CMP - Compare accumulator against memory value absolute
+		c.cmp(c.absolute())
+	case 0xDD: // CMP - Compare accumulator against memory value absolute X
+		c.cmp(c.absoluteIndexed(c.X, forRead))
+	case 0xD9: // CMP - Compare accumulator against memory value absolute Y
+		c.cmp(c.absoluteIndexed(c.Y, forRead))
+	case 0xC1: // CMP - Compare accumulator against memory value indirect X
+		c.cmp(c.indirectX())
+	case 0xD1: // CMP - Compare accumulator against memory value indirect Y
+		c.cmp(c.indirectY(forRead))
+	case 0xE0: // CPX - Compare X register against memory value immediate
+		c.cpx(c.immediate())
+	case 0xE4: // CPX - Compare X register against memory value zero page
+		c.cpx(c.zeroPage())
+	case 0xEC: // CPX - Compare X register against memory value absolute
+		c.cpx(c.absolute())
+	case 0xC0: // CPY - Compare Y register against memory value immediate
+		c.cpy(c.immediate())
+	case 0xC4: // CPY - Compare Y register against memory value zero page
+		c.cpy(c.zeroPage())
+	case 0xCC: // CPY - Compare Y register against memory value absolute
+		c.cpy(c.absolute())
+	// Bit test
+	case 0x24: // BIT - Bit Test zero page
+		c.bit(c.zeroPage())
+	case 0x2C: // BIT - Bit Test absolute
+		c.bit(c.absolute())
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
 	}
-	// update program counter
+	// fetch and the addressing mode have already moved PC past the instruction.
 	return c.cycles, nil
 }
 
-func (c *CPU) setArithmeticFlags(value uint8) {
-	if value == 0 {
-		c.P |= FlagZ
-	} else {
-		c.P &^= FlagZ
-	}
-	var bit7 = value >> 7
-	if bit7 == 1 {
-		c.P |= FlagN
-	} else {
-		c.P &^= FlagN
-	}
-}
+// Addressing modes. Each one fetches its operand bytes (advancing PC), makes
+// the dummy reads the real 6502 makes, and returns the address the operation
+// should use (ADR 0004).
 
-// addressing modes
-
+// immediate returns the address of the operand byte itself, so the operation
+// reads it like any other address.
 func (c *CPU) immediate() uint16 {
 	addr := c.PC // the operand byte is the data
 	c.PC++
 	return addr
 }
 
+// zeroPage uses a one-byte operand as an address in page zero ($0000-$00FF).
 func (c *CPU) zeroPage() uint16 {
 	return uint16(c.fetch())
 }
 
+// zeroPageIndexed adds index to a zero-page base. The sum is a uint8, so it
+// wraps within page zero. The 6502 reads the unindexed base while it adds,
+// which costs a cycle.
 func (c *CPU) zeroPageIndexed(index uint8) uint16 {
 	base := c.fetch()
 	c.read(uint16(base))
 	return uint16(base + index)
 }
 
+// absolute uses a two-byte operand as a full 16-bit address.
 func (c *CPU) absolute() uint16 {
 	return c.fetch16()
 }
 
+// absoluteIndexed adds index to a 16-bit base. The 6502 adds to the low byte
+// first, and reads from the base's page with the new low byte while it fixes
+// up the high byte. When the index crosses a page, that read is from the wrong
+// address and costs an extra cycle. A write always makes that read (forWrite);
+// a read makes it only on a page cross (forRead).
 func (c *CPU) absoluteIndexed(index uint8, readOrWrite bool) uint16 {
 	base := c.fetch16()
 	addr := base + uint16(index)
@@ -247,6 +444,9 @@ func (c *CPU) absoluteIndexed(index uint8, readOrWrite bool) uint16 {
 	return (addr)
 }
 
+// indirectX, written (zp,X): adds X to a zero-page operand and reads a 16-bit
+// address from there. Both pointer bytes wrap within page zero. The 6502 reads
+// the operand address while it adds X.
 func (c *CPU) indirectX() uint16 {
 	operand := c.fetch()
 	c.read(uint16(operand))
@@ -255,6 +455,9 @@ func (c *CPU) indirectX() uint16 {
 	return uint16(low) | uint16(high)<<8
 }
 
+// indirectY, written (zp),Y: reads a 16-bit address from a zero-page pointer
+// (its high byte wraps within page zero), then adds Y. The page-cross dummy
+// read works as in absoluteIndexed.
 func (c *CPU) indirectY(readOrWrite bool) uint16 {
 	operand := c.fetch()
 	pointerLow := c.read(uint16(operand))
@@ -267,12 +470,18 @@ func (c *CPU) indirectY(readOrWrite bool) uint16 {
 	return addr
 }
 
+// implied is for instructions with no operand, so it has no address to
+// return; it runs op itself. The 6502 still reads the byte after the opcode,
+// but PC stays put, because that byte is the next instruction.
 func (c *CPU) implied(op func()) {
 	c.read(c.PC) // dummy read without advancing PC
 	op()
 }
 
-// operations
+// Operations. Each takes the address its addressing mode returned (implied
+// operations take none) and does its own reads and writes.
+
+// Loads set N and Z from the loaded value.
 
 func (c *CPU) lda(addr uint16) {
 	c.A = c.read(addr)
@@ -289,6 +498,8 @@ func (c *CPU) ldy(addr uint16) {
 	c.setArithmeticFlags(c.Y)
 }
 
+// Stores write a register to memory and change no flags.
+
 func (c *CPU) sta(addr uint16) {
 	c.write(addr, c.A)
 }
@@ -300,6 +511,8 @@ func (c *CPU) stx(addr uint16) {
 func (c *CPU) sty(addr uint16) {
 	c.write(addr, c.Y)
 }
+
+// Transfers copy one register to another and set N and Z from the copy.
 
 func (c *CPU) tax() {
 	c.X = c.A
@@ -326,9 +539,12 @@ func (c *CPU) tsx() {
 	c.setArithmeticFlags(c.X)
 }
 
+// txs is the one transfer that sets no flags.
 func (c *CPU) txs() {
 	c.SP = c.X
 }
+
+// Flag sets and clears change only their own flag.
 
 func (c *CPU) clc() {
 	c.P &^= FlagC
@@ -358,6 +574,8 @@ func (c *CPU) sed() {
 	c.P |= FlagD
 }
 
+// Increments and decrements wrap at 8 bits ($FF+1 is $00) and set N and Z.
+
 func (c *CPU) inx() {
 	c.X++
 	c.setArithmeticFlags(c.X)
@@ -378,22 +596,86 @@ func (c *CPU) dey() {
 	c.setArithmeticFlags(c.Y)
 }
 
+// nop is the official NOP, $EA. The unofficial NOPs are not implemented.
 func (c *CPU) nop() {}
 
 func (c *CPU) pha() {
 	c.push(c.A)
 }
 
+// php pushes P with B and bit 5 set. B exists only in the pushed copy.
 func (c *CPU) php() {
 	c.push(c.P | FlagB | FlagU)
 }
 
+// pla pulls into A and sets N and Z from it.
 func (c *CPU) pla() {
 	c.A = c.pull()
 	c.setArithmeticFlags(c.A)
 }
 
+// plp pulls P, but ignores the pulled B and bit 5: B stays clear and bit 5
+// stays set.
 func (c *CPU) plp() {
 	flags := c.pull()
 	c.P = flags&^FlagB | FlagU
+}
+
+// adc adds the operand and the carry to A.
+func (c *CPU) adc(addr uint16) {
+	c.addWithCarry(c.read(addr))
+}
+
+// sbc subtracts the operand from A, and one more when C is clear (a borrow).
+// See addWithCarry for why flipping the operand works.
+func (c *CPU) sbc(addr uint16) {
+	c.addWithCarry(^c.read(addr))
+}
+
+// The logic operations combine the operand into A bit by bit and set N and Z
+// from the result.
+
+func (c *CPU) and(addr uint16) {
+	operand := c.read(addr)
+	c.A = c.A & operand
+	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) ora(addr uint16) {
+	operand := c.read(addr)
+	c.A = c.A | operand
+	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) eor(addr uint16) {
+	operand := c.read(addr)
+	c.A = c.A ^ operand
+	c.setArithmeticFlags(c.A)
+}
+
+// The compares set C, Z and N from register - operand and change no register.
+
+func (c *CPU) cmp(addr uint16) {
+	memValue := c.read(addr)
+	c.compare(c.A, memValue)
+}
+
+func (c *CPU) cpx(addr uint16) {
+	memValue := c.read(addr)
+	c.compare(c.X, memValue)
+}
+
+func (c *CPU) cpy(addr uint16) {
+	memValue := c.read(addr)
+	c.compare(c.Y, memValue)
+}
+
+// bit sets Z when A AND the operand is zero, and copies the operand's bits 7
+// and 6 into N and V. A is unchanged.
+func (c *CPU) bit(addr uint16) {
+	memValue := c.read(addr)
+	c.setFlag(FlagZ, c.A&memValue == 0)
+	c.P = c.P &^ (FlagN | FlagV)
+	c.P = c.P | memValue&FlagN
+	c.P = c.P | memValue&FlagV
 }
