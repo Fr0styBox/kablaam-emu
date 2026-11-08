@@ -1206,6 +1206,37 @@ func TestSBC(t *testing.T) {
 	}
 }
 
+func TestAND(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "ANDs the operand into A",
+			start:   cpu.CPU{A: 0xF0, PC: 0x8000},
+			program: []uint8{0x29, 0x3C},
+			want:    func(c *cpu.CPU) { c.A = 0x30; c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when the result is zero",
+			start:   cpu.CPU{A: 0xF0, PC: 0x8000},
+			program: []uint8{0x29, 0x0F},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets N when the result has bit 7 set",
+			start:   cpu.CPU{A: 0xF0, PC: 0x8000},
+			program: []uint8{0x29, 0x80},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1327,6 +1358,14 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "SBC absolute,Y", opcode: 0xF9},
 		{name: "SBC (indirect,X)", opcode: 0xE1},
 		{name: "SBC (indirect),Y", opcode: 0xF1},
+		{name: "AND immediate", opcode: 0x29},
+		{name: "AND zero page", opcode: 0x25},
+		{name: "AND zero page,X", opcode: 0x35},
+		{name: "AND absolute", opcode: 0x2D},
+		{name: "AND absolute,X", opcode: 0x3D},
+		{name: "AND absolute,Y", opcode: 0x39},
+		{name: "AND (indirect,X)", opcode: 0x21},
+		{name: "AND (indirect),Y", opcode: 0x31},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

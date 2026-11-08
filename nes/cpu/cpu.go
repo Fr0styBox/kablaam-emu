@@ -243,6 +243,22 @@ func (c *CPU) Step() (int, error) {
 		c.sbc(c.indirectX())
 	case 0xF1: // SBC - Subtract with Carry indirect Y
 		c.sbc(c.indirectY(forRead))
+	case 0x29: // AND - AND Immediate
+		c.and(c.immediate())
+	case 0x25: // AND - AND zero page
+		c.and(c.zeroPage())
+	case 0x35: // AND - AND zero page,X
+		c.and(c.zeroPageIndexed(c.X))
+	case 0x2D: // AND - AND absolute
+		c.and(c.absolute())
+	case 0x3D: // AND - AND absolute X
+		c.and(c.absoluteIndexed(c.X, forRead))
+	case 0x39: // AND - AND absolute Y
+		c.and(c.absoluteIndexed(c.Y, forRead))
+	case 0x21: // AND - AND indirect X
+		c.and(c.indirectX())
+	case 0x31: // AND - AND indirect Y
+		c.and(c.indirectY(forRead))
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -455,4 +471,10 @@ func (c *CPU) adc(addr uint16) {
 func (c *CPU) sbc(addr uint16) {
 	memVal := c.read(addr)
 	c.addWithCarry(^memVal)
+}
+
+func (c *CPU) and(addr uint16) {
+	operand := c.read(addr)
+	c.A = c.A & operand
+	c.setArithmeticFlags(c.A)
 }
