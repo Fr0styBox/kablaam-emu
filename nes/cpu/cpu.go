@@ -243,22 +243,38 @@ func (c *CPU) Step() (int, error) {
 		c.sbc(c.indirectX())
 	case 0xF1: // SBC - Subtract with Carry indirect Y
 		c.sbc(c.indirectY(forRead))
-	case 0x29: // AND - AND Immediate
+	case 0x29: // AND - Bitwise AND immediate
 		c.and(c.immediate())
-	case 0x25: // AND - AND zero page
+	case 0x25: // AND - Bitwise AND zero page
 		c.and(c.zeroPage())
-	case 0x35: // AND - AND zero page,X
+	case 0x35: // AND - Bitwise AND zero page,X
 		c.and(c.zeroPageIndexed(c.X))
-	case 0x2D: // AND - AND absolute
+	case 0x2D: // AND - Bitwise AND absolute
 		c.and(c.absolute())
-	case 0x3D: // AND - AND absolute X
+	case 0x3D: // AND - Bitwise AND absolute X
 		c.and(c.absoluteIndexed(c.X, forRead))
-	case 0x39: // AND - AND absolute Y
+	case 0x39: // AND - Bitwise AND absolute Y
 		c.and(c.absoluteIndexed(c.Y, forRead))
-	case 0x21: // AND - AND indirect X
+	case 0x21: // AND - Bitwise AND indirect X
 		c.and(c.indirectX())
-	case 0x31: // AND - AND indirect Y
+	case 0x31: // AND - Bitwise AND indirect Y
 		c.and(c.indirectY(forRead))
+	case 0x09: // ORA - Bitwise ORA immediate
+		c.ora(c.immediate())
+	case 0x05: // ORA - Bitwise ORA zero page
+		c.ora(c.zeroPage())
+	case 0x15: // ORA - Bitwise ORA zero page,X
+		c.ora(c.zeroPageIndexed(c.X))
+	case 0x0D: // ORA - Bitwise ORA absolute
+		c.ora(c.absolute())
+	case 0x1D: // ORA - Bitwise ORA absolute X
+		c.ora(c.absoluteIndexed(c.X, forRead))
+	case 0x19: // ORA - Bitwise ORA absolute Y
+		c.ora(c.absoluteIndexed(c.Y, forRead))
+	case 0x01: // ORA - Bitwise ORA indirect X
+		c.ora(c.indirectX())
+	case 0x11: // ORA - Bitwise ORA indirect Y
+		c.ora(c.indirectY(forRead))
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -476,5 +492,11 @@ func (c *CPU) sbc(addr uint16) {
 func (c *CPU) and(addr uint16) {
 	operand := c.read(addr)
 	c.A = c.A & operand
+	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) ora(addr uint16) {
+	operand := c.read(addr)
+	c.A = c.A | operand
 	c.setArithmeticFlags(c.A)
 }
