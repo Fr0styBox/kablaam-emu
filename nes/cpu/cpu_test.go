@@ -1261,6 +1261,30 @@ func TestORA(t *testing.T) {
 	}
 }
 
+func TestEOR(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "XORs the operand into A and sets N",
+			start:   cpu.CPU{A: 0xFF, PC: 0x8000},
+			program: []uint8{0x49, 0x0F},
+			want:    func(c *cpu.CPU) { c.A = 0xF0; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when A equals the operand",
+			start:   cpu.CPU{A: 0x42, PC: 0x8000},
+			program: []uint8{0x49, 0x42},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1398,6 +1422,14 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "ORA absolute,Y", opcode: 0x19},
 		{name: "ORA (indirect,X)", opcode: 0x01},
 		{name: "ORA (indirect),Y", opcode: 0x11},
+		{name: "EOR immediate", opcode: 0x49},
+		{name: "EOR zero page", opcode: 0x45},
+		{name: "EOR zero page,X", opcode: 0x55},
+		{name: "EOR absolute", opcode: 0x4D},
+		{name: "EOR absolute,X", opcode: 0x5D},
+		{name: "EOR absolute,Y", opcode: 0x59},
+		{name: "EOR (indirect,X)", opcode: 0x41},
+		{name: "EOR (indirect),Y", opcode: 0x51},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

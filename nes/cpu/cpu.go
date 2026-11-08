@@ -259,22 +259,38 @@ func (c *CPU) Step() (int, error) {
 		c.and(c.indirectX())
 	case 0x31: // AND - Bitwise AND indirect Y
 		c.and(c.indirectY(forRead))
-	case 0x09: // ORA - Bitwise ORA immediate
+	case 0x09: // ORA - Bitwise OR immediate
 		c.ora(c.immediate())
-	case 0x05: // ORA - Bitwise ORA zero page
+	case 0x05: // ORA - Bitwise OR zero page
 		c.ora(c.zeroPage())
-	case 0x15: // ORA - Bitwise ORA zero page,X
+	case 0x15: // ORA - Bitwise OR zero page,X
 		c.ora(c.zeroPageIndexed(c.X))
-	case 0x0D: // ORA - Bitwise ORA absolute
+	case 0x0D: // ORA - Bitwise OR absolute
 		c.ora(c.absolute())
-	case 0x1D: // ORA - Bitwise ORA absolute X
+	case 0x1D: // ORA - Bitwise OR absolute X
 		c.ora(c.absoluteIndexed(c.X, forRead))
-	case 0x19: // ORA - Bitwise ORA absolute Y
+	case 0x19: // ORA - Bitwise OR absolute Y
 		c.ora(c.absoluteIndexed(c.Y, forRead))
-	case 0x01: // ORA - Bitwise ORA indirect X
+	case 0x01: // ORA - Bitwise OR indirect X
 		c.ora(c.indirectX())
-	case 0x11: // ORA - Bitwise ORA indirect Y
+	case 0x11: // ORA - Bitwise OR indirect Y
 		c.ora(c.indirectY(forRead))
+	case 0x49: // EOR - Bitwise Exclusive OR immediate
+		c.eor(c.immediate())
+	case 0x45: // EOR - Bitwise Exclusive OR zero page
+		c.eor(c.zeroPage())
+	case 0x55: // EOR - Bitwise Exclusive OR zero page,X
+		c.eor(c.zeroPageIndexed(c.X))
+	case 0x4D: // EOR - Bitwise Exclusive OR absolute
+		c.eor(c.absolute())
+	case 0x5D: // EOR - Bitwise Exclusive OR absolute X
+		c.eor(c.absoluteIndexed(c.X, forRead))
+	case 0x59: // EOR - Bitwise Exclusive OR absolute Y
+		c.eor(c.absoluteIndexed(c.Y, forRead))
+	case 0x41: // EOR - Bitwise Exclusive OR indirect X
+		c.eor(c.indirectX())
+	case 0x51: // EOR - Bitwise Exclusive OR indirect Y
+		c.eor(c.indirectY(forRead))
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -498,5 +514,11 @@ func (c *CPU) and(addr uint16) {
 func (c *CPU) ora(addr uint16) {
 	operand := c.read(addr)
 	c.A = c.A | operand
+	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) eor(addr uint16) {
+	operand := c.read(addr)
+	c.A = c.A ^ operand
 	c.setArithmeticFlags(c.A)
 }
