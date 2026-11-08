@@ -1354,6 +1354,30 @@ func TestCPX(t *testing.T) {
 	}
 }
 
+func TestCPY(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "sets C and Z when Y equals the operand",
+			start:   cpu.CPU{Y: 0x42, PC: 0x8000},
+			program: []uint8{0xC0, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "clears C when Y is less",
+			start:   cpu.CPU{Y: 0x30, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xC0, 0x50},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1510,6 +1534,9 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "CPX immediate", opcode: 0xE0},
 		{name: "CPX zero page", opcode: 0xE4},
 		{name: "CPX absolute", opcode: 0xEC},
+		{name: "CPY immediate", opcode: 0xC0},
+		{name: "CPY zero page", opcode: 0xC4},
+		{name: "CPY absolute", opcode: 0xCC},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

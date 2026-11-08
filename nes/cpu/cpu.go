@@ -324,6 +324,12 @@ func (c *CPU) Step() (int, error) {
 		c.cpx(c.zeroPage())
 	case 0xEC: // CPX - Compare X register against memory value absolute
 		c.cpx(c.absolute())
+	case 0xC0: // CPY - Compare Y register against memory value immediate
+		c.cpy(c.immediate())
+	case 0xC4: // CPY - Compare Y register against memory value zero page
+		c.cpy(c.zeroPage())
+	case 0xCC: // CPY - Compare Y register against memory value absolute
+		c.cpy(c.absolute())
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -564,4 +570,9 @@ func (c *CPU) cmp(addr uint16) {
 func (c *CPU) cpx(addr uint16) {
 	memValue := c.read(addr)
 	c.compare(^memValue, c.X)
+}
+
+func (c *CPU) cpy(addr uint16) {
+	memValue := c.read(addr)
+	c.compare(^memValue, c.Y)
 }
