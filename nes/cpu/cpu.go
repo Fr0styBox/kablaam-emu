@@ -82,6 +82,23 @@ func (c *CPU) pull() uint8 {
 	return c.read(uint16(stackBase) + uint16(c.SP))
 }
 
+func (c *CPU) addWithCarry(memVal uint8) {
+	memPlusCarry := uint16(memVal) + uint16(c.P&FlagC)
+	sum := uint16(c.A) + memPlusCarry
+	if c.A>>7 != memVal>>7 || c.A>>7 == uint8(sum)>>7 {
+		c.P = c.P &^ FlagV
+	} else {
+		c.P = c.P | FlagV
+	}
+	carry := sum >> 8
+	c.A = uint8(sum)
+	c.P = c.P &^ FlagC
+	c.setArithmeticFlags(c.A)
+	if carry == 0x1 {
+		c.P = c.P | FlagC
+	}
+}
+
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }()
 	pc := c.PC
@@ -210,6 +227,22 @@ func (c *CPU) Step() (int, error) {
 		c.adc(c.indirectX())
 	case 0x71: // ADC - Add with Carry indirect Y
 		c.adc(c.indirectY(forRead))
+	case 0xE9: // SBC - Subtract with Carry immediate
+		c.sbc(c.immediate())
+	case 0xE5: // SBC - Subtract with Carry zero page
+		c.sbc(c.zeroPage())
+	case 0xF5: // SBC - Subtract with Carry zero page,X
+		c.sbc(c.zeroPageIndexed(c.X))
+	case 0xED: // SBC - Subtract with Carry absolute
+		c.sbc(c.absolute())
+	case 0xFD: // SBC - Subtract with Carry absolute X
+		c.sbc(c.absoluteIndexed(c.X, forRead))
+	case 0xF9: // SBC - Subtract with Carry absolute Y
+		c.sbc(c.absoluteIndexed(c.Y, forRead))
+	case 0xE1: // SBC - Subtract with Carry indirect X
+		c.sbc(c.indirectX())
+	case 0xF1: // SBC - Subtract with Carry indirect Y
+		c.sbc(c.indirectY(forRead))
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -419,20 +452,7 @@ func (c *CPU) adc(addr uint16) {
 	c.addWithCarry(memVal)
 }
 
-func (c *CPU) addWithCarry(memVal uint8) {
-	memPlusCarry := uint16(memVal) + uint16(c.P&FlagC)
-	sum := uint16(c.A) + memPlusCarry
-	if c.A>>7 != memVal>>7 || c.A>>7 == uint8(sum)>>7 {
-		c.P = c.P &^ FlagV
-	} else {
-		c.P = c.P | FlagV
-	}
-	carry := sum >> 8
-	c.A = uint8(sum)
-	c.P = c.P &^ FlagC
-	c.setArithmeticFlags(c.A)
-	if carry == 0x1 {
-		c.P = c.P | FlagC
-	}
-
+func (c *CPU) sbc(addr uint16) {
+	memVal := c.read(addr)
+	c.addWithCarry(^memVal)
 }

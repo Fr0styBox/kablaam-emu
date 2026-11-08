@@ -1147,6 +1147,65 @@ func TestADC(t *testing.T) {
 	}
 }
 
+func TestSBC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "subtracts the operand when C is set, and C stays set",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x10},
+			want:    func(c *cpu.CPU) { c.A = 0x40; c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "subtracts one more when C is clear",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000},
+			program: []uint8{0xE9, 0x10},
+			want:    func(c *cpu.CPU) { c.A = 0x3F; c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "clears C and sets N when the result borrows",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x20},
+			want:    func(c *cpu.CPU) { c.A = 0xF0; c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when A equals the operand",
+			start:   cpu.CPU{A: 0x42, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x42},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "sets V when a positive minus a negative gives a negative",
+			start:   cpu.CPU{A: 0x50, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0xB0},
+			want:    func(c *cpu.CPU) { c.A = 0xA0; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets V when a negative minus a positive gives a positive",
+			start:   cpu.CPU{A: 0xD0, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xE9, 0x70},
+			want:    func(c *cpu.CPU) { c.A = 0x60; c.PC = 0x8002; c.P = cpu.FlagV | cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "ignores D and subtracts in binary",
+			start:   cpu.CPU{A: 0x10, PC: 0x8000, P: cpu.FlagC | cpu.FlagD},
+			program: []uint8{0xE9, 0x01},
+			want:    func(c *cpu.CPU) { c.A = 0x0F; c.PC = 0x8002 },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1260,6 +1319,14 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "ADC absolute,Y", opcode: 0x79},
 		{name: "ADC (indirect,X)", opcode: 0x61},
 		{name: "ADC (indirect),Y", opcode: 0x71},
+		{name: "SBC immediate", opcode: 0xE9},
+		{name: "SBC zero page", opcode: 0xE5},
+		{name: "SBC zero page,X", opcode: 0xF5},
+		{name: "SBC absolute", opcode: 0xED},
+		{name: "SBC absolute,X", opcode: 0xFD},
+		{name: "SBC absolute,Y", opcode: 0xF9},
+		{name: "SBC (indirect,X)", opcode: 0xE1},
+		{name: "SBC (indirect),Y", opcode: 0xF1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
