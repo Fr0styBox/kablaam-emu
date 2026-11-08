@@ -83,38 +83,33 @@ func (c *CPU) pull() uint8 {
 }
 
 func (c *CPU) setFlag(flag uint8, condition bool) {
-	c.P = c.P &^ flag
+	c.P &^= flag
 	if condition {
-		c.P = c.P | flag
+		c.P |= flag
 	}
 }
 
 func (c *CPU) setArithmeticFlags(value uint8) {
 	c.setFlag(FlagZ, value == 0)
-	var bit7 = value >> 7
-	c.setFlag(FlagN, bit7 == 1)
+	c.setFlag(FlagN, value&FlagN != 0)
 }
 
-func (c *CPU) addWithCarry(memVal uint8) {
-	memPlusCarry := uint16(memVal) + uint16(c.P&FlagC)
+func (c *CPU) addWithCarry(value uint8) {
+	memPlusCarry := uint16(value) + uint16(c.P&FlagC)
 	sum := uint16(c.A) + memPlusCarry
-	if c.A>>7 != memVal>>7 || c.A>>7 == uint8(sum)>>7 {
-		c.P = c.P &^ FlagV
-	} else {
-		c.P = c.P | FlagV
-	}
+	overflow := c.A>>7 == value>>7 && c.A>>7 != uint8(sum)>>7 // same-sign inputs, sign flipped
+	c.setFlag(FlagV, overflow)
+
 	carry := sum >> 8
 	c.A = uint8(sum)
 	c.setArithmeticFlags(c.A)
 	c.setFlag(FlagC, carry == 0x1)
 }
 
-func (c *CPU) compare(memVal uint8, regVal uint8) {
-	memPlusCarry := uint16(memVal) + uint16(FlagC)
-	sum := uint16(regVal) + memPlusCarry
-	carry := sum >> 8
-	c.setArithmeticFlags(uint8(sum))
-	c.setFlag(FlagC, carry == 0x1)
+// compare sets C, Z and N as if computing reg - value, without storing the result.
+func (c *CPU) compare(reg, value uint8) {
+	c.setArithmeticFlags(reg - value) // uint8 wraps, like the 6502
+	c.setFlag(FlagC, reg >= value)    // no borrow
 }
 
 func (c *CPU) Step() (int, error) {
@@ -532,13 +527,11 @@ func (c *CPU) plp() {
 }
 
 func (c *CPU) adc(addr uint16) {
-	memVal := c.read(addr)
-	c.addWithCarry(memVal)
+	c.addWithCarry(c.read(addr))
 }
 
 func (c *CPU) sbc(addr uint16) {
-	memVal := c.read(addr)
-	c.addWithCarry(^memVal)
+	c.addWithCarry(^c.read(addr))
 }
 
 func (c *CPU) and(addr uint16) {
@@ -561,17 +554,17 @@ func (c *CPU) eor(addr uint16) {
 
 func (c *CPU) cmp(addr uint16) {
 	memValue := c.read(addr)
-	c.compare(^memValue, c.A)
+	c.compare(c.A, memValue)
 }
 
 func (c *CPU) cpx(addr uint16) {
 	memValue := c.read(addr)
-	c.compare(^memValue, c.X)
+	c.compare(c.X, memValue)
 }
 
 func (c *CPU) cpy(addr uint16) {
 	memValue := c.read(addr)
-	c.compare(^memValue, c.Y)
+	c.compare(c.Y, memValue)
 }
 
 func (c *CPU) bit(addr uint16) {
