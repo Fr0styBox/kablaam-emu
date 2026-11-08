@@ -82,6 +82,19 @@ func (c *CPU) pull() uint8 {
 	return c.read(uint16(stackBase) + uint16(c.SP))
 }
 
+func (c *CPU) setFlag(flag uint8, condition bool) {
+	c.P = c.P &^ flag
+	if condition {
+		c.P = c.P | flag
+	}
+}
+
+func (c *CPU) setArithmeticFlags(value uint8) {
+	c.setFlag(FlagZ, value == 0)
+	var bit7 = value >> 7
+	c.setFlag(FlagN, bit7 == 1)
+}
+
 func (c *CPU) addWithCarry(memVal uint8) {
 	memPlusCarry := uint16(memVal) + uint16(c.P&FlagC)
 	sum := uint16(c.A) + memPlusCarry
@@ -92,22 +105,16 @@ func (c *CPU) addWithCarry(memVal uint8) {
 	}
 	carry := sum >> 8
 	c.A = uint8(sum)
-	c.P = c.P &^ FlagC
 	c.setArithmeticFlags(c.A)
-	if carry == 0x1 {
-		c.P = c.P | FlagC
-	}
+	c.setFlag(FlagC, carry == 0x1)
 }
 
 func (c *CPU) compare(memVal uint8, regVal uint8) {
 	memPlusCarry := uint16(memVal) + uint16(FlagC)
 	sum := uint16(regVal) + memPlusCarry
 	carry := sum >> 8
-	c.P = c.P &^ FlagC
 	c.setArithmeticFlags(uint8(sum))
-	if carry == 0x1 {
-		c.P = c.P | FlagC
-	}
+	c.setFlag(FlagC, carry == 0x1)
 }
 
 func (c *CPU) Step() (int, error) {
@@ -330,26 +337,16 @@ func (c *CPU) Step() (int, error) {
 		c.cpy(c.zeroPage())
 	case 0xCC: // CPY - Compare Y register against memory value absolute
 		c.cpy(c.absolute())
+	case 0x24: // BIT - Bit Test zero page
+		c.bit(c.zeroPage())
+	case 0x2C: // BIT - Bit Test absolute
+		c.bit(c.absolute())
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
 	}
 	// update program counter
 	return c.cycles, nil
-}
-
-func (c *CPU) setArithmeticFlags(value uint8) {
-	if value == 0 {
-		c.P |= FlagZ
-	} else {
-		c.P &^= FlagZ
-	}
-	var bit7 = value >> 7
-	if bit7 == 1 {
-		c.P |= FlagN
-	} else {
-		c.P &^= FlagN
-	}
 }
 
 // addressing modes
@@ -575,4 +572,12 @@ func (c *CPU) cpx(addr uint16) {
 func (c *CPU) cpy(addr uint16) {
 	memValue := c.read(addr)
 	c.compare(^memValue, c.Y)
+}
+
+func (c *CPU) bit(addr uint16) {
+	memValue := c.read(addr)
+	c.setFlag(FlagZ, c.A&memValue == 0)
+	c.P = c.P &^ (FlagN | FlagV)
+	c.P = c.P | memValue&FlagN
+	c.P = c.P | memValue&FlagV
 }

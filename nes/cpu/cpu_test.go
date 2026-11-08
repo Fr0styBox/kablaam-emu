@@ -1378,6 +1378,48 @@ func TestCPY(t *testing.T) {
 	}
 }
 
+func TestBIT(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "zero page sets Z when A AND memory is zero, leaving A unchanged",
+			start:   cpu.CPU{A: 0x0F, PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x30},
+			program: []uint8{0x24, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  3,
+		},
+		{
+			name:    "copies memory's bits 7 and 6 into N and V whatever A is",
+			start:   cpu.CPU{A: 0xFF, PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0xC0},
+			program: []uint8{0x24, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN | cpu.FlagV },
+			cycles:  3,
+		},
+		{
+			name:    "clears N and V when memory's bits 7 and 6 are clear",
+			start:   cpu.CPU{A: 0x01, PC: 0x8000, P: cpu.FlagN | cpu.FlagV},
+			mem:     map[uint16]uint8{0x0042: 0x3F},
+			program: []uint8{0x24, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = 0x00 },
+			cycles:  3,
+		},
+		{
+			name:    "absolute reads from a 16-bit address",
+			start:   cpu.CPU{A: 0x0F, PC: 0x8000},
+			mem:     map[uint16]uint8{0x1234: 0x30},
+			program: []uint8{0x2C, 0x34, 0x12},
+			want:    func(c *cpu.CPU) { c.PC = 0x8003; c.P = cpu.FlagZ },
+			cycles:  4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1537,6 +1579,8 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "CPY immediate", opcode: 0xC0},
 		{name: "CPY zero page", opcode: 0xC4},
 		{name: "CPY absolute", opcode: 0xCC},
+		{name: "BIT zero page", opcode: 0x24},
+		{name: "BIT absolute", opcode: 0x2C},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
