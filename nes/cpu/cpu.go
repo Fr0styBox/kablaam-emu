@@ -416,9 +416,17 @@ func (c *CPU) plp() {
 
 func (c *CPU) adc(addr uint16) {
 	memVal := c.read(addr)
-	startingA := c.A
+	c.addWithCarry(memVal)
+}
+
+func (c *CPU) addWithCarry(memVal uint8) {
 	memPlusCarry := uint16(memVal) + uint16(c.P&FlagC)
 	sum := uint16(c.A) + memPlusCarry
+	if c.A>>7 != memVal>>7 || c.A>>7 == uint8(sum)>>7 {
+		c.P = c.P &^ FlagV
+	} else {
+		c.P = c.P | FlagV
+	}
 	carry := sum >> 8
 	c.A = uint8(sum)
 	c.P = c.P &^ FlagC
@@ -426,9 +434,5 @@ func (c *CPU) adc(addr uint16) {
 	if carry == 0x1 {
 		c.P = c.P | FlagC
 	}
-	if startingA>>7 != uint8(memVal)>>7 || startingA>>7 == uint8(sum)>>7 {
-		c.P = c.P &^ FlagV
-	} else if startingA>>7 != uint8(sum)>>7 {
-		c.P = c.P | FlagV
-	}
+
 }
