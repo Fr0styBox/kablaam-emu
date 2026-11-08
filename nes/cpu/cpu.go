@@ -99,6 +99,17 @@ func (c *CPU) addWithCarry(memVal uint8) {
 	}
 }
 
+func (c *CPU) compare(memVal uint8, regVal uint8) {
+	memPlusCarry := uint16(memVal) + uint16(FlagC)
+	sum := uint16(regVal) + memPlusCarry
+	carry := sum >> 8
+	c.P = c.P &^ FlagC
+	c.setArithmeticFlags(uint8(sum))
+	if carry == 0x1 {
+		c.P = c.P | FlagC
+	}
+}
+
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }()
 	pc := c.PC
@@ -291,6 +302,22 @@ func (c *CPU) Step() (int, error) {
 		c.eor(c.indirectX())
 	case 0x51: // EOR - Bitwise Exclusive OR indirect Y
 		c.eor(c.indirectY(forRead))
+	case 0xC9: // CMP - Compare accumulator against memory value immediate
+		c.cmp(c.immediate())
+	case 0xC5: // CMP - Compare accumulator against memory value zero page
+		c.cmp(c.zeroPage())
+	case 0xD5: // CMP - Compare accumulator against memory value zero page,X
+		c.cmp(c.zeroPageIndexed(c.X))
+	case 0xCD: // CMP - Compare accumulator against memory value absolute
+		c.cmp(c.absolute())
+	case 0xDD: // CMP - Compare accumulator against memory value absolute X
+		c.cmp(c.absoluteIndexed(c.X, forRead))
+	case 0xD9: // CMP - Compare accumulator against memory value absolute Y
+		c.cmp(c.absoluteIndexed(c.Y, forRead))
+	case 0xC1: // CMP - Compare accumulator against memory value indirect X
+		c.cmp(c.indirectX())
+	case 0xD1: // CMP - Compare accumulator against memory value indirect Y
+		c.cmp(c.indirectY(forRead))
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -521,4 +548,9 @@ func (c *CPU) eor(addr uint16) {
 	operand := c.read(addr)
 	c.A = c.A ^ operand
 	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) cmp(addr uint16) {
+	memValue := c.read(addr)
+	c.compare(^memValue, c.A)
 }
