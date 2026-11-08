@@ -318,6 +318,12 @@ func (c *CPU) Step() (int, error) {
 		c.cmp(c.indirectX())
 	case 0xD1: // CMP - Compare accumulator against memory value indirect Y
 		c.cmp(c.indirectY(forRead))
+	case 0xE0: // CPX - Compare X register against memory value immediate
+		c.cpx(c.immediate())
+	case 0xE4: // CPX - Compare X register against memory value zero page
+		c.cpx(c.zeroPage())
+	case 0xEC: // CPX - Compare X register against memory value absolute
+		c.cpx(c.absolute())
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -553,4 +559,9 @@ func (c *CPU) eor(addr uint16) {
 func (c *CPU) cmp(addr uint16) {
 	memValue := c.read(addr)
 	c.compare(^memValue, c.A)
+}
+
+func (c *CPU) cpx(addr uint16) {
+	memValue := c.read(addr)
+	c.compare(^memValue, c.X)
 }
