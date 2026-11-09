@@ -149,6 +149,10 @@ func (c *CPU) compare(reg, value uint8) {
 	c.setFlag(FlagC, reg >= value)    // no borrow
 }
 
+// readModifyWrite reads the byte at addr, passes it through op, writes op's
+// result back and sets N and Z from it. The 6502 writes the unmodified byte
+// back while op runs, so that extra write is made too, and costs a cycle.
+// The memory forms of ASL, LSR, ROL, ROR, INC and DEC share it.
 func (c *CPU) readModifyWrite(addr uint16, op func(uint8) uint8) {
 	value := c.read(addr)
 	c.write(addr, value)
@@ -399,7 +403,7 @@ func (c *CPU) Step() (int, error) {
 		c.bit(c.zeroPage())
 	case 0x2C: // BIT - Bit Test absolute
 		c.bit(c.absolute())
-	// Read-modify-write
+	// Shifts and rotates: read-modify-write on memory, or on A
 	case 0x0A: // ASL - Arithmetic Shift Left accumulator
 		c.accumulator(c.shiftLeft)
 	case 0x06: // ASL - Arithmetic Shift Left zero page
@@ -440,6 +444,7 @@ func (c *CPU) Step() (int, error) {
 		c.ror(c.absolute())
 	case 0x7E: // ROR - Rotate Right absolute X
 		c.ror(c.absoluteIndexed(c.X, forWrite))
+	// Memory increments and decrements: read-modify-write
 	case 0xE6: // INC - Increment memory zero page
 		c.inc(c.zeroPage())
 	case 0xF6: // INC - Increment memory zero page X
@@ -448,13 +453,13 @@ func (c *CPU) Step() (int, error) {
 		c.inc(c.absolute())
 	case 0xFE: // INC - Increment memory absolute X
 		c.inc(c.absoluteIndexed(c.X, forWrite))
-	case 0xC6: // DEC - Increment memory zero page
+	case 0xC6: // DEC - Decrement memory zero page
 		c.dec(c.zeroPage())
-	case 0xD6: // DEC - Increment memory zero page X
+	case 0xD6: // DEC - Decrement memory zero page X
 		c.dec(c.zeroPageIndexed(c.X))
-	case 0xCE: // DEC - Increment memory absolute
+	case 0xCE: // DEC - Decrement memory absolute
 		c.dec(c.absolute())
-	case 0xDE: // DEC - Increment memory absolute X
+	case 0xDE: // DEC - Decrement memory absolute X
 		c.dec(c.absoluteIndexed(c.X, forWrite))
 	default:
 		c.PC = pc
@@ -543,8 +548,11 @@ func (c *CPU) implied(op func()) {
 	op()
 }
 
-// accumulator applies op to A in place of memory. Like implied, it
-// dummy-reads the byte after the opcode without consuming it.
+// accumulator is the shifts' and rotates' form that works on A instead of
+// memory, so like implied it has no address to return. It applies op to A and
+// sets N and Z from the result. Like implied, it dummy-reads the byte after the
+// opcode without consuming it. It makes no write, so it takes 2 cycles where
+// readModifyWrite takes at least 5.
 func (c *CPU) accumulator(op func(uint8) uint8) {
 	c.read(c.PC)
 	c.A = op(c.A)
@@ -552,7 +560,9 @@ func (c *CPU) accumulator(op func(uint8) uint8) {
 }
 
 // Operations. Each takes the address its addressing mode returned (implied
-// operations take none) and does its own reads and writes.
+// operations take none) and does its own reads and writes. The shifts and
+// rotates are split differently: each is a function from the old value to the
+// new one, so accumulator and readModifyWrite can share it.
 
 // Loads set N and Z from the loaded value.
 
@@ -753,10 +763,15 @@ func (c *CPU) bit(addr uint16) {
 	c.P = c.P | value&FlagV
 }
 
+// The shifts and rotates move every bit one place. The bit shifted out goes
+// into C. A shift brings in a 0; a rotate brings in the old C, so nine bits (the
+// byte plus C) rotate together. All four set N and Z from the result.
+
 func (c *CPU) asl(addr uint16) {
 	c.readModifyWrite(addr, c.shiftLeft)
 }
 
+// shiftLeft is ASL's step: bit 7 goes into C, and bit 0 becomes 0.
 func (c *CPU) shiftLeft(value uint8) uint8 {
 	c.setFlag(FlagC, value>>7 == 1)
 	return value << 1
@@ -766,6 +781,8 @@ func (c *CPU) lsr(addr uint16) {
 	c.readModifyWrite(addr, c.shiftRight)
 }
 
+// shiftRight is LSR's step: bit 0 goes into C, and bit 7 becomes 0, so the
+// result is never negative.
 func (c *CPU) shiftRight(value uint8) uint8 {
 	c.setFlag(FlagC, value&1 == 1)
 	return value >> 1
@@ -775,8 +792,9 @@ func (c *CPU) rol(addr uint16) {
 	c.readModifyWrite(addr, c.rotateLeft)
 }
 
+// rotateLeft is ROL's step: bit 7 goes into C, and the old C becomes bit 0.
 func (c *CPU) rotateLeft(value uint8) uint8 {
-	carry := c.P & FlagC
+	carry := c.P & FlagC // read before setFlag replaces it; C is bit 0, so this is 0 or 1
 	c.setFlag(FlagC, value>>7 == 1)
 	return value<<1 | carry
 }
@@ -785,11 +803,16 @@ func (c *CPU) ror(addr uint16) {
 	c.readModifyWrite(addr, c.rotateRight)
 }
 
+// rotateRight is ROR's step: bit 0 goes into C, and the old C becomes bit 7.
 func (c *CPU) rotateRight(value uint8) uint8 {
-	carry := c.P & FlagC
+	carry := c.P & FlagC // read before setFlag replaces it; 0 or 1, as in rotateLeft
 	c.setFlag(FlagC, value&1 == 1)
 	return value>>1 | carry<<7
 }
+
+// The memory increments and decrements wrap at 8 bits and set N and Z, like
+// INX and DEX. Unlike the shifts, they never touch C, and they have no
+// accumulator form.
 
 func (c *CPU) inc(addr uint16) {
 	c.readModifyWrite(addr, func(value uint8) uint8 { return value + 1 })
