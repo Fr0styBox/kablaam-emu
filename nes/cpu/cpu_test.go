@@ -1701,6 +1701,75 @@ func TestDEC(t *testing.T) {
 	}
 }
 
+func TestBCC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when C set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x90, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when C clear adds the offset to the address after the operand",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x90, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+		{
+			name:    "taken dummy-reads the next opcode",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x90, 0x10, 0xEA},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x90},
+				{Addr: 0x8001, Value: 0x10},
+				{Addr: 0x8002, Value: 0xEA},
+			},
+		},
+		{
+			name:    "negative offset branches backward",
+			start:   cpu.CPU{PC: 0x8050},
+			program: []uint8{0x90, 0xF0},
+			want:    func(c *cpu.CPU) { c.PC = 0x8042 },
+			cycles:  3,
+		},
+		{
+			name:    "taken across a page dummy-reads the unfixed address and takes 4 cycles",
+			start:   cpu.CPU{PC: 0x80F0},
+			program: []uint8{0x90, 0x20},
+			want:    func(c *cpu.CPU) { c.PC = 0x8112 },
+			cycles:  4,
+			wantBus: []busAccess{
+				{Addr: 0x80F0, Value: 0x90},
+				{Addr: 0x80F1, Value: 0x20},
+				{Addr: 0x80F2},
+				{Addr: 0x8012}, // new low byte, old high byte: the page isn't fixed yet
+			},
+		},
+		{
+			name:    "taken backward across a page dummy-reads the unfixed address",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x90, 0xF0},
+			want:    func(c *cpu.CPU) { c.PC = 0x7FF2 },
+			cycles:  4,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x90},
+				{Addr: 0x8001, Value: 0xF0},
+				{Addr: 0x8002},
+				{Addr: 0x80F2}, // the low byte borrowed, but the high byte isn't fixed yet
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string

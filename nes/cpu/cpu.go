@@ -461,6 +461,8 @@ func (c *CPU) Step() (int, error) {
 		c.dec(c.absolute())
 	case 0xDE: // DEC - Decrement memory absolute X
 		c.dec(c.absoluteIndexed(c.X, forWrite))
+	case 0x90: // BCC - Branch if carry clear
+		c.bcc(c.immediate())
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -820,4 +822,18 @@ func (c *CPU) inc(addr uint16) {
 
 func (c *CPU) dec(addr uint16) {
 	c.readModifyWrite(addr, func(value uint8) uint8 { return value - 1 })
+}
+
+func (c *CPU) bcc(addr uint16) {
+	offset := int8(c.read(addr))
+	if c.P&FlagC == 0 {
+		{
+			base := c.PC
+			c.read(base)
+			c.PC += uint16(offset)
+			if base&0xFF00 != c.PC&0xFF00 {
+				c.read(base&0xFF00 | c.PC&0x00FF)
+			}
+		}
+	}
 }
