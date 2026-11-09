@@ -2367,6 +2367,13 @@ func TestUnknownOpcode(t *testing.T) {
 			start:   cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFD, PC: 0xC123, P: cpu.FlagN | cpu.FlagZ | cpu.FlagC},
 			program: []uint8{0x02, 0x42},
 		},
+		{
+			// Step clears IRQDelay at its interrupt check, before it fetches the
+			// opcode, so it has to put the field back too.
+			name:    "leaves IRQDelay as it was",
+			start:   cpu.CPU{PC: 0x8000, IRQDelay: true},
+			program: []uint8{0x02},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

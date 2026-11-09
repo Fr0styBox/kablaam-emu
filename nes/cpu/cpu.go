@@ -40,7 +40,9 @@ const (
 	forRead  = false
 	forWrite = true
 
-	stackBase = 0x0100 // the stack lives in page $01, at stackBase+SP
+	stackBase        = 0x0100 // the stack lives in page $01, at stackBase+SP
+	irqVector uint16 = 0xFFFE
+	nmiVector uint16 = 0xFFFA
 )
 
 // Bus is what the CPU reads and writes through. The CPU declares it; the
@@ -187,13 +189,35 @@ func (c *CPU) branch(addr uint16, shouldBranch bool) {
 	}
 }
 
-func (c *CPU) interrupt(state uint8, lowAddr uint16, highAddr uint16) {
+func (c *CPU) interrupt(state uint8, vector uint16) {
 	c.push(uint8(c.PC >> 8))
 	c.push(uint8(c.PC))
 	c.push(state)
 	c.setFlag(FlagI, true)
-	low := uint16(c.read(lowAddr))
-	c.PC = uint16(c.read(highAddr))<<8 | low
+	low := uint16(c.read(vector))
+	c.PC = uint16(c.read(vector+1))<<8 | low
+}
+
+func (c *CPU) pollInterrupt() bool {
+	irqAllowed := c.P&FlagI == 0
+	if c.IRQDelay {
+		irqAllowed = !irqAllowed
+	}
+	c.IRQDelay = false
+	if c.NMI || (c.IRQ && irqAllowed) {
+		vector := irqVector
+
+		if c.NMI {
+			vector = nmiVector
+
+		}
+		c.NMI = false
+		c.read(c.PC)
+		c.read(c.PC)
+		c.interrupt(c.P|FlagU, vector)
+		return true
+	}
+	return false
 }
 
 // Step runs one instruction and returns how many cycles it took, which is the
@@ -207,25 +231,13 @@ func (c *CPU) interrupt(state uint8, lowAddr uint16, highAddr uint16) {
 // own (ADR 0004).
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
-	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
-	maskedI := c.P&FlagI == 0
-	if c.IRQDelay {
-		maskedI = !maskedI
-	}
-	c.IRQDelay = false
-	if c.NMI || (c.IRQ && maskedI) {
-		lowAddr := 0xFFFE
-		highAddr := 0xFFFF
-		if c.NMI {
-			lowAddr = 0xFFFA
-			highAddr = 0xFFFB
-		}
-		c.NMI = false
-		c.read(c.PC)
-		c.read(c.PC)
-		c.interrupt(c.P|FlagU, uint16(lowAddr), uint16(highAddr))
+	pc := c.PC
+
+	irqBackup := c.IRQDelay // kept to undo the opcode fetch for an unknown opcode
+	if c.pollInterrupt() {
 		return c.cycles, nil
 	}
+
 	opcode := c.fetch()
 
 	switch opcode {
@@ -548,6 +560,7 @@ func (c *CPU) Step() (int, error) {
 		c.rti()
 	default:
 		c.PC = pc
+		c.IRQDelay = irqBackup
 		return 0, &UnknownOpcodeError{opcode, c.PC}
 	}
 	// fetch and the addressing mode have already moved PC past the instruction,
@@ -739,7 +752,6 @@ func (c *CPU) cli() {
 		c.IRQDelay = true
 		c.P &^= FlagI
 	}
-
 }
 
 func (c *CPU) sei() {
@@ -1002,12 +1014,11 @@ func (c *CPU) rts() {
 
 func (c *CPU) brk() {
 	c.fetch()
-	c.interrupt(c.P|FlagB|FlagU, 0xFFFE, 0xFFFF)
-
+	c.interrupt(c.P|FlagB|FlagU, irqVector)
 }
 
 func (c *CPU) rti() {
-	c.fetch()
+	c.read(c.PC)
 	c.read(c.stackAddr())
 	c.SP++
 	flags := c.read(c.stackAddr())
