@@ -2552,6 +2552,8 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "JMP indirect", opcode: 0x6C},
 		{name: "JSR", opcode: 0x20},
 		{name: "RTS", opcode: 0x60},
+		{name: "BRK", opcode: 0x00},
+		{name: "RTI", opcode: 0x40},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
