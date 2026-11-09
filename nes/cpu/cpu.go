@@ -10,14 +10,15 @@ import (
 // state, so Tooling can save and inspect it; the unexported fields are wiring
 // (ADR 0003).
 type CPU struct {
-	A   uint8  // accumulator
-	X   uint8  // index register X
-	Y   uint8  // index register Y
-	SP  uint8  // stack pointer: an offset into page $01
-	PC  uint16 // program counter
-	P   uint8  // status flags, one bit per Flag constant
-	IRQ bool
-	NMI bool
+	A        uint8  // accumulator
+	X        uint8  // index register X
+	Y        uint8  // index register Y
+	SP       uint8  // stack pointer: an offset into page $01
+	PC       uint16 // program counter
+	P        uint8  // status flags, one bit per Flag constant
+	IRQ      bool
+	NMI      bool
+	IRQDelay bool
 
 	bus    Bus // set by Connect
 	cycles int // bus accesses so far in the current Step; always 0 between Steps
@@ -729,11 +730,18 @@ func (c *CPU) sec() {
 }
 
 func (c *CPU) cli() {
-	c.P &^= FlagI
+	if c.P&FlagI != 0 {
+		c.IRQDelay = true
+		c.P &^= FlagI
+	}
+
 }
 
 func (c *CPU) sei() {
-	c.P |= FlagI
+	if c.P&FlagI == 0 {
+		c.IRQDelay = true
+		c.P |= FlagI
+	}
 }
 
 func (c *CPU) clv() {
@@ -792,6 +800,9 @@ func (c *CPU) pla() {
 // stays set.
 func (c *CPU) plp() {
 	flags := c.pull()
+	if flags&FlagI != c.P&FlagI {
+		c.IRQDelay = true
+	}
 	c.P = flags&^FlagB | FlagU
 }
 

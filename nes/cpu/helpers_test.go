@@ -207,6 +207,9 @@ func checkSingleStepCase(t *testing.T, tc singleStepCase) {
 	got.Connect(bus)
 	want := tc.Final.cpu()
 	want.Connect(bus)
+	// SingleStepTests runs single instructions with no interrupt lines, so it
+	// has no view on IRQDelay, which CLI, SEI and PLP set; don't compare it.
+	want.IRQDelay = got.IRQDelay
 
 	cycles, err := got.Step()
 	if err != nil {

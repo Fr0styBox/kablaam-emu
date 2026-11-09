@@ -725,10 +725,25 @@ func TestSEC(t *testing.T) {
 func TestCLI(t *testing.T) {
 	tests := []stepTest{
 		{
-			name:    "clears I and leaves the other flags",
+			// CLI clears I in its last cycle, after the 6502 has already polled
+			// for interrupts, so the next poll still sees I set. IRQDelay records
+			// that.
+			name:    "clears I, leaves the other flags, and delays the IRQ check",
 			start:   cpu.CPU{PC: 0x8000, P: 0xFF},
 			program: []uint8{0x58},
-			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = 0xFF &^ cpu.FlagI },
+			want: func(c *cpu.CPU) {
+				c.PC = 0x8001
+				c.P = 0xFF &^ cpu.FlagI
+				c.IRQDelay = true
+			},
+			cycles: 2,
+		},
+		{
+			// I doesn't change, so the next poll sees the same I either way.
+			name:    "with I already clear, doesn't delay the IRQ check",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x58},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001 },
 			cycles:  2,
 		},
 	}
@@ -742,11 +757,16 @@ func TestCLI(t *testing.T) {
 func TestSEI(t *testing.T) {
 	tests := []stepTest{
 		{
-			name:    "sets I and leaves the other flags",
+			// Like CLI, SEI changes I after the poll, so one more IRQ can get in.
+			name:    "sets I, leaves the other flags, and delays the IRQ check",
 			start:   cpu.CPU{PC: 0x8000, P: 0x00},
 			program: []uint8{0x78},
-			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = cpu.FlagI },
-			cycles:  2,
+			want: func(c *cpu.CPU) {
+				c.PC = 0x8001
+				c.P = cpu.FlagI
+				c.IRQDelay = true
+			},
+			cycles: 2,
 		},
 	}
 	for _, tt := range tests {
@@ -1065,6 +1085,20 @@ func TestPLP(t *testing.T) {
 			program: []uint8{0x28},
 			want:    func(c *cpu.CPU) { c.SP = 0xFD; c.PC = 0x8001; c.P = cpu.FlagU },
 			cycles:  4,
+		},
+		{
+			// PLP changes I in its last cycle, like CLI and SEI.
+			name:    "pulling a different I delays the IRQ check",
+			start:   cpu.CPU{SP: 0xFC, PC: 0x8000, P: cpu.FlagU},
+			mem:     map[uint16]uint8{0x01FD: cpu.FlagI},
+			program: []uint8{0x28},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x8001
+				c.P = cpu.FlagU | cpu.FlagI
+				c.IRQDelay = true
+			},
+			cycles: 4,
 		},
 	}
 	for _, tt := range tests {
