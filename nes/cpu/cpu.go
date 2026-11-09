@@ -161,6 +161,20 @@ func (c *CPU) readModifyWrite(addr uint16, op func(uint8) uint8) {
 	c.setArithmeticFlags(value)
 }
 
+func (c *CPU) branch(addr uint16, shouldBranch bool) {
+	offset := int8(c.read(addr))
+	if shouldBranch {
+		{
+			base := c.PC
+			c.read(base)
+			c.PC += uint16(offset)
+			if base&0xFF00 != c.PC&0xFF00 {
+				c.read(base&0xFF00 | c.PC&0x00FF)
+			}
+		}
+	}
+}
+
 // Step runs one instruction and returns how many cycles it took, which is the
 // number of bus accesses it made (ADR 0004). For an opcode it doesn't
 // implement, Step returns 0 cycles and an *UnknownOpcodeError, and leaves the
@@ -463,6 +477,20 @@ func (c *CPU) Step() (int, error) {
 		c.dec(c.absoluteIndexed(c.X, forWrite))
 	case 0x90: // BCC - Branch if carry clear
 		c.bcc(c.immediate())
+	case 0xB0: // BCS - Branch if carry set
+		c.bcs(c.immediate())
+	case 0xF0: // BEQ - Branch if equal
+		c.beq(c.immediate())
+	case 0xD0: // BNE - Branch if not equal
+		c.bne(c.immediate())
+	case 0x30: // BMI - Branch if minus
+		c.bmi(c.immediate())
+	case 0x10: // BPL - Branch if plus
+		c.bpl(c.immediate())
+	case 0x70: // BVS - Branch if overflow set
+		c.bvs(c.immediate())
+	case 0x50: // BVC - Branch if overflow clear
+		c.bvc(c.immediate())
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -825,15 +853,33 @@ func (c *CPU) dec(addr uint16) {
 }
 
 func (c *CPU) bcc(addr uint16) {
-	offset := int8(c.read(addr))
-	if c.P&FlagC == 0 {
-		{
-			base := c.PC
-			c.read(base)
-			c.PC += uint16(offset)
-			if base&0xFF00 != c.PC&0xFF00 {
-				c.read(base&0xFF00 | c.PC&0x00FF)
-			}
-		}
-	}
+	c.branch(addr, c.P&FlagC == 0)
+}
+
+func (c *CPU) bcs(addr uint16) {
+	c.branch(addr, c.P&FlagC != 0)
+}
+
+func (c *CPU) beq(addr uint16) {
+	c.branch(addr, c.P&FlagZ != 0)
+}
+
+func (c *CPU) bne(addr uint16) {
+	c.branch(addr, c.P&FlagZ == 0)
+}
+
+func (c *CPU) bmi(addr uint16) {
+	c.branch(addr, c.P&FlagN != 0)
+}
+
+func (c *CPU) bpl(addr uint16) {
+	c.branch(addr, c.P&FlagN == 0)
+}
+
+func (c *CPU) bvs(addr uint16) {
+	c.branch(addr, c.P&FlagV != 0)
+}
+
+func (c *CPU) bvc(addr uint16) {
+	c.branch(addr, c.P&FlagV == 0)
 }

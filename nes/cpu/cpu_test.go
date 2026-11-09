@@ -1770,6 +1770,174 @@ func TestBCC(t *testing.T) {
 	}
 }
 
+func TestBCS(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when C clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0xB0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when C set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xB0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBEQ(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when Z clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0xF0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when Z set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagZ},
+			program: []uint8{0xF0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBMI(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when N clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x30, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when N set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0x30, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBNE(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when Z set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagZ},
+			program: []uint8{0xD0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when Z clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0xD0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBPL(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when N set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0x10, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when N clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x10, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBVC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when V set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x50, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when V clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x50, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBVS(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when V clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x70, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when V set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x70, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
