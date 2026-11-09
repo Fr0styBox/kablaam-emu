@@ -19,6 +19,8 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 
 The author commits at green. Agents never commit during the loop.
 
+If `go test` fails with "the file contains a virus or potentially unwanted software", Windows Defender has blocked the test binary in `%TEMP%\go-build*`, which is a false positive. Build the binary elsewhere and run it from the package directory, because tests load data by paths relative to it: `go test -c -o <scratch>/cpu.test.exe ./nes/cpu`, then `cd nes/cpu` and run `<scratch>/cpu.test.exe -test.short`.
+
 ## Test structure
 
 - **External test packages**: tests are `package cpu_test`, `package ppu_test`, ..., and see only exported identifiers, the same view Tooling has.
