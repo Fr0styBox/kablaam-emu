@@ -96,7 +96,7 @@ func (c *CPU) fetch16() uint16 {
 // push writes v to the top of the stack. The stack grows down: SP points at
 // the next free byte, and wraps within page $01.
 func (c *CPU) push(v uint8) {
-	c.write(uint16(stackBase)+uint16(c.SP), v)
+	c.write(c.stackAddr(), v)
 	c.SP--
 }
 
@@ -104,9 +104,9 @@ func (c *CPU) push(v uint8) {
 // reading the current top of the stack before it increments SP, so that dummy
 // read is made too.
 func (c *CPU) pull() uint8 {
-	c.read(uint16(stackBase) + uint16(c.SP))
+	c.read(c.stackAddr())
 	c.SP++
-	return c.read(uint16(stackBase) + uint16(c.SP))
+	return c.read(c.stackAddr())
 }
 
 // setFlag sets flag in P when condition is true and clears it otherwise.
@@ -161,16 +161,18 @@ func (c *CPU) readModifyWrite(addr uint16, op func(uint8) uint8) {
 	c.setArithmeticFlags(value)
 }
 
+func (c *CPU) stackAddr() uint16 {
+	return uint16(stackBase) + uint16(c.SP)
+}
+
 func (c *CPU) branch(addr uint16, shouldBranch bool) {
 	offset := int8(c.read(addr))
 	if shouldBranch {
-		{
-			base := c.PC
-			c.read(base)
-			c.PC += uint16(offset)
-			if base&0xFF00 != c.PC&0xFF00 {
-				c.read(base&0xFF00 | c.PC&0x00FF)
-			}
+		base := c.PC
+		c.read(base)
+		c.PC += uint16(offset)
+		if base&0xFF00 != c.PC&0xFF00 {
+			c.read(base&0xFF00 | c.PC&0x00FF)
 		}
 	}
 }
@@ -600,12 +602,7 @@ func (c *CPU) accumulator(op func(uint8) uint8) {
 func (c *CPU) indirect() uint16 {
 	operand := c.fetch16()
 	low := c.read(operand)
-	var high uint8
-	if operand&0xFF == 0xFF {
-		high = c.read(operand&0xFF00 | (operand+1)&0x00FF)
-	} else {
-		high = c.read(operand + 1)
-	}
+	high := c.read(operand&0xFF00 | (operand+1)&0x00FF)
 	return uint16(low) | uint16(high)<<8
 }
 
@@ -910,21 +907,21 @@ func (c *CPU) jmp(addr uint16) {
 
 func (c *CPU) jsr() {
 	low := uint16(c.fetch())
-	c.read(uint16(c.SP) + uint16(stackBase))
+	c.read(c.stackAddr())
 	c.push(uint8(c.PC >> 8))
-	c.push(uint8(c.PC & 0x00FF))
+	c.push(uint8(c.PC))
 	high := uint16(c.fetch())
 	c.PC = high<<8 | low
 }
 
 func (c *CPU) rts() {
 	c.read(c.PC)
-	c.read(uint16(c.SP) + uint16(stackBase))
+	c.read(c.stackAddr())
 	c.SP++
-	low := uint16(c.read(uint16(c.SP) + uint16(stackBase)))
+	low := uint16(c.read(c.stackAddr()))
 	c.SP++
-	high := uint16(c.read(uint16(c.SP) + uint16(stackBase)))
-	c.PC = (high<<8 | low)
+	high := uint16(c.read(c.stackAddr()))
+	c.PC = high<<8 | low
 	c.read(c.PC)
 	c.PC++
 }
