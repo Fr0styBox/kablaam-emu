@@ -491,6 +491,14 @@ func (c *CPU) Step() (int, error) {
 		c.bvs(c.immediate())
 	case 0x50: // BVC - Branch if overflow clear
 		c.bvc(c.immediate())
+	case 0x4C: // JMP - Jump
+		c.jmp(c.absolute())
+	case 0x6C: // JMP - Jump indirect
+		c.jmp(c.indirect())
+	case 0x20: // JSR - Jump to subroutine
+		c.jsr()
+	case 0x60: // RTS - Return from subroutine
+		c.rts()
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -587,6 +595,18 @@ func (c *CPU) accumulator(op func(uint8) uint8) {
 	c.read(c.PC)
 	c.A = op(c.A)
 	c.setArithmeticFlags(c.A)
+}
+
+func (c *CPU) indirect() uint16 {
+	operand := c.fetch16()
+	low := c.read(operand)
+	var high uint8
+	if operand&0xFF == 0xFF {
+		high = c.read(operand&0xFF00 | (operand+1)&0x00FF)
+	} else {
+		high = c.read(operand + 1)
+	}
+	return uint16(low) | uint16(high)<<8
 }
 
 // Operations. Each takes the address its addressing mode returned (implied
@@ -882,4 +902,29 @@ func (c *CPU) bvs(addr uint16) {
 
 func (c *CPU) bvc(addr uint16) {
 	c.branch(addr, c.P&FlagV == 0)
+}
+
+func (c *CPU) jmp(addr uint16) {
+	c.PC = addr
+}
+
+func (c *CPU) jsr() {
+	low := uint16(c.fetch())
+	c.read(uint16(c.SP) + uint16(stackBase))
+	c.push(uint8(c.PC >> 8))
+	c.push(uint8(c.PC & 0x00FF))
+	high := uint16(c.fetch())
+	c.PC = high<<8 | low
+}
+
+func (c *CPU) rts() {
+	c.read(c.PC)
+	c.read(uint16(c.SP) + uint16(stackBase))
+	c.SP++
+	low := uint16(c.read(uint16(c.SP) + uint16(stackBase)))
+	c.SP++
+	high := uint16(c.read(uint16(c.SP) + uint16(stackBase)))
+	c.PC = (high<<8 | low)
+	c.read(c.PC)
+	c.PC++
 }
