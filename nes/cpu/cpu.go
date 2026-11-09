@@ -161,16 +161,23 @@ func (c *CPU) readModifyWrite(addr uint16, op func(uint8) uint8) {
 	c.setArithmeticFlags(value)
 }
 
+// stackAddr is the address SP points at, in page $01.
 func (c *CPU) stackAddr() uint16 {
 	return uint16(stackBase) + uint16(c.SP)
 }
 
+// branch reads the signed offset at addr and, when shouldBranch is true, adds
+// it to PC, which already points past the operand. A branch not taken takes 2
+// cycles. A taken one dummy-reads the next opcode while it adds the offset to
+// PC's low byte (3 cycles); when that crosses a page, it reads from the old
+// page with the new low byte while it fixes the high byte (4 cycles), as
+// absoluteIndexed does. The eight branches share it.
 func (c *CPU) branch(addr uint16, shouldBranch bool) {
-	offset := int8(c.read(addr))
+	offset := int8(c.read(addr)) // $80-$FF branch backward
 	if shouldBranch {
 		base := c.PC
 		c.read(base)
-		c.PC += uint16(offset)
+		c.PC += uint16(offset) // uint16(int8) sign-extends, so a negative offset wraps PC backward
 		if base&0xFF00 != c.PC&0xFF00 {
 			c.read(base&0xFF00 | c.PC&0x00FF)
 		}
@@ -183,7 +190,9 @@ func (c *CPU) branch(addr uint16, shouldBranch bool) {
 // CPU as it was.
 //
 // Each case is one opcode: an addressing mode works out where the operand is,
-// and the operation decides what to do with it.
+// and the operation decides what to do with it. JSR and RTS are the exception:
+// they interleave their fetches with stack accesses, so they make all their
+// own (ADR 0004).
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
 	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
@@ -477,6 +486,7 @@ func (c *CPU) Step() (int, error) {
 		c.dec(c.absolute())
 	case 0xDE: // DEC - Decrement memory absolute X
 		c.dec(c.absoluteIndexed(c.X, forWrite))
+	// Branches: relative, a signed offset read like an immediate operand
 	case 0x90: // BCC - Branch if carry clear
 		c.bcc(c.immediate())
 	case 0xB0: // BCS - Branch if carry set
@@ -493,7 +503,8 @@ func (c *CPU) Step() (int, error) {
 		c.bvs(c.immediate())
 	case 0x50: // BVC - Branch if overflow clear
 		c.bvc(c.immediate())
-	case 0x4C: // JMP - Jump
+	// Jumps and subroutines
+	case 0x4C: // JMP - Jump absolute
 		c.jmp(c.absolute())
 	case 0x6C: // JMP - Jump indirect
 		c.jmp(c.indirect())
@@ -505,7 +516,8 @@ func (c *CPU) Step() (int, error) {
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
 	}
-	// fetch and the addressing mode have already moved PC past the instruction.
+	// fetch and the addressing mode have already moved PC past the instruction,
+	// or a branch or jump has set it to its target.
 	return c.cycles, nil
 }
 
@@ -599,15 +611,19 @@ func (c *CPU) accumulator(op func(uint8) uint8) {
 	c.setArithmeticFlags(c.A)
 }
 
+// indirect, written (abs), is JMP's alone: it reads a 16-bit address from a
+// 16-bit pointer. The 6502 increments only the pointer's low byte to reach the
+// high byte, so a pointer at $xxFF reads its high byte from $xx00, not from the
+// next page. Programs depend on this bug, so it is kept.
 func (c *CPU) indirect() uint16 {
 	operand := c.fetch16()
 	low := c.read(operand)
-	high := c.read(operand&0xFF00 | (operand+1)&0x00FF)
+	high := c.read(operand&0xFF00 | (operand+1)&0x00FF) // the carry out of the low byte is lost
 	return uint16(low) | uint16(high)<<8
 }
 
 // Operations. Each takes the address its addressing mode returned (implied
-// operations take none) and does its own reads and writes. The shifts and
+// operations, JSR and RTS take none) and does its own reads and writes. The shifts and
 // rotates are split differently: each is a function from the old value to the
 // new one, so accumulator and readModifyWrite can share it.
 
@@ -869,6 +885,9 @@ func (c *CPU) dec(addr uint16) {
 	c.readModifyWrite(addr, func(value uint8) uint8 { return value - 1 })
 }
 
+// The branches each test one flag, and branch when it is set or when it is
+// clear. They change no flags.
+
 func (c *CPU) bcc(addr uint16) {
 	c.branch(addr, c.P&FlagC == 0)
 }
@@ -901,19 +920,30 @@ func (c *CPU) bvc(addr uint16) {
 	c.branch(addr, c.P&FlagV == 0)
 }
 
+// jmp sets PC to the address its mode returned: the operand for absolute, the
+// pointed-to address for indirect.
 func (c *CPU) jmp(addr uint16) {
 	c.PC = addr
 }
 
+// jsr pushes a return address and jumps to its operand. It fetches the
+// operand's low byte, dummy-reads the stack, pushes PC high byte first, and
+// only then fetches the high byte. PC is still on that high byte while it
+// pushes, so the pushed address is JSR's own last byte, one short of the next
+// instruction; rts adds the 1 back.
 func (c *CPU) jsr() {
 	low := uint16(c.fetch())
-	c.read(c.stackAddr())
+	c.read(c.stackAddr()) // dummy read while the 6502 holds the low byte
 	c.push(uint8(c.PC >> 8))
 	c.push(uint8(c.PC))
 	high := uint16(c.fetch())
 	c.PC = high<<8 | low
 }
 
+// rts pulls the address jsr pushed, low byte first, and jumps one past it. It
+// dummy-reads the byte after its opcode, as implied does, and the stack top
+// once before both pulls, so it can't use pull, which makes that read every
+// time. It dummy-reads the pulled address while it adds 1.
 func (c *CPU) rts() {
 	c.read(c.PC)
 	c.read(c.stackAddr())
