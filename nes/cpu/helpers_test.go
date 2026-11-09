@@ -123,7 +123,11 @@ func diff[T any](got, want T) string {
 			continue
 		}
 		if !g.Field(i).Equal(w.Field(i)) {
-			fmt.Fprintf(&b, "  %s: got %#x, want %#x\n", field.Name, g.Field(i), w.Field(i))
+			format := "  %s: got %#x, want %#x\n" // registers read best in hex
+			if field.Type.Kind() == reflect.Bool {
+				format = "  %s: got %v, want %v\n" // %x has no meaning for a bool
+			}
+			fmt.Fprintf(&b, format, field.Name, g.Field(i), w.Field(i))
 		}
 	}
 	return b.String()
@@ -208,6 +212,10 @@ func checkSingleStepCase(t *testing.T, tc singleStepCase) {
 	if err != nil {
 		t.Fatalf("Step() error = %v", err)
 	}
+	// SingleStepTests runs single instructions with no interrupt lines, so it
+	// has no view on IRQDelay, which CLI, SEI and PLP set; don't compare it.
+	// This must follow Step, to copy the value Step left.
+	want.IRQDelay = got.IRQDelay
 	if got != want {
 		t.Errorf("CPU mismatch:\n%s", diff(got, want))
 	}

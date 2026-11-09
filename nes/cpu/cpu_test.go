@@ -725,10 +725,25 @@ func TestSEC(t *testing.T) {
 func TestCLI(t *testing.T) {
 	tests := []stepTest{
 		{
-			name:    "clears I and leaves the other flags",
+			// CLI clears I in its last cycle, after the 6502 has already polled
+			// for interrupts, so the next poll still sees I set. IRQDelay records
+			// that.
+			name:    "clears I, leaves the other flags, and delays the IRQ check",
 			start:   cpu.CPU{PC: 0x8000, P: 0xFF},
 			program: []uint8{0x58},
-			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = 0xFF &^ cpu.FlagI },
+			want: func(c *cpu.CPU) {
+				c.PC = 0x8001
+				c.P = 0xFF &^ cpu.FlagI
+				c.IRQDelay = true
+			},
+			cycles: 2,
+		},
+		{
+			// I doesn't change, so the next poll sees the same I either way.
+			name:    "with I already clear, doesn't delay the IRQ check",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x58},
+			want:    func(c *cpu.CPU) { c.PC = 0x8001 },
 			cycles:  2,
 		},
 	}
@@ -742,11 +757,16 @@ func TestCLI(t *testing.T) {
 func TestSEI(t *testing.T) {
 	tests := []stepTest{
 		{
-			name:    "sets I and leaves the other flags",
+			// Like CLI, SEI changes I after the poll, so one more IRQ can get in.
+			name:    "sets I, leaves the other flags, and delays the IRQ check",
 			start:   cpu.CPU{PC: 0x8000, P: 0x00},
 			program: []uint8{0x78},
-			want:    func(c *cpu.CPU) { c.PC = 0x8001; c.P = cpu.FlagI },
-			cycles:  2,
+			want: func(c *cpu.CPU) {
+				c.PC = 0x8001
+				c.P = cpu.FlagI
+				c.IRQDelay = true
+			},
+			cycles: 2,
 		},
 	}
 	for _, tt := range tests {
@@ -1065,6 +1085,20 @@ func TestPLP(t *testing.T) {
 			program: []uint8{0x28},
 			want:    func(c *cpu.CPU) { c.SP = 0xFD; c.PC = 0x8001; c.P = cpu.FlagU },
 			cycles:  4,
+		},
+		{
+			// PLP changes I in its last cycle, like CLI and SEI.
+			name:    "pulling a different I delays the IRQ check",
+			start:   cpu.CPU{SP: 0xFC, PC: 0x8000, P: cpu.FlagU},
+			mem:     map[uint16]uint8{0x01FD: cpu.FlagI},
+			program: []uint8{0x28},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x8001
+				c.P = cpu.FlagU | cpu.FlagI
+				c.IRQDelay = true
+			},
+			cycles: 4,
 		},
 	}
 	for _, tt := range tests {
@@ -2043,6 +2077,280 @@ func TestRTS(t *testing.T) {
 	}
 }
 
+func TestBRK(t *testing.T) {
+	tests := []stepTest{
+		{
+			// BRK skips the byte after its opcode (the padding byte), so the
+			// pushed address is two past the opcode. D is set to show the NES's
+			// 6502 leaves it alone.
+			name:    "pushes PC+2 and P with B and bit 5 set, sets I and jumps through $FFFE",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagN | cpu.FlagD | cpu.FlagC},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0x00, 0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x02,
+				0x01FB: cpu.FlagN | cpu.FlagU | cpu.FlagB | cpu.FlagD | cpu.FlagC,
+			},
+		},
+		{
+			name:    "reads the padding byte, pushes, then reads the vector low byte first",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagC},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0x00, 0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x02,
+				0x01FB: cpu.FlagU | cpu.FlagB | cpu.FlagC,
+			},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x00},
+				{Addr: 0x8001, Value: 0xEA}, // padding byte
+				{Addr: 0x01FD, Value: 0x80, Write: true},
+				{Addr: 0x01FC, Value: 0x02, Write: true},
+				{Addr: 0x01FB, Value: cpu.FlagU | cpu.FlagB | cpu.FlagC, Write: true},
+				{Addr: 0xFFFE, Value: 0x34},
+				{Addr: 0xFFFF, Value: 0x12},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestRTI(t *testing.T) {
+	tests := []stepTest{
+		{
+			// Unlike RTS, the pulled address is where execution resumes: BRK and
+			// the interrupt entries push the real return address, so there's no
+			// +1. The pulled P is the one BRK pushed, with B set and bit 5 clear
+			// here to show RTI handles them as PLP does.
+			name:    "pulls P then PC low and high, and jumps to the pulled address",
+			start:   cpu.CPU{SP: 0xFA, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FB: cpu.FlagN | cpu.FlagB | cpu.FlagC, 0x01FC: 0x34, 0x01FD: 0x12},
+			program: []uint8{0x40},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x1234
+				c.P = cpu.FlagN | cpu.FlagU | cpu.FlagC
+			},
+			cycles: 6,
+		},
+		{
+			name:    "dummy-reads the byte after the opcode and the stack top once before the pulls",
+			start:   cpu.CPU{SP: 0xFA, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FA: 0x99, 0x01FB: cpu.FlagC, 0x01FC: 0x34, 0x01FD: 0x12},
+			program: []uint8{0x40, 0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x1234
+				c.P = cpu.FlagU | cpu.FlagC
+			},
+			cycles: 6,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x40},
+				{Addr: 0x8001, Value: 0xEA},
+				{Addr: 0x01FA, Value: 0x99}, // dummy stack read
+				{Addr: 0x01FB, Value: cpu.FlagC},
+				{Addr: 0x01FC, Value: 0x34},
+				{Addr: 0x01FD, Value: 0x12},
+			},
+		},
+		{
+			// RTI pulls P early enough that the poll already sees the new I, so
+			// a pending IRQ is taken right after it, with no delay.
+			name:    "pulling a cleared I doesn't delay the IRQ check",
+			start:   cpu.CPU{SP: 0xFA, PC: 0x8000, P: cpu.FlagI},
+			mem:     map[uint16]uint8{0x01FB: cpu.FlagU, 0x01FC: 0x34, 0x01FD: 0x12},
+			program: []uint8{0x40},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x1234
+				c.P = cpu.FlagU
+			},
+			cycles: 6,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestIRQ(t *testing.T) {
+	tests := []stepTest{
+		{
+			// The Step takes the IRQ instead of running the LDA at PC, so A is
+			// untouched. The pushed PC is the LDA's own address: the handler's
+			// RTI resumes there. IRQ stays set because the CPU never writes the
+			// line; the device clears it once the handler acknowledges it.
+			name:    "with I clear, is taken instead of the instruction at PC",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagC, IRQ: true},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0xA9, 0x42}, // LDA #$42
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x00,
+				0x01FB: cpu.FlagU | cpu.FlagC, // B clear: this wasn't a BRK
+			},
+		},
+		{
+			// The 6502 fetches the opcode and then throws it away, so both reads
+			// are of the same byte and PC never moves past it.
+			name:    "reads the opcode at PC twice without advancing PC",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, IRQ: true},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0xA9, 0x42},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0xA9},
+				{Addr: 0x8000, Value: 0xA9},
+				{Addr: 0x01FD, Value: 0x80, Write: true},
+				{Addr: 0x01FC, Value: 0x00, Write: true},
+				{Addr: 0x01FB, Value: cpu.FlagU, Write: true},
+				{Addr: 0xFFFE, Value: 0x34},
+				{Addr: 0xFFFF, Value: 0x12},
+			},
+		},
+		{
+			name:    "with I set, is ignored and the instruction at PC runs",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagI, IRQ: true},
+			program: []uint8{0xEA}, // NOP
+			want:    func(c *cpu.CPU) { c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			// IRQDelay with I clear is the state just after a CLI: the poll at
+			// the end of the CLI still saw I set, so one more instruction runs.
+			name:    "just after CLI, waits one instruction",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, IRQ: true, IRQDelay: true},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *cpu.CPU) {
+				c.PC = 0x8001
+				c.IRQDelay = false
+			},
+			cycles: 2,
+		},
+		{
+			// IRQDelay with I set is the state just after a SEI: the poll at the
+			// end of the SEI still saw I clear, so the IRQ gets in. The entry
+			// pushes P as it is now, with SEI's I set.
+			name:    "just after SEI, is still taken",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagI, IRQ: true, IRQDelay: true},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.IRQDelay = false
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU | cpu.FlagI},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestNMI(t *testing.T) {
+	tests := []stepTest{
+		{
+			// The IRQ vector holds a different address, to show NMI has its own.
+			// NMI is a pending latch, so taking it clears it; a new NMI needs a
+			// new edge from the PPU.
+			name:  "is taken through $FFFA, sets I and clears NMI",
+			start: cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagC, NMI: true},
+			mem: map[uint16]uint8{
+				0xFFFA: 0x00, 0xFFFB: 0x90,
+				0xFFFE: 0x34, 0xFFFF: 0x12,
+			},
+			program: []uint8{0xA9, 0x42}, // LDA #$42
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x9000
+				c.P |= cpu.FlagI
+				c.NMI = false
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x00,
+				0x01FB: cpu.FlagU | cpu.FlagC, // B clear, as for IRQ
+			},
+		},
+		{
+			// NMI is non-maskable: I doesn't stop it. The pushed P keeps the I
+			// it had, so the handler's RTI restores it.
+			name:    "is taken even with I set",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagI, NMI: true},
+			mem:     map[uint16]uint8{0xFFFA: 0x00, 0xFFFB: 0x90},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x9000
+				c.NMI = false
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU | cpu.FlagI},
+		},
+		{
+			// IRQ stays set, but the entry sets I, so it waits until the NMI
+			// handler is done.
+			name:  "wins over a pending IRQ",
+			start: cpu.CPU{SP: 0xFD, PC: 0x8000, NMI: true, IRQ: true},
+			mem: map[uint16]uint8{
+				0xFFFA: 0x00, 0xFFFB: 0x90,
+				0xFFFE: 0x34, 0xFFFF: 0x12,
+			},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x9000
+				c.P |= cpu.FlagI
+				c.NMI = false
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -2058,6 +2366,13 @@ func TestUnknownOpcode(t *testing.T) {
 			name:    "leaves CPU state unchanged and reports 0 cycles",
 			start:   cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFD, PC: 0xC123, P: cpu.FlagN | cpu.FlagZ | cpu.FlagC},
 			program: []uint8{0x02, 0x42},
+		},
+		{
+			// Step clears IRQDelay at its interrupt check, before it fetches the
+			// opcode, so it has to put the field back too.
+			name:    "leaves IRQDelay as it was",
+			start:   cpu.CPU{PC: 0x8000, IRQDelay: true},
+			program: []uint8{0x02},
 		},
 	}
 	for _, tt := range tests {
@@ -2244,6 +2559,8 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "JMP indirect", opcode: 0x6C},
 		{name: "JSR", opcode: 0x20},
 		{name: "RTS", opcode: 0x60},
+		{name: "BRK", opcode: 0x00},
+		{name: "RTI", opcode: 0x40},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

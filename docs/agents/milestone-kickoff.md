@@ -39,7 +39,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 | `cpu: ALU` | carry and overflow arithmetic (binary only: the NES has no decimal mode) | ADC, SBC, AND, ORA, EOR, CMP, CPX, CPY, BIT |
 | `cpu: Read-modify-write` | the double write, the accumulator form | ASL, LSR, ROL, ROR, INC, DEC |
 | `cpu: Branches and jumps` | taken and page-cross branch cycles, the JMP indirect page-wrap bug | BCC, BCS, BEQ, BMI, BNE, BPL, BVC, BVS, JMP, JSR, RTS |
-| `cpu: Interrupts` | NMI and IRQ entry between instructions, I-flag masking | BRK, RTI, the `NMI` and `IRQ` fields |
+| `cpu: Interrupts` | NMI and IRQ entry between instructions, I-flag masking, CLI/SEI/PLP IRQ latency | BRK, RTI, the `NMI` and `IRQ` fields |
 
 Edges (blocker → blocked):
 
