@@ -7,25 +7,38 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 - One GitHub issue per **Unit of work**, labelled `ready-for-human` (the author implements; an agent works it only in a live session with the author, never AFK).
 - The issue body holds the **Test list** as a checklist. One checklist item is one table row (see below).
 - The Test list names every new exported identifier the tests will use. Approving the list approves the names. Names already fixed by an ADR (e.g. `Step() (cycles, error)`, `NMI`, `IRQ`, `*UnknownOpcodeError` in ADR 0003) are reused, not reinvented.
-- Work happens on a feature branch per Unit of work.
+- Work happens on a feature branch per Unit of work, cut from an up-to-date `main`: `git fetch && git switch main && git merge --ff-only origin/main && git switch -c <unit>`.
+
+## Writing the Test list
+
+- **Every row can fail.** Pick inputs a plausible wrong implementation gets wrong. For a "leaves X unchanged" row, start X at a value that updating it would change.
+- **Scope from the plan.** Before calling any behavior out of scope or a Landmark, grep `docs/plan/milestones.md` for the test ROMs that cover it; a later milestone's Gate is still a Gate.
+- **Name what SingleStepTests alone covers.** Under each instruction, list the modes no hand-written row reaches: `Other modes ($16 $0E): SingleStepTests only.`
+- **New exported CPU field:** add a `TestUnknownOpcode` row with that field non-zero, so the error path's state restore covers it.
+- **Row text is unique within its `TestXxx` heading.** `cmd/tick` matches rows by heading plus text prefix.
 
 ## The loop
 
-1. The author says "green" (or "next").
-2. The agent runs the package's tests (`go test -short ./nes/<pkg>`) and confirms everything passes.
-3. The agent ticks that item on the issue. It ticks only what it has seen pass.
+1. The author confirms green: "green", "next", or any casual pass confirmation. Read it as exactly that; if the author's wording seems to change the loop, ask.
+2. The agent runs the package's tests (`go test -short ./nes/<pkg>`) and confirms everything passes. After editing a helper SingleStepTests uses, it runs the full suite (`scripts/check.sh`) as well.
+3. The agent ticks the item on the issue: `go run ./cmd/tick -issue <n> -test <TestXxx> "<row prefix>"...`. It ticks only what it has seen pass.
 4. The agent writes the next failing test, runs it, and confirms it fails for the expected reason: an assertion failure, or a compile error naming an identifier approved in the Test list. Either counts as red.
-5. The agent stops with a one-line summary of what to implement.
+   - **Batching:** when the next rows only vary data over a code path the author has already built (a shared helper, one more opcode of a family), offer to write them together, and batch once the author agrees. One row at a time for new mechanism.
+   - **Green on arrival:** a row that passes on its first run is reported as such, with the reason read from the code path. Keep it when it pins behavior, and tick it.
+5. The agent stops with the **handoff**: the row's expected outcome first, then a one-line hint of what to implement.
+6. At an instruction boundary (its SingleStepTests item ticked), the agent waits for the author's go-ahead before writing the next instruction's first row.
 
-The author commits at green. Agents never commit during the loop.
+### Commits
 
-If `go test` fails with "the file contains a virus or potentially unwanted software", Windows Defender has blocked the test binary in `%TEMP%\go-build*`, which is a false positive. Build the binary elsewhere and run it from the package directory, because tests load data by paths relative to it: `go test -c -o <scratch>/cpu.test.exe ./nes/cpu`, then `cd nes/cpu` and run `<scratch>/cpu.test.exe -test.short`.
+Agents commit only when the author asks. At green, before writing the next red row, offer to commit, so a commit never holds a failing test. If one is already in the tree, stage around it with `git add -p` and leave the working tree as it is.
+
+Chain test, tick and commit with `&&`, so a failure stops the chain. The pre-commit hook runs `scripts/check.sh -short`; enable it once per clone with `git config core.hooksPath .githooks`.
 
 ## Test structure
 
 - **External test packages**: tests are `package cpu_test`, `package ppu_test`, ..., and see only exported identifiers, the same view Tooling has.
 - **One `TestXxx` per instruction or register** (`TestLDA`, `TestPPUCTRL`), table-driven, each row run as a subtest with a sentence-like name: `t.Run("immediate sets zero flag", ...)`.
-- **The table grows one row per loop step.** A new `TestXxx` appears only when the first row for a new instruction or register is written.
+- **The table grows by the loop's rows**: one per step, or an agreed batch. A new `TestXxx` appears only when the first row for a new instruction or register is written.
 
 ## Setting up state
 
@@ -43,12 +56,20 @@ If `go test` fails with "the file contains a virus or potentially unwanted softw
 
 ## SingleStepTests
 
-- The SingleStepTests JSON runs as an ordinary unit test in `cpu_test`: a loader with one subtest per case.
-- For each instruction in a Unit of work, the last Test list item is "SingleStepTests pass for its opcodes". Hand-written rows build the behavior first, and the suite then sweeps the edge cases.
+- The SingleStepTests JSON runs as an ordinary unit test in `cpu_test`: a loader with one subtest per case. `TestSingleStepOpcodes` checks that its opcode table is exactly the 151 official opcodes.
+- For each instruction in a Unit of work, the last Test list item is "SingleStepTests pass for its opcodes". A family sharing one mechanism (the eight branches, say) may share one item. Hand-written rows build the behavior first, and the suite then sweeps the edge cases.
 - Gates per case: final registers, final RAM, the cycle count returned by `Step`, and the **sequence** of bus accesses (compared against the bus log). Per-cycle timing is ignored (ADR 0002).
 - Unofficial opcodes are Landmarks: the loader calls `t.Skip` with a reason like `unofficial opcode $XX: Landmark` (see [Unofficial opcode scope](https://github.com/seanscott00/kablaam-emu/issues/13)).
-- If the gitignored test-data cache is missing, the test calls `t.Skip` with a message naming the fetch command.
-- Slow data-driven tests skip under `-short` (`testing.Short()`). The loop uses `-short`. The full suite runs before the SingleStepTests item is ticked.
+- If the gitignored test-data cache is missing, the test calls `t.Skip` with a message naming the fetch command. With `KABLAAM_TESTDATA=require`, as `scripts/check.sh` sets it for the full suite, it fails instead.
+- Slow data-driven tests skip under `-short` (`testing.Short()`). The loop uses `-short`. The full suite (`scripts/check.sh`) runs before the SingleStepTests item is ticked.
+
+## Windows notes
+
+- **Defender false positive.** If `go test` fails with "the file contains a virus or potentially unwanted software", Windows Defender has blocked the test binary in `%TEMP%\go-build*`. Build the binary elsewhere and run it from the package directory, because tests load data by paths relative to it: `go test -c -o <scratch>/cpu.test.exe ./nes/cpu`, then `cd nes/cpu` and run `<scratch>/cpu.test.exe -test.short`. Do this per package; it doesn't apply to `./...`.
+- **`go: unlinkat ...\<pkg>.test.exe: The process cannot access the file`** after the results is a harmless cleanup race; the results above it stand.
+- **`-race` is unavailable** (cgo is disabled).
+- **Git Bash `curl` fails TLS verification.** Download over HTTPS from Go (as `cmd/fetchtestdata` does) or PowerShell.
+- **Edit Go files with the Edit and Write tools.** Python in text mode writes CRLF.
 
 ## Style
 

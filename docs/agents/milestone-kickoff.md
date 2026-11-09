@@ -19,7 +19,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 
 - **Unit of work**: labelled `ready-for-human`, with the scope only. The Test list is proposed when the author picks the Unit (`CLAUDE.md`, *Test-first loop*), so it can reuse names that earlier Units approved.
 - **Tooling**: labelled `ready-for-agent`, with what it builds and which Gate or Unit needs it.
-- **Gate issue**: a task list of the milestone's Gates, as `milestones.md` lists them. The agent ticks a Gate only after it has seen it pass. The Gate issue closes last, once every Gate is ticked and every sub-issue is closed, and the GitHub Milestone closes with it.
+- **Gate issue**: a task list with one checkbox per Gate on the milestone's `milestones.md` line, including a "unit tests" Gate. The agent ticks a Gate only after it has seen it pass. The Gate issue closes last (see **Closing a Gate**), and the GitHub Milestone closes with it.
 
 ## On the tracker
 
@@ -27,6 +27,22 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 - Every issue is assigned to the milestone's GitHub Milestone.
 - The Gate issue is the parent. Units and Tooling are its sub-issues (see `docs/agents/issue-tracker.md`).
 - Order uses GitHub's native `blocked_by` edges, added only for real dependencies. Unit titles carry no numbers, and Units with no edge between them can be taken in either order.
+
+## Closing a Gate
+
+The author asks for it once the last sub-issue's PR is merged. It runs in a plain session, not `/tdd`: no Test list and no branch.
+
+1. **Preconditions.** Every sub-issue is closed: `gh api repos/{owner}/{repo}/issues/<gate>/sub_issues --jq '.[] | {number, state, title}'`. Local `main` matches `origin/main` (`git fetch && git switch main && git merge --ff-only origin/main`); note `git rev-parse --short HEAD`.
+2. **Evidence.** On that `main`, run each Gate's command: `scripts/check.sh` for unit tests and SingleStepTests (`TestSingleStepOpcodes` covers the opcode count), the harness for test ROMs (`docs/agents/test-rom-harness.md`). A "unit tests" Gate passes when every Unit sub-issue's Test list is fully ticked (`go run ./cmd/tick -issue <n>`). Tick each Gate on the issue once seen passing.
+3. **Comment and close.** Comment on the Gate issue, then close it:
+   ```
+   Gate passed on `main` @ <sha>.
+   - <Gate>: `<command>` → <result, e.g. 151/151 opcodes, 1,510,000 cases>
+   - Sub-issues closed: #a, #b, ...
+   ```
+4. **Close the Milestone**: `gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed`, with the number from `gh api repos/{owner}/{repo}/milestones --jq '.[] | {number, title}'`. If the issues sit on a GitHub Project, check each one's Status reads Done.
+5. **Wayfinder map.** Append a pointer to the map's (#1) Decisions-so-far: `Milestone <N> closed: <Gate issue link>`.
+6. **Offer the retro**: `/mattpocock-skills:retro` with "Milestone <N> retro: read the session logs that worked the milestone's issues, one agent per session, then merge the findings by severity".
 
 ## Worked example: milestone 1 (CPU)
 
