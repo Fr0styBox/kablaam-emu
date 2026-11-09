@@ -514,6 +514,8 @@ func (c *CPU) Step() (int, error) {
 		c.rts()
 	case 0x00: // BRK - Break (software IRQ)
 		c.brk()
+	case 0x40: // RTI - Return from interrupt
+		c.rti()
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -966,4 +968,17 @@ func (c *CPU) brk() {
 	c.setFlag(FlagI, true)
 	low := uint16(c.read(0xFFFE))
 	c.PC = uint16(c.read(0xFFFF))<<8 | low
+}
+
+func (c *CPU) rti() {
+	c.fetch()
+	c.read(c.stackAddr())
+	c.SP++
+	flags := c.read(c.stackAddr())
+	c.P = flags&^FlagB | FlagU
+	c.SP++
+	low := c.read(c.stackAddr())
+	c.SP++
+	high := c.read(c.stackAddr())
+	c.PC = uint16(high)<<8 | uint16(low)
 }

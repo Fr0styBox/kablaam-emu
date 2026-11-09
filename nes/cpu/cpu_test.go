@@ -2099,6 +2099,52 @@ func TestBRK(t *testing.T) {
 	}
 }
 
+func TestRTI(t *testing.T) {
+	tests := []stepTest{
+		{
+			// Unlike RTS, the pulled address is where execution resumes: BRK and
+			// the interrupt entries push the real return address, so there's no
+			// +1. The pulled P is the one BRK pushed, with B set and bit 5 clear
+			// here to show RTI handles them as PLP does.
+			name:    "pulls P then PC low and high, and jumps to the pulled address",
+			start:   cpu.CPU{SP: 0xFA, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FB: cpu.FlagN | cpu.FlagB | cpu.FlagC, 0x01FC: 0x34, 0x01FD: 0x12},
+			program: []uint8{0x40},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x1234
+				c.P = cpu.FlagN | cpu.FlagU | cpu.FlagC
+			},
+			cycles: 6,
+		},
+		{
+			name:    "dummy-reads the byte after the opcode and the stack top once before the pulls",
+			start:   cpu.CPU{SP: 0xFA, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FA: 0x99, 0x01FB: cpu.FlagC, 0x01FC: 0x34, 0x01FD: 0x12},
+			program: []uint8{0x40, 0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x1234
+				c.P = cpu.FlagU | cpu.FlagC
+			},
+			cycles: 6,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x40},
+				{Addr: 0x8001, Value: 0xEA},
+				{Addr: 0x01FA, Value: 0x99}, // dummy stack read
+				{Addr: 0x01FB, Value: cpu.FlagC},
+				{Addr: 0x01FC, Value: 0x34},
+				{Addr: 0x01FD, Value: 0x12},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
