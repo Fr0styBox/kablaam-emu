@@ -1701,6 +1701,348 @@ func TestDEC(t *testing.T) {
 	}
 }
 
+func TestBCC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when C set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x90, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when C clear adds the offset to the address after the operand",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x90, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+		{
+			name:    "taken dummy-reads the next opcode",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x90, 0x10, 0xEA},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x90},
+				{Addr: 0x8001, Value: 0x10},
+				{Addr: 0x8002, Value: 0xEA},
+			},
+		},
+		{
+			name:    "negative offset branches backward",
+			start:   cpu.CPU{PC: 0x8050},
+			program: []uint8{0x90, 0xF0},
+			want:    func(c *cpu.CPU) { c.PC = 0x8042 },
+			cycles:  3,
+		},
+		{
+			name:    "taken across a page dummy-reads the unfixed address and takes 4 cycles",
+			start:   cpu.CPU{PC: 0x80F0},
+			program: []uint8{0x90, 0x20},
+			want:    func(c *cpu.CPU) { c.PC = 0x8112 },
+			cycles:  4,
+			wantBus: []busAccess{
+				{Addr: 0x80F0, Value: 0x90},
+				{Addr: 0x80F1, Value: 0x20},
+				{Addr: 0x80F2},
+				{Addr: 0x8012}, // new low byte, old high byte: the page isn't fixed yet
+			},
+		},
+		{
+			name:    "taken backward across a page dummy-reads the unfixed address",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x90, 0xF0},
+			want:    func(c *cpu.CPU) { c.PC = 0x7FF2 },
+			cycles:  4,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x90},
+				{Addr: 0x8001, Value: 0xF0},
+				{Addr: 0x8002},
+				{Addr: 0x80F2}, // the low byte borrowed, but the high byte isn't fixed yet
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBCS(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when C clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0xB0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when C set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0xB0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBEQ(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when Z clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0xF0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when Z set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagZ},
+			program: []uint8{0xF0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBMI(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when N clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x30, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when N set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0x30, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBNE(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when Z set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagZ},
+			program: []uint8{0xD0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when Z clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0xD0, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBPL(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when N set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0x10, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when N clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x10, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBVC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when V set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x50, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when V clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x50, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestBVS(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "not taken when V clear",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x70, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  2,
+		},
+		{
+			name:    "taken when V set",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagV},
+			program: []uint8{0x70, 0x10},
+			want:    func(c *cpu.CPU) { c.PC = 0x8012 },
+			cycles:  3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestJMP(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "absolute jumps to the operand",
+			start:   cpu.CPU{PC: 0x8000},
+			program: []uint8{0x4C, 0x34, 0x12},
+			want:    func(c *cpu.CPU) { c.PC = 0x1234 },
+			cycles:  3,
+		},
+		{
+			name:    "indirect jumps to the address stored at the pointer",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0220: 0x34, 0x0221: 0x12},
+			program: []uint8{0x6C, 0x20, 0x02},
+			want:    func(c *cpu.CPU) { c.PC = 0x1234 },
+			cycles:  5,
+		},
+		{
+			// The 6502 increments only the pointer's low byte, so a pointer at
+			// the end of a page wraps to the start of the same page.
+			name:    "indirect with the pointer at a page end reads the high byte from the same page",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x02FF: 0x34, 0x0200: 0x12, 0x0300: 0x56},
+			program: []uint8{0x6C, 0xFF, 0x02},
+			want:    func(c *cpu.CPU) { c.PC = 0x1234 },
+			cycles:  5,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestJSR(t *testing.T) {
+	tests := []stepTest{
+		{
+			// The pushed address is one short of the next instruction; RTS adds
+			// the 1 back.
+			name:    "pushes the address of its last byte, high byte first, and jumps",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000},
+			program: []uint8{0x20, 0x34, 0x12},
+			want:    func(c *cpu.CPU) { c.SP = 0xFB; c.PC = 0x1234 },
+			cycles:  6,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x02},
+		},
+		{
+			name:    "reads the operand's high byte only after the pushes",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000},
+			program: []uint8{0x20, 0x34, 0x12},
+			want:    func(c *cpu.CPU) { c.SP = 0xFB; c.PC = 0x1234 },
+			cycles:  6,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x02},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x20},
+				{Addr: 0x8001, Value: 0x34},
+				{Addr: 0x01FD}, // dummy stack read
+				{Addr: 0x01FD, Value: 0x80, Write: true},
+				{Addr: 0x01FC, Value: 0x02, Write: true},
+				{Addr: 0x8002, Value: 0x12},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestRTS(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "pulls the return address low byte first and jumps one past it",
+			start:   cpu.CPU{SP: 0xFB, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FC: 0x02, 0x01FD: 0x80},
+			program: []uint8{0x60},
+			want:    func(c *cpu.CPU) { c.SP = 0xFD; c.PC = 0x8003 },
+			cycles:  6,
+		},
+		{
+			name:    "makes one dummy stack read, not one per pull, and dummy-reads the pulled address",
+			start:   cpu.CPU{SP: 0xFB, PC: 0x8000},
+			mem:     map[uint16]uint8{0x01FC: 0x02, 0x01FD: 0x80},
+			program: []uint8{0x60},
+			want:    func(c *cpu.CPU) { c.SP = 0xFD; c.PC = 0x8003 },
+			cycles:  6,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x60},
+				{Addr: 0x8001}, // dummy read of the byte after the opcode
+				{Addr: 0x01FB}, // dummy stack read
+				{Addr: 0x01FC, Value: 0x02},
+				{Addr: 0x01FD, Value: 0x80},
+				{Addr: 0x8002}, // dummy read of the pulled address, while adding 1
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1890,6 +2232,18 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "DEC zero page,X", opcode: 0xD6},
 		{name: "DEC absolute", opcode: 0xCE},
 		{name: "DEC absolute,X", opcode: 0xDE},
+		{name: "BCC", opcode: 0x90},
+		{name: "BCS", opcode: 0xB0},
+		{name: "BEQ", opcode: 0xF0},
+		{name: "BMI", opcode: 0x30},
+		{name: "BNE", opcode: 0xD0},
+		{name: "BPL", opcode: 0x10},
+		{name: "BVC", opcode: 0x50},
+		{name: "BVS", opcode: 0x70},
+		{name: "JMP absolute", opcode: 0x4C},
+		{name: "JMP indirect", opcode: 0x6C},
+		{name: "JSR", opcode: 0x20},
+		{name: "RTS", opcode: 0x60},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
