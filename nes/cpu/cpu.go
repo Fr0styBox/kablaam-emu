@@ -16,9 +16,9 @@ type CPU struct {
 	SP       uint8  // stack pointer: an offset into page $01
 	PC       uint16 // program counter
 	P        uint8  // status flags, one bit per Flag constant
-	IRQ      bool
-	NMI      bool
-	IRQDelay bool
+	IRQ      bool   // the IRQ line, a level: the Console sets it, the CPU never writes it
+	NMI      bool   // an NMI is pending: the Console sets it on the NMI edge, taking it clears it
+	IRQDelay bool   // CLI, SEI or PLP just changed I, so the next interrupt check uses the old I
 
 	bus    Bus // set by Connect
 	cycles int // bus accesses so far in the current Step; always 0 between Steps
@@ -41,8 +41,8 @@ const (
 	forWrite = true
 
 	stackBase        = 0x0100 // the stack lives in page $01, at stackBase+SP
-	irqVector uint16 = 0xFFFE
-	nmiVector uint16 = 0xFFFA
+	irqVector uint16 = 0xFFFE // where the IRQ and BRK handler's address is, low byte first
+	nmiVector uint16 = 0xFFFA // where the NMI handler's address is, low byte first
 )
 
 // Bus is what the CPU reads and writes through. The CPU declares it; the
@@ -189,6 +189,10 @@ func (c *CPU) branch(addr uint16, shouldBranch bool) {
 	}
 }
 
+// interrupt is the entry sequence NMI, IRQ and BRK share, after their first two
+// reads. It pushes PC, high byte first, then state (the copy of P to push), and
+// jumps through vector, low byte first. Setting I keeps an IRQ from
+// interrupting the handler before it is ready; NMI ignores I either way.
 func (c *CPU) interrupt(state uint8, vector uint16) {
 	c.push(uint8(c.PC >> 8))
 	c.push(uint8(c.PC))
@@ -198,12 +202,19 @@ func (c *CPU) interrupt(state uint8, vector uint16) {
 	c.PC = uint16(c.read(vector+1))<<8 | low
 }
 
+// pollInterrupt is the one place the CPU checks for interrupts (ADR 0002), and
+// runs between instructions, at the start of each Step. A pending NMI is
+// taken whatever I says, and before an IRQ. An IRQ is taken when I is clear,
+// except just after CLI, SEI or PLP changed I: they change it in their last
+// cycle, after the 6502 has polled, so the check uses the I from before. When
+// it takes an interrupt it makes the whole 7-cycle entry and returns true, and
+// Step runs no instruction.
 func (c *CPU) pollInterrupt() bool {
 	irqAllowed := c.P&FlagI == 0
 	if c.IRQDelay {
-		irqAllowed = !irqAllowed
+		irqAllowed = !irqAllowed // the old I: IRQDelay is set only when I changed
 	}
-	c.IRQDelay = false
+	c.IRQDelay = false // the delay covers one check
 	if c.NMI || (c.IRQ && irqAllowed) {
 		vector := irqVector
 
@@ -211,29 +222,31 @@ func (c *CPU) pollInterrupt() bool {
 			vector = nmiVector
 
 		}
-		c.NMI = false
+		c.NMI = false // a latch, so taking it clears it; IRQ stays up until the device drops it
+		// The 6502 fetches the opcode at PC and discards it, twice, without
+		// advancing PC, so the pushed PC is where RTI resumes.
 		c.read(c.PC)
 		c.read(c.PC)
-		c.interrupt(c.P|FlagU, vector)
+		c.interrupt(c.P|FlagU, vector) // B clear: only BRK pushes it set
 		return true
 	}
 	return false
 }
 
-// Step runs one instruction and returns how many cycles it took, which is the
-// number of bus accesses it made (ADR 0004). For an opcode it doesn't
-// implement, Step returns 0 cycles and an *UnknownOpcodeError, and leaves the
-// CPU as it was.
+// Step runs one instruction, or takes a pending interrupt instead, and returns
+// how many cycles it took, which is the number of bus accesses it made (ADR
+// 0004). For an opcode it doesn't implement, Step returns 0 cycles and an
+// *UnknownOpcodeError, and leaves the CPU as it was.
 //
 // Each case is one opcode: an addressing mode works out where the operand is,
-// and the operation decides what to do with it. JSR and RTS are the exception:
-// they interleave their fetches with stack accesses, so they make all their
-// own (ADR 0004).
+// and the operation decides what to do with it. JSR, RTS, BRK and RTI are the
+// exception: they interleave their fetches with stack accesses, so they make
+// all their own (ADR 0004).
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
-	pc := c.PC
+	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
 
-	irqBackup := c.IRQDelay // kept to undo the opcode fetch for an unknown opcode
+	irqBackup := c.IRQDelay // pollInterrupt clears it; kept to restore for an unknown opcode
 	if c.pollInterrupt() {
 		return c.cycles, nil
 	}
@@ -554,6 +567,7 @@ func (c *CPU) Step() (int, error) {
 		c.jsr()
 	case 0x60: // RTS - Return from subroutine
 		c.rts()
+	// Interrupts
 	case 0x00: // BRK - Break (software IRQ)
 		c.brk()
 	case 0x40: // RTI - Return from interrupt
@@ -747,6 +761,9 @@ func (c *CPU) sec() {
 	c.P |= FlagC
 }
 
+// cli and sei change I in their last cycle, after the 6502 has polled for
+// interrupts, so the next poll still sees the old I. When they change it, they
+// set IRQDelay to say so; when I is already as asked, there's nothing to delay.
 func (c *CPU) cli() {
 	if c.P&FlagI != 0 {
 		c.IRQDelay = true
@@ -814,7 +831,8 @@ func (c *CPU) pla() {
 }
 
 // plp pulls P, but ignores the pulled B and bit 5: B stays clear and bit 5
-// stays set.
+// stays set. Like cli and sei, it changes I after the poll, so a changed I sets
+// IRQDelay.
 func (c *CPU) plp() {
 	flags := c.pull()
 	if flags&FlagI != c.P&FlagI {
@@ -1012,11 +1030,20 @@ func (c *CPU) rts() {
 	c.PC++
 }
 
+// brk is a software IRQ. Its fetch skips the byte after the opcode, a padding
+// byte, so the pushed return address is two past the opcode. It pushes P with B
+// set: BRK shares the IRQ vector, and B is how the handler tells them apart.
 func (c *CPU) brk() {
 	c.fetch()
 	c.interrupt(c.P|FlagB|FlagU, irqVector)
 }
 
+// rti undoes interrupt's pushes: it pulls P, then PC low byte first, and
+// resumes at the pulled address. Unlike rts there's no +1, because interrupt
+// pushed the real return address. Like rts, it dummy-reads the byte after its
+// opcode and the stack top once before its pulls, so it can't use pull. It
+// treats the pulled P as plp does, but never sets IRQDelay: RTI changes I early
+// enough that the next poll already sees the new I.
 func (c *CPU) rti() {
 	c.read(c.PC)
 	c.read(c.stackAddr())
