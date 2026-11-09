@@ -2171,6 +2171,20 @@ func TestRTI(t *testing.T) {
 				{Addr: 0x01FD, Value: 0x12},
 			},
 		},
+		{
+			// RTI pulls P early enough that the poll already sees the new I, so
+			// a pending IRQ is taken right after it, with no delay.
+			name:    "pulling a cleared I doesn't delay the IRQ check",
+			start:   cpu.CPU{SP: 0xFA, PC: 0x8000, P: cpu.FlagI},
+			mem:     map[uint16]uint8{0x01FB: cpu.FlagU, 0x01FC: 0x34, 0x01FD: 0x12},
+			program: []uint8{0x40},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFD
+				c.PC = 0x1234
+				c.P = cpu.FlagU
+			},
+			cycles: 6,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2232,6 +2246,34 @@ func TestIRQ(t *testing.T) {
 			program: []uint8{0xEA}, // NOP
 			want:    func(c *cpu.CPU) { c.PC = 0x8001 },
 			cycles:  2,
+		},
+		{
+			// IRQDelay with I clear is the state just after a CLI: the poll at
+			// the end of the CLI still saw I set, so one more instruction runs.
+			name:    "just after CLI, waits one instruction",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, IRQ: true, IRQDelay: true},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *cpu.CPU) {
+				c.PC = 0x8001
+				c.IRQDelay = false
+			},
+			cycles: 2,
+		},
+		{
+			// IRQDelay with I set is the state just after a SEI: the poll at the
+			// end of the SEI still saw I clear, so the IRQ gets in. The entry
+			// pushes P as it is now, with SEI's I set.
+			name:    "just after SEI, is still taken",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagI, IRQ: true, IRQDelay: true},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.IRQDelay = false
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU | cpu.FlagI},
 		},
 	}
 	for _, tt := range tests {

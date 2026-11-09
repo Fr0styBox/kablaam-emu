@@ -208,7 +208,12 @@ func (c *CPU) interrupt(state uint8, lowAddr uint16, highAddr uint16) {
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
 	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
-	if c.NMI || (c.IRQ && c.P&FlagI == 0) {
+	maskedI := c.P&FlagI == 0
+	if c.IRQDelay {
+		maskedI = !maskedI
+	}
+	c.IRQDelay = false
+	if c.NMI || (c.IRQ && maskedI) {
 		lowAddr := 0xFFFE
 		highAddr := 0xFFFF
 		if c.NMI {
