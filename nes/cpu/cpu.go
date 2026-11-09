@@ -217,10 +217,8 @@ func (c *CPU) pollInterrupt() bool {
 	c.IRQDelay = false // the delay covers one check
 	if c.NMI || (c.IRQ && irqAllowed) {
 		vector := irqVector
-
 		if c.NMI {
 			vector = nmiVector
-
 		}
 		c.NMI = false // a latch, so taking it clears it; IRQ stays up until the device drops it
 		// The 6502 fetches the opcode at PC and discards it, twice, without
