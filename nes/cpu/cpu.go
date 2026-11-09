@@ -10,12 +10,14 @@ import (
 // state, so Tooling can save and inspect it; the unexported fields are wiring
 // (ADR 0003).
 type CPU struct {
-	A  uint8  // accumulator
-	X  uint8  // index register X
-	Y  uint8  // index register Y
-	SP uint8  // stack pointer: an offset into page $01
-	PC uint16 // program counter
-	P  uint8  // status flags, one bit per Flag constant
+	A   uint8  // accumulator
+	X   uint8  // index register X
+	Y   uint8  // index register Y
+	SP  uint8  // stack pointer: an offset into page $01
+	PC  uint16 // program counter
+	P   uint8  // status flags, one bit per Flag constant
+	IRQ bool
+	NMI bool
 
 	bus    Bus // set by Connect
 	cycles int // bus accesses so far in the current Step; always 0 between Steps
@@ -184,6 +186,15 @@ func (c *CPU) branch(addr uint16, shouldBranch bool) {
 	}
 }
 
+func (c *CPU) interrupt(state uint8, lowAddr uint16, highAddr uint16) {
+	c.push(uint8(c.PC >> 8))
+	c.push(uint8(c.PC))
+	c.push(state)
+	c.setFlag(FlagI, true)
+	low := uint16(c.read(lowAddr))
+	c.PC = uint16(c.read(highAddr))<<8 | low
+}
+
 // Step runs one instruction and returns how many cycles it took, which is the
 // number of bus accesses it made (ADR 0004). For an opcode it doesn't
 // implement, Step returns 0 cycles and an *UnknownOpcodeError, and leaves the
@@ -196,6 +207,19 @@ func (c *CPU) branch(addr uint16, shouldBranch bool) {
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
 	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
+	if c.NMI || (c.IRQ && c.P&FlagI == 0) {
+		lowAddr := 0xFFFE
+		highAddr := 0xFFFF
+		if c.NMI {
+			lowAddr = 0xFFFA
+			highAddr = 0xFFFB
+		}
+		c.NMI = false
+		c.read(c.PC)
+		c.read(c.PC)
+		c.interrupt(c.P|FlagU, uint16(lowAddr), uint16(highAddr))
+		return c.cycles, nil
+	}
 	opcode := c.fetch()
 
 	switch opcode {
@@ -962,12 +986,8 @@ func (c *CPU) rts() {
 
 func (c *CPU) brk() {
 	c.fetch()
-	c.push(uint8(c.PC >> 8))
-	c.push(uint8(c.PC))
-	c.push(c.P | FlagB | FlagU)
-	c.setFlag(FlagI, true)
-	low := uint16(c.read(0xFFFE))
-	c.PC = uint16(c.read(0xFFFF))<<8 | low
+	c.interrupt(c.P|FlagB|FlagU, 0xFFFE, 0xFFFF)
+
 }
 
 func (c *CPU) rti() {

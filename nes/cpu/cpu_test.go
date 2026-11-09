@@ -2145,6 +2145,136 @@ func TestRTI(t *testing.T) {
 	}
 }
 
+func TestIRQ(t *testing.T) {
+	tests := []stepTest{
+		{
+			// The Step takes the IRQ instead of running the LDA at PC, so A is
+			// untouched. The pushed PC is the LDA's own address: the handler's
+			// RTI resumes there. IRQ stays set because the CPU never writes the
+			// line; the device clears it once the handler acknowledges it.
+			name:    "with I clear, is taken instead of the instruction at PC",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagC, IRQ: true},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0xA9, 0x42}, // LDA #$42
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x00,
+				0x01FB: cpu.FlagU | cpu.FlagC, // B clear: this wasn't a BRK
+			},
+		},
+		{
+			// The 6502 fetches the opcode and then throws it away, so both reads
+			// are of the same byte and PC never moves past it.
+			name:    "reads the opcode at PC twice without advancing PC",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, IRQ: true},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0xA9, 0x42},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0xA9},
+				{Addr: 0x8000, Value: 0xA9},
+				{Addr: 0x01FD, Value: 0x80, Write: true},
+				{Addr: 0x01FC, Value: 0x00, Write: true},
+				{Addr: 0x01FB, Value: cpu.FlagU, Write: true},
+				{Addr: 0xFFFE, Value: 0x34},
+				{Addr: 0xFFFF, Value: 0x12},
+			},
+		},
+		{
+			name:    "with I set, is ignored and the instruction at PC runs",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagI, IRQ: true},
+			program: []uint8{0xEA}, // NOP
+			want:    func(c *cpu.CPU) { c.PC = 0x8001 },
+			cycles:  2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestNMI(t *testing.T) {
+	tests := []stepTest{
+		{
+			// The IRQ vector holds a different address, to show NMI has its own.
+			// NMI is a pending latch, so taking it clears it; a new NMI needs a
+			// new edge from the PPU.
+			name:  "is taken through $FFFA, sets I and clears NMI",
+			start: cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagC, NMI: true},
+			mem: map[uint16]uint8{
+				0xFFFA: 0x00, 0xFFFB: 0x90,
+				0xFFFE: 0x34, 0xFFFF: 0x12,
+			},
+			program: []uint8{0xA9, 0x42}, // LDA #$42
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x9000
+				c.P |= cpu.FlagI
+				c.NMI = false
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x00,
+				0x01FB: cpu.FlagU | cpu.FlagC, // B clear, as for IRQ
+			},
+		},
+		{
+			// NMI is non-maskable: I doesn't stop it. The pushed P keeps the I
+			// it had, so the handler's RTI restores it.
+			name:    "is taken even with I set",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagI, NMI: true},
+			mem:     map[uint16]uint8{0xFFFA: 0x00, 0xFFFB: 0x90},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x9000
+				c.NMI = false
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU | cpu.FlagI},
+		},
+		{
+			// IRQ stays set, but the entry sets I, so it waits until the NMI
+			// handler is done.
+			name:  "wins over a pending IRQ",
+			start: cpu.CPU{SP: 0xFD, PC: 0x8000, NMI: true, IRQ: true},
+			mem: map[uint16]uint8{
+				0xFFFA: 0x00, 0xFFFB: 0x90,
+				0xFFFE: 0x34, 0xFFFF: 0x12,
+			},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x9000
+				c.P |= cpu.FlagI
+				c.NMI = false
+			},
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x01FD: 0x80, 0x01FC: 0x00, 0x01FB: cpu.FlagU},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
