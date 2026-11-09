@@ -15,7 +15,7 @@ The phased order the Core is built in, from an empty repo to all five **Target g
 
 ## 1. CPU
 
-All 151 official opcodes, addressing modes, flags, stack, cycle counts, NMI/IRQ/BRK entry, behind the bus interface.
+All 151 official opcodes, addressing modes, flags, stack, cycle counts, NMI/IRQ/BRK entry and the one-instruction IRQ latency of CLI, SEI and PLP, behind the bus interface.
 
 - **Gates**: SingleStepTests `nes6502`, official opcodes (unit tests).
 - **Tooling**: `cmd/fetchtestdata`, SingleStepTests data only.
@@ -54,8 +54,8 @@ Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority 
 
 Frame counter and frame IRQ, length counters, $4015 and $4017. No sound yet.
 
-- **Gates**: apu_test 1, 2, 3, 5; apu_reset; cpu_interrupts_v2 1-cli_latency; instr_timing 2-branch_timing.
-- **Landmarks**: apu_test 4 and 6 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack, see ADR 0002); instr_timing 1 (times unofficial opcodes).
+- **Gates**: apu_test 1, 2, 3, 5; apu_reset; cpu_interrupts_v2 1-cli_latency (the CPU side is built in milestone 1; this is its first test with a real IRQ source); instr_timing 2-branch_timing.
+- **Landmarks**: apu_test 4 and 6 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack), 4 (IRQ timing during DMA) and 5 (branch-delayed IRQ), all cycle-exact polling, see ADR 0002; instr_timing 1 (times unofficial opcodes).
 - **Tooling**: none.
 
 ## 7. Super Mario Bros.

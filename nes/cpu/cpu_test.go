@@ -2043,6 +2043,62 @@ func TestRTS(t *testing.T) {
 	}
 }
 
+func TestBRK(t *testing.T) {
+	tests := []stepTest{
+		{
+			// BRK skips the byte after its opcode (the padding byte), so the
+			// pushed address is two past the opcode. D is set to show the NES's
+			// 6502 leaves it alone.
+			name:    "pushes PC+2 and P with B and bit 5 set, sets I and jumps through $FFFE",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagN | cpu.FlagD | cpu.FlagC},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0x00, 0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x02,
+				0x01FB: cpu.FlagN | cpu.FlagU | cpu.FlagB | cpu.FlagD | cpu.FlagC,
+			},
+		},
+		{
+			name:    "reads the padding byte, pushes, then reads the vector low byte first",
+			start:   cpu.CPU{SP: 0xFD, PC: 0x8000, P: cpu.FlagC},
+			mem:     map[uint16]uint8{0xFFFE: 0x34, 0xFFFF: 0x12},
+			program: []uint8{0x00, 0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0x1234
+				c.P |= cpu.FlagI
+			},
+			cycles: 7,
+			wantMem: map[uint16]uint8{
+				0x01FD: 0x80,
+				0x01FC: 0x02,
+				0x01FB: cpu.FlagU | cpu.FlagB | cpu.FlagC,
+			},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x00},
+				{Addr: 0x8001, Value: 0xEA}, // padding byte
+				{Addr: 0x01FD, Value: 0x80, Write: true},
+				{Addr: 0x01FC, Value: 0x02, Write: true},
+				{Addr: 0x01FB, Value: cpu.FlagU | cpu.FlagB | cpu.FlagC, Write: true},
+				{Addr: 0xFFFE, Value: 0x34},
+				{Addr: 0xFFFF, Value: 0x12},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string

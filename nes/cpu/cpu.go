@@ -512,6 +512,8 @@ func (c *CPU) Step() (int, error) {
 		c.jsr()
 	case 0x60: // RTS - Return from subroutine
 		c.rts()
+	case 0x00: // BRK - Break (software IRQ)
+		c.brk()
 	default:
 		c.PC = pc
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -954,4 +956,14 @@ func (c *CPU) rts() {
 	c.PC = high<<8 | low
 	c.read(c.PC)
 	c.PC++
+}
+
+func (c *CPU) brk() {
+	c.fetch()
+	c.push(uint8(c.PC >> 8))
+	c.push(uint8(c.PC))
+	c.push(c.P | FlagB | FlagU)
+	c.setFlag(FlagI, true)
+	low := uint16(c.read(0xFFFE))
+	c.PC = uint16(c.read(0xFFFF))<<8 | low
 }
