@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Runs the quick checks before every commit. Enable once per clone with:
+#   git config core.hooksPath .githooks
+# The full suite (SingleStepTests) runs in CI and in the wrap-up.
+exec scripts/check.sh -short

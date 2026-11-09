@@ -176,12 +176,16 @@ func (a *busAccess) UnmarshalJSON(data []byte) error {
 }
 
 // loadSingleStepCases reads the cached SingleStepTests file for one opcode.
-// It skips the test when the cache is missing.
+// It skips the test when the cache is missing, unless KABLAAM_TESTDATA is
+// "require" (as scripts/check.sh sets it), so a Gate can't pass by skipping.
 func loadSingleStepCases(t *testing.T, opcode uint8) []singleStepCase {
 	t.Helper()
 	path := filepath.Join("..", "..", "testdata", "cache", "nes6502", fmt.Sprintf("%02x.json", opcode))
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
+		if os.Getenv("KABLAAM_TESTDATA") == "require" {
+			t.Fatalf("%s missing and KABLAAM_TESTDATA=require; run go run ./cmd/fetchtestdata", path)
+		}
 		t.Skipf("%s missing; run go run ./cmd/fetchtestdata", path)
 	}
 	if err != nil {

@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # The SingleStepTests data is ~600 MB and pinned by hash, so it is
+      # cached until the pin in singlesteptests.go changes.
+      - uses: actions/cache@v4
+        with:
+          path: testdata/cache
+          key: testdata-${{ hashFiles('internal/testroms/singlesteptests.go') }}
+
+      - name: Fetch test data
+        run: go run ./cmd/fetchtestdata
+
+      - name: Check
+        run: scripts/check.sh
