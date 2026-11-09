@@ -5,12 +5,16 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
+- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`, as its own command. Plain `--comments` output, chained with other commands, came back empty in past sessions.
+- **Tick a Test list item**: `go run ./cmd/tick -issue <n> -test <TestXxx> "<row prefix>"...`; with no prefix it lists open items and the ticked count. Hand edits of the body (sed, `--body-file`) overwrite any change made on GitHub since the body was fetched.
+- **Link to a repo file** from an issue or PR body with a full URL, `https://github.com/seanscott00/kablaam-emu/blob/main/<path>`; relative paths don't resolve there. A file new on a branch gets its link once merged.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
+- **Close a Milestone**: `gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed` (numbers: `gh api repos/{owner}/{repo}/milestones --jq '.[] | {number, title}'`).
+- **Long `--jq` expressions** go through the Bash tool; PowerShell splits quoted arguments containing spaces.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
