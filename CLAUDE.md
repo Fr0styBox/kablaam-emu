@@ -6,7 +6,7 @@ NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GL
 
 ### Core vs Tooling
 
-- **Core** (CPU, PPU, APU, bus, cartridge, mappers) is hand-written by the author. Agents never edit Core's non-test files.
+- **Core** (CPU, PPU, APU, bus, cartridge, mappers) is hand-written by the author. Agents edit Core's non-test files only in the wrap-up's comment pass, and only comments there, checked by `cmd/codeonly`.
 - **Tooling** (Frontend, Save states, debugger UI) may be agent-written. Tooling reads and drives the Core; it never changes how it emulates.
 - Core keeps each component's state in plain exported structs, so Tooling can serialize and inspect it without Core changes.
 
@@ -16,8 +16,10 @@ NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GL
 2. The agent proposes the full **Test list** for it, recorded on the issue as a checklist.
 3. The agent writes **one** failing test; the author writes Core code until it passes; repeat.
 4. Agents edit only `_test.go` files and test helpers. Refactoring after green is the author's call. Agents review implementation code only when asked.
+5. When the author asks to wrap up a Unit, the agent runs the **wrap-up**, which ends with an open PR. The author merges it.
 
 Test structure, fakes, the handoff and SingleStepTests rules: see `docs/agents/unit-tests.md`.
+Wrap-up (finishing a Unit after its last Test list item): see `docs/agents/unit-of-work-wrapup.md`.
 Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.
 Game acceptance checks (routes, Replays, ROM dumps): see `docs/agents/game-acceptance-checks.md`.
 Starting a milestone (breaking it into Units of work, the Gate issue, the Tooling issues): see `docs/agents/milestone-kickoff.md`.
