@@ -1420,6 +1420,287 @@ func TestBIT(t *testing.T) {
 	}
 }
 
+func TestASL(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "accumulator shifts A left with bit 7 going into C",
+			start:   cpu.CPU{A: 0x81, PC: 0x8000},
+			program: []uint8{0x0A},
+			want:    func(c *cpu.CPU) { c.A = 0x02; c.PC = 0x8001; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "accumulator dummy-reads the byte after the opcode without consuming it",
+			start:   cpu.CPU{A: 0x81, PC: 0x8000},
+			program: []uint8{0x0A, 0xEA},
+			want:    func(c *cpu.CPU) { c.A = 0x02; c.PC = 0x8001; c.P = cpu.FlagC },
+			cycles:  2,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x0A},
+				{Addr: 0x8001, Value: 0xEA},
+			},
+		},
+		{
+			name:    "clears C when bit 7 is clear and sets N from the result",
+			start:   cpu.CPU{A: 0x40, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x0A},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when the result is zero",
+			start:   cpu.CPU{A: 0x80, PC: 0x8000},
+			program: []uint8{0x0A},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8001; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "zero page shifts memory and leaves A unchanged",
+			start:   cpu.CPU{A: 0x37, PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x81},
+			program: []uint8{0x06, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x02},
+		},
+		{
+			name:    "zero page writes the unmodified value back before the result",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x81},
+			program: []uint8{0x06, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x02},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x06},
+				{Addr: 0x8001, Value: 0x42},
+				{Addr: 0x0042, Value: 0x81},
+				{Addr: 0x0042, Value: 0x81, Write: true},
+				{Addr: 0x0042, Value: 0x02, Write: true},
+			},
+		},
+		{
+			name:    "absolute,X always makes the dummy read, even without a page cross",
+			start:   cpu.CPU{X: 0x05, PC: 0x8000},
+			mem:     map[uint16]uint8{0x1239: 0x81},
+			program: []uint8{0x1E, 0x34, 0x12},
+			want:    func(c *cpu.CPU) { c.PC = 0x8003; c.P = cpu.FlagC },
+			cycles:  7,
+			wantMem: map[uint16]uint8{0x1239: 0x02},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0x1E},
+				{Addr: 0x8001, Value: 0x34},
+				{Addr: 0x8002, Value: 0x12},
+				{Addr: 0x1239, Value: 0x81}, // dummy read: same page, so the right address
+				{Addr: 0x1239, Value: 0x81},
+				{Addr: 0x1239, Value: 0x81, Write: true},
+				{Addr: 0x1239, Value: 0x02, Write: true},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestLSR(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "accumulator shifts A right with bit 0 going into C and clears N",
+			start:   cpu.CPU{A: 0x81, PC: 0x8000, P: cpu.FlagN},
+			program: []uint8{0x4A},
+			want:    func(c *cpu.CPU) { c.A = 0x40; c.PC = 0x8001; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when the result is zero",
+			start:   cpu.CPU{A: 0x01, PC: 0x8000},
+			program: []uint8{0x4A},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8001; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "zero page shifts memory",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x81},
+			program: []uint8{0x46, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x40},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestROL(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "accumulator rotates C into bit 0 and bit 7 into C",
+			start:   cpu.CPU{A: 0x80, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x2A},
+			want:    func(c *cpu.CPU) { c.A = 0x01; c.PC = 0x8001; c.P = cpu.FlagC },
+			cycles:  2,
+		},
+		{
+			name:    "with C clear, bit 0 becomes 0",
+			start:   cpu.CPU{A: 0x40, PC: 0x8000},
+			program: []uint8{0x2A},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8001; c.P = cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "zero page rotates memory",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagC},
+			mem:     map[uint16]uint8{0x0042: 0x80},
+			program: []uint8{0x26, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x01},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestROR(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "accumulator rotates C into bit 7 and bit 0 into C",
+			start:   cpu.CPU{A: 0x01, PC: 0x8000, P: cpu.FlagC},
+			program: []uint8{0x6A},
+			want:    func(c *cpu.CPU) { c.A = 0x80; c.PC = 0x8001; c.P = cpu.FlagC | cpu.FlagN },
+			cycles:  2,
+		},
+		{
+			name:    "with C clear, bit 7 becomes 0",
+			start:   cpu.CPU{A: 0x02, PC: 0x8000},
+			program: []uint8{0x6A},
+			want:    func(c *cpu.CPU) { c.A = 0x01; c.PC = 0x8001 },
+			cycles:  2,
+		},
+		{
+			name:    "sets Z when the result is zero",
+			start:   cpu.CPU{A: 0x01, PC: 0x8000},
+			program: []uint8{0x6A},
+			want:    func(c *cpu.CPU) { c.A = 0x00; c.PC = 0x8001; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  2,
+		},
+		{
+			name:    "zero page rotates memory",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagC},
+			mem:     map[uint16]uint8{0x0042: 0x01},
+			program: []uint8{0x66, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagN },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x80},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestINC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "zero page increments memory and leaves A unchanged",
+			start:   cpu.CPU{A: 0x37, PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x41},
+			program: []uint8{0xE6, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x42},
+		},
+		{
+			name:    "writes the unmodified value back before the result",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x41},
+			program: []uint8{0xE6, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x42},
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0xE6},
+				{Addr: 0x8001, Value: 0x42},
+				{Addr: 0x0042, Value: 0x41},
+				{Addr: 0x0042, Value: 0x41, Write: true},
+				{Addr: 0x0042, Value: 0x42, Write: true},
+			},
+		},
+		{
+			name:    "wraps $FF to $00 and sets Z, leaving C unchanged",
+			start:   cpu.CPU{PC: 0x8000, P: cpu.FlagC},
+			mem:     map[uint16]uint8{0x0042: 0xFF},
+			program: []uint8{0xE6, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagC | cpu.FlagZ },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x00},
+		},
+		{
+			name:    "sets N when the result has bit 7 set",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x7F},
+			program: []uint8{0xE6, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x80},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+func TestDEC(t *testing.T) {
+	tests := []stepTest{
+		{
+			name:    "zero page decrements memory",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x43},
+			program: []uint8{0xC6, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002 },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x42},
+		},
+		{
+			name:    "wraps $00 to $FF and sets N",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x00},
+			program: []uint8{0xC6, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagN },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0xFF},
+		},
+		{
+			name:    "sets Z when the result is zero",
+			start:   cpu.CPU{PC: 0x8000},
+			mem:     map[uint16]uint8{0x0042: 0x01},
+			program: []uint8{0xC6, 0x42},
+			want:    func(c *cpu.CPU) { c.PC = 0x8002; c.P = cpu.FlagZ },
+			cycles:  5,
+			wantMem: map[uint16]uint8{0x0042: 0x00},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1581,6 +1862,34 @@ func TestSingleStepTests(t *testing.T) {
 		{name: "CPY absolute", opcode: 0xCC},
 		{name: "BIT zero page", opcode: 0x24},
 		{name: "BIT absolute", opcode: 0x2C},
+		{name: "ASL accumulator", opcode: 0x0A},
+		{name: "ASL zero page", opcode: 0x06},
+		{name: "ASL zero page,X", opcode: 0x16},
+		{name: "ASL absolute", opcode: 0x0E},
+		{name: "ASL absolute,X", opcode: 0x1E},
+		{name: "LSR accumulator", opcode: 0x4A},
+		{name: "LSR zero page", opcode: 0x46},
+		{name: "LSR zero page,X", opcode: 0x56},
+		{name: "LSR absolute", opcode: 0x4E},
+		{name: "LSR absolute,X", opcode: 0x5E},
+		{name: "ROL accumulator", opcode: 0x2A},
+		{name: "ROL zero page", opcode: 0x26},
+		{name: "ROL zero page,X", opcode: 0x36},
+		{name: "ROL absolute", opcode: 0x2E},
+		{name: "ROL absolute,X", opcode: 0x3E},
+		{name: "ROR accumulator", opcode: 0x6A},
+		{name: "ROR zero page", opcode: 0x66},
+		{name: "ROR zero page,X", opcode: 0x76},
+		{name: "ROR absolute", opcode: 0x6E},
+		{name: "ROR absolute,X", opcode: 0x7E},
+		{name: "INC zero page", opcode: 0xE6},
+		{name: "INC zero page,X", opcode: 0xF6},
+		{name: "INC absolute", opcode: 0xEE},
+		{name: "INC absolute,X", opcode: 0xFE},
+		{name: "DEC zero page", opcode: 0xC6},
+		{name: "DEC zero page,X", opcode: 0xD6},
+		{name: "DEC absolute", opcode: 0xCE},
+		{name: "DEC absolute,X", opcode: 0xDE},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
