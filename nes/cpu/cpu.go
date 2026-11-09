@@ -93,6 +93,11 @@ func (c *CPU) fetch16() uint16 {
 	return uint16(low) | uint16(high)<<8
 }
 
+// stackAddr is the address SP points at, in page $01.
+func (c *CPU) stackAddr() uint16 {
+	return stackBase + uint16(c.SP)
+}
+
 // push writes v to the top of the stack. The stack grows down: SP points at
 // the next free byte, and wraps within page $01.
 func (c *CPU) push(v uint8) {
@@ -159,11 +164,6 @@ func (c *CPU) readModifyWrite(addr uint16, op func(uint8) uint8) {
 	value = op(value)
 	c.write(addr, value)
 	c.setArithmeticFlags(value)
-}
-
-// stackAddr is the address SP points at, in page $01.
-func (c *CPU) stackAddr() uint16 {
-	return uint16(stackBase) + uint16(c.SP)
 }
 
 // branch reads the signed offset at addr and, when shouldBranch is true, adds
