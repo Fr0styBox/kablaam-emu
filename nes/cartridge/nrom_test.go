@@ -1,0 +1,146 @@
+package cartridge_test
+
+import (
+	"testing"
+
+	"github.com/seanscott00/kablaam-emu/nes/cartridge"
+)
+
+// NROM must satisfy Mapper; this line fails to compile otherwise.
+var _ cartridge.Mapper = (*cartridge.NROM)(nil)
+
+func TestNROMReadPRG(t *testing.T) {
+	tests := []struct {
+		name    string
+		size    int           // PRG-ROM image size in bytes
+		markers map[int]uint8 // image offset -> byte; every other byte is 0
+		addr    uint16
+		want    uint8
+	}{
+		{
+			name:    "32 KiB image: $8000 reads offset $0000",
+			size:    0x8000,
+			markers: map[int]uint8{0x0000: 0x11},
+			addr:    0x8000,
+			want:    0x11,
+		},
+		{
+			name:    "32 KiB image: $C000 reads offset $4000, not $0000",
+			size:    0x8000,
+			markers: map[int]uint8{0x0000: 0x11, 0x4000: 0x22},
+			addr:    0xC000,
+			want:    0x22,
+		},
+		{
+			name:    "32 KiB image: $FFFF reads offset $7FFF",
+			size:    0x8000,
+			markers: map[int]uint8{0x3FFF: 0x11, 0x7FFF: 0x22},
+			addr:    0xFFFF,
+			want:    0x22,
+		},
+		{
+			name:    "16 KiB image: $C000 mirrors $8000",
+			size:    0x4000,
+			markers: map[int]uint8{0x0000: 0x11},
+			addr:    0xC000,
+			want:    0x11,
+		},
+		{
+			name:    "16 KiB image: $FFFC reads offset $3FFC",
+			size:    0x4000,
+			markers: map[int]uint8{0x0000: 0x11, 0x3FFC: 0x22},
+			addr:    0xFFFC,
+			want:    0x22,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(tt.size, tt.markers))
+			if got := m.ReadPRG(tt.addr); got != tt.want {
+				t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", tt.addr, got, tt.want)
+			}
+		})
+	}
+}
+
+// prgWrite is one WritePRG call.
+type prgWrite struct {
+	addr uint16
+	v    uint8
+}
+
+func TestNROMWritePRG(t *testing.T) {
+	tests := []struct {
+		name    string
+		size    int              // PRG-ROM image size in bytes
+		markers map[int]uint8    // image offset -> byte; every other byte is 0
+		writes  []prgWrite       // WritePRG calls, in order
+		reads   map[uint16]uint8 // addr -> what ReadPRG should return after the writes
+		wantRAM map[int]uint8    // PRGRAM offset -> byte; every other byte must stay 0
+	}{
+		{
+			name:    "write to $6000 stores it in PRGRAM[0] and reads back",
+			size:    0x8000,
+			writes:  []prgWrite{{0x6000, 0x11}},
+			reads:   map[uint16]uint8{0x6000: 0x11},
+			wantRAM: map[int]uint8{0x0000: 0x11},
+		},
+		{
+			name:    "writes to $6000 and $7FFF land in separate bytes",
+			size:    0x8000,
+			writes:  []prgWrite{{0x6000, 0x11}, {0x7FFF, 0x22}},
+			reads:   map[uint16]uint8{0x6000: 0x11, 0x7FFF: 0x22},
+			wantRAM: map[int]uint8{0x0000: 0x11, 0x1FFF: 0x22},
+		},
+		{
+			name:    "write to $8000 is ignored",
+			size:    0x8000,
+			markers: map[int]uint8{0x0000: 0x22},
+			writes:  []prgWrite{{0x8000, 0x11}},
+			reads:   map[uint16]uint8{0x8000: 0x22},
+		},
+		{
+			name:    "write to $C000 on a 16 KiB image is ignored",
+			size:    0x4000,
+			markers: map[int]uint8{0x0000: 0x22},
+			writes:  []prgWrite{{0xC000, 0x11}},
+			reads:   map[uint16]uint8{0x8000: 0x22, 0xC000: 0x22},
+		},
+		{
+			// $4020-$5FFF is unmapped on NROM. Real hardware returns open
+			// bus there (a Landmark); 0 is the stub. The marker sits where
+			// $5000 would land if it fell through to the ROM branch.
+			name:    "read from $5000 returns 0, and a write there leaves PRGRAM unchanged",
+			size:    0x8000,
+			markers: map[int]uint8{0x5000: 0x22},
+			writes:  []prgWrite{{0x5000, 0x11}},
+			reads:   map[uint16]uint8{0x5000: 0x00},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(tt.size, tt.markers))
+			for _, w := range tt.writes {
+				m.WritePRG(w.addr, w.v)
+			}
+
+			var want [0x2000]uint8
+			for off, v := range tt.wantRAM {
+				want[off] = v
+			}
+			if m.PRGRAM != want {
+				for off := range want {
+					if m.PRGRAM[off] != want[off] {
+						t.Errorf("PRGRAM[$%04X] = $%02X, want $%02X", off, m.PRGRAM[off], want[off])
+					}
+				}
+			}
+
+			for addr, v := range tt.reads {
+				if got := m.ReadPRG(addr); got != v {
+					t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", addr, got, v)
+				}
+			}
+		})
+	}
+}
