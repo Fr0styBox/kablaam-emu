@@ -2,6 +2,8 @@
 // game's PRG and CHR memory into the CPU's and PPU's address spaces.
 package cartridge
 
+import "errors"
+
 // Mapper is a cartridge as the console sees it. The CPU side takes full CPU
 // addresses, $4020-$FFFF, the range the console's memory map hands to the
 // cartridge. The PPU side takes pattern-table addresses, $0000-$1FFF; the PPU
@@ -107,3 +109,46 @@ func (n *NROM) WriteCHR(addr uint16, v uint8) {
 		n.CHRRAM[addr] = v
 	}
 }
+
+const (
+	flag6Nametable   = 0x01
+	flag6battery     = 0x02
+	flag6Trainer     = 0x04
+	flag6Alternative = 0x08
+)
+
+type Header struct {
+	PRGBanks  int
+	CHRBanks  int
+	Mapper    int
+	Mirroring Mirroring
+	Battery   bool
+	Trainer   bool
+}
+
+var ErrBadMagic = errors.New("bad magic number in rom")
+var ErrTruncated = errors.New("rom is truncated")
+
+func ParseHeader(rom []byte) (Header, error) {
+	if len(rom) < 16 {
+		return Header{}, ErrTruncated
+	}
+	if string(rom[0:4]) != "NES\x1A" {
+		return Header{}, ErrBadMagic
+	}
+
+	h := Header{PRGBanks: int(rom[4]), CHRBanks: int(rom[5]), Battery: rom[6]&flag6battery != 0, Trainer: rom[6]&flag6Trainer != 0}
+	if rom[6]&0x01 != 0 {
+		h.Mirroring = Vertical
+	}
+	h.Mapper = int(rom[7]&0xF0 | rom[6]>>4)
+	return h, nil
+}
+
+// type UnsupportedMapperError struct {
+// 	Mapper int
+// }
+
+// func (e *UnsupportedMapperError) Error() string {
+// 	return fmt.Sprintf("unsupported mapper %d", e.Mapper)
+// }
