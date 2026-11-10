@@ -20,13 +20,14 @@ func (n *NROM) ReadPRG(addr uint16) uint8 {
 	case addr >= 0x8000:
 		return n.prg[int(addr-0x8000)%len(n.prg)]
 	case addr >= 0x6000:
-		return n.PRGRAM[addr-0x6000]
+		return n.PRGRAM[int(addr-0x6000)]
 	}
 	return 0
 }
 
-func (n *NROM) WritePRG(addr uint16, value uint8) {
-	if addr >= 0x6000 && addr <= 0x7FFF {
-		n.PRGRAM[int(addr-0x6000)] = value
+func (n *NROM) WritePRG(addr uint16, v uint8) {
+	switch {
+	case addr >= 0x6000 && addr <= 0x7FFF:
+		n.PRGRAM[int(addr-0x6000)] = v
 	}
 }
