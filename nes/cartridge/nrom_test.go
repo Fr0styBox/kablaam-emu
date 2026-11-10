@@ -38,6 +38,13 @@ func TestNROMReadPRG(t *testing.T) {
 			addr:    0xFFFF,
 			want:    0x22,
 		},
+		{
+			name:    "16 KiB image: $C000 mirrors $8000",
+			size:    0x4000,
+			markers: map[int]uint8{0x0000: 0x11},
+			addr:    0xC000,
+			want:    0x11,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
