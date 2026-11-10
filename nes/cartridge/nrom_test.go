@@ -72,7 +72,8 @@ type prgWrite struct {
 func TestNROMWritePRG(t *testing.T) {
 	tests := []struct {
 		name    string
-		size    int              // PRG-ROM image size in bytes; the image is zeroed
+		size    int              // PRG-ROM image size in bytes
+		markers map[int]uint8    // image offset -> byte; every other byte is 0
 		writes  []prgWrite       // WritePRG calls, in order
 		reads   map[uint16]uint8 // addr -> what ReadPRG should return after the writes
 		wantRAM map[int]uint8    // PRGRAM offset -> byte; every other byte must stay 0
@@ -84,10 +85,31 @@ func TestNROMWritePRG(t *testing.T) {
 			reads:   map[uint16]uint8{0x6000: 0x11},
 			wantRAM: map[int]uint8{0x0000: 0x11},
 		},
+		{
+			name:    "writes to $6000 and $7FFF land in separate bytes",
+			size:    0x8000,
+			writes:  []prgWrite{{0x6000, 0x11}, {0x7FFF, 0x22}},
+			reads:   map[uint16]uint8{0x6000: 0x11, 0x7FFF: 0x22},
+			wantRAM: map[int]uint8{0x0000: 0x11, 0x1FFF: 0x22},
+		},
+		{
+			name:    "write to $8000 is ignored",
+			size:    0x8000,
+			markers: map[int]uint8{0x0000: 0x22},
+			writes:  []prgWrite{{0x8000, 0x11}},
+			reads:   map[uint16]uint8{0x8000: 0x22},
+		},
+		{
+			name:    "write to $C000 on a 16 KiB image is ignored",
+			size:    0x4000,
+			markers: map[int]uint8{0x0000: 0x22},
+			writes:  []prgWrite{{0xC000, 0x11}},
+			reads:   map[uint16]uint8{0x8000: 0x22, 0xC000: 0x22},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := cartridge.NewNROM(prgImage(tt.size, nil))
+			m := cartridge.NewNROM(prgImage(tt.size, tt.markers))
 			for _, w := range tt.writes {
 				m.WritePRG(w.addr, w.v)
 			}
