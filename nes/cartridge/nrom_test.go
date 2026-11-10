@@ -62,3 +62,53 @@ func TestNROMReadPRG(t *testing.T) {
 		})
 	}
 }
+
+// prgWrite is one WritePRG call.
+type prgWrite struct {
+	addr uint16
+	v    uint8
+}
+
+func TestNROMWritePRG(t *testing.T) {
+	tests := []struct {
+		name    string
+		size    int              // PRG-ROM image size in bytes; the image is zeroed
+		writes  []prgWrite       // WritePRG calls, in order
+		reads   map[uint16]uint8 // addr -> what ReadPRG should return after the writes
+		wantRAM map[int]uint8    // PRGRAM offset -> byte; every other byte must stay 0
+	}{
+		{
+			name:    "write to $6000 stores it in PRGRAM[0] and reads back",
+			size:    0x8000,
+			writes:  []prgWrite{{0x6000, 0x11}},
+			reads:   map[uint16]uint8{0x6000: 0x11},
+			wantRAM: map[int]uint8{0x0000: 0x11},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(tt.size, nil))
+			for _, w := range tt.writes {
+				m.WritePRG(w.addr, w.v)
+			}
+
+			var want [0x2000]uint8
+			for off, v := range tt.wantRAM {
+				want[off] = v
+			}
+			if m.PRGRAM != want {
+				for off := range want {
+					if m.PRGRAM[off] != want[off] {
+						t.Errorf("PRGRAM[$%04X] = $%02X, want $%02X", off, m.PRGRAM[off], want[off])
+					}
+				}
+			}
+
+			for addr, v := range tt.reads {
+				if got := m.ReadPRG(addr); got != v {
+					t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", addr, got, v)
+				}
+			}
+		})
+	}
+}

@@ -16,7 +16,15 @@ func NewNROM(prg []uint8) *NROM {
 }
 
 func (n *NROM) ReadPRG(addr uint16) uint8 {
-	return n.prg[int(addr-0x8000)%len(n.prg)]
+	if addr >= 0x6000 && addr <= 0x7FFF {
+		return n.PRGRAM[addr-0x6000]
+	} else {
+		return n.prg[int(addr-0x8000)%len(n.prg)]
+	}
 }
 
-func (n *NROM) WritePRG(addr uint16, value uint8) {}
+func (n *NROM) WritePRG(addr uint16, value uint8) {
+	if addr >= 0x6000 && addr <= 0x7FFF {
+		n.PRGRAM[int(addr-0x6000)] = value
+	}
+}
