@@ -158,6 +158,18 @@ func TestNROMReadCHR(t *testing.T) {
 			addr:    0x0000,
 			want:    0x11,
 		},
+		{
+			name:    "$1000 reads offset $1000, not $0000",
+			markers: map[int]uint8{0x0000: 0x11, 0x1000: 0x22},
+			addr:    0x1000,
+			want:    0x22,
+		},
+		{
+			name:    "$1FFF reads offset $1FFF, not $0FFF",
+			markers: map[int]uint8{0x0FFF: 0x11, 0x1FFF: 0x22},
+			addr:    0x1FFF,
+			want:    0x22,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
