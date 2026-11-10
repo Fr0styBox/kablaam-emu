@@ -24,6 +24,20 @@ func TestNROMReadPRG(t *testing.T) {
 			addr:    0x8000,
 			want:    0x11,
 		},
+		{
+			name:    "32 KiB image: $C000 reads offset $4000, not $0000",
+			size:    0x8000,
+			markers: map[int]uint8{0x0000: 0x11, 0x4000: 0x22},
+			addr:    0xC000,
+			want:    0x22,
+		},
+		{
+			name:    "32 KiB image: $FFFF reads offset $7FFF",
+			size:    0x8000,
+			markers: map[int]uint8{0x3FFF: 0x11, 0x7FFF: 0x22},
+			addr:    0xFFFF,
+			want:    0x22,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
