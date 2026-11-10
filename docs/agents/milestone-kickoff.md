@@ -24,7 +24,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 ## On the tracker
 
 - Titles: `<package>: <Name>` for Units and Tooling (`cpu: Addressing modes`, `cmd/fetchtestdata: SingleStepTests data`); `Gate: <N>. <Milestone>` for the Gate issue.
-- Every issue is assigned to the milestone's GitHub Milestone.
+- Every issue is assigned to the milestone's GitHub Milestone and added to the Project board: `gh project item-add 1 --owner seanscott00 --url <issue url>`.
 - The Gate issue is the parent. Units and Tooling are its sub-issues (see `docs/agents/issue-tracker.md`).
 - Order uses GitHub's native `blocked_by` edges, added only for real dependencies. Unit titles carry no numbers, and Units with no edge between them can be taken in either order.
 

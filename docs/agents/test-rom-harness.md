@@ -47,6 +47,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 - `$81`: run about 6 more frames (at least 100 ms), call `Console.Reset()`, and continue.
 - `$00` is a pass. Any other code is a fail, reported with the code and the null-terminated text at $6004.
 - Each entry has a **frame budget** (default 600 frames, about 10 s emulated; overridable per entry). Running past it is a fail that reports the $6004 text so far.
+- Until the PPU milestone adds the frame counter, a frame is 29,781 CPU cycles, measured on the `Console`'s cycle total. blargg's shell runs without a PPU: when `$2002` never sets bit 7, `init_wait_vbl` marks the PPU absent and skips the vblank waits.
 
 ### Zero-page (blargg 2005 PPU ROMs)
 
@@ -77,6 +78,7 @@ Agents can't change the Core, so each of these becomes a Test-list item on the C
 - `Console.Reset()`: a soft reset.
 - `Console.Peek(addr) byte`: a read with no side effects (reading $2002 through the bus would clear vblank), used for $6000–$60FF and $02/$03.
 - An exported PPU frame counter that the harness watches to find frame boundaries.
+- An exported total CPU cycle count on the `Console`, starting at 7 after power-on's reset sequence: nestest's `CYC` column, and the frame clock before the PPU exists. `cpu.Step` returns only one instruction's cycles.
 - NROM always maps 8 KiB of PRG-RAM at $6000, and supports 8 KiB of CHR-RAM when the header declares no CHR-ROM (the 2005 PPU ROMs need it).
 - Controller button state as an exported field.
 - **Determinism**: power-on RAM, PPU and register state are fixed values (zeros, apart from documented power-on registers). The Core has no randomness and no wall-clock input. Any future RAM randomization would be a Tooling option, off by default.
