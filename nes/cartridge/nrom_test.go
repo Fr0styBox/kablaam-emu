@@ -55,7 +55,7 @@ func TestNROMReadPRG(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := cartridge.NewNROM(prgImage(tt.size, tt.markers))
+			m := cartridge.NewNROM(prgImage(tt.size, tt.markers), nil, cartridge.Horizontal)
 			if got := m.ReadPRG(tt.addr); got != tt.want {
 				t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", tt.addr, got, tt.want)
 			}
@@ -119,7 +119,7 @@ func TestNROMWritePRG(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := cartridge.NewNROM(prgImage(tt.size, tt.markers))
+			m := cartridge.NewNROM(prgImage(tt.size, tt.markers), nil, cartridge.Horizontal)
 			for _, w := range tt.writes {
 				m.WritePRG(w.addr, w.v)
 			}
@@ -140,6 +140,156 @@ func TestNROMWritePRG(t *testing.T) {
 				if got := m.ReadPRG(addr); got != v {
 					t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", addr, got, v)
 				}
+			}
+		})
+	}
+}
+
+func TestNROMReadCHR(t *testing.T) {
+	tests := []struct {
+		name    string
+		markers map[int]uint8 // CHR-ROM offset -> byte; every other byte is 0
+		addr    uint16
+		want    uint8
+	}{
+		{
+			name:    "$0000 reads offset $0000",
+			markers: map[int]uint8{0x0000: 0x11},
+			addr:    0x0000,
+			want:    0x11,
+		},
+		{
+			name:    "$1000 reads offset $1000, not $0000",
+			markers: map[int]uint8{0x0000: 0x11, 0x1000: 0x22},
+			addr:    0x1000,
+			want:    0x22,
+		},
+		{
+			name:    "$1FFF reads offset $1FFF, not $0FFF",
+			markers: map[int]uint8{0x0FFF: 0x11, 0x1FFF: 0x22},
+			addr:    0x1FFF,
+			want:    0x22,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(0x8000, nil), chrImage(tt.markers), cartridge.Horizontal)
+			if got := m.ReadCHR(tt.addr); got != tt.want {
+				t.Errorf("ReadCHR($%04X) = $%02X, want $%02X", tt.addr, got, tt.want)
+			}
+		})
+	}
+}
+
+// chrWrite is one WriteCHR call.
+type chrWrite struct {
+	addr uint16
+	v    uint8
+}
+
+func TestNROMWriteCHR(t *testing.T) {
+	tests := []struct {
+		name    string
+		chr     []uint8          // CHR-ROM image; length 0 means the cartridge has CHR-RAM
+		preset  map[int]uint8    // CHRRAM offset -> byte stored in the field directly, before any calls
+		writes  []chrWrite       // WriteCHR calls, in order
+		reads   map[uint16]uint8 // addr -> what ReadCHR should return after the writes
+		wantRAM map[int]uint8    // CHRRAM offset -> byte; every other byte must stay 0
+	}{
+		{
+			name:   "CHR-ROM: write to $0000 is ignored, and CHRRAM stays zero",
+			chr:    chrImage(map[int]uint8{0x0000: 0x22}),
+			writes: []chrWrite{{0x0000, 0x11}},
+			reads:  map[uint16]uint8{0x0000: 0x22},
+		},
+		{
+			name:    "CHR-RAM: write to $0000 stores it in CHRRAM[0] and reads back",
+			chr:     nil,
+			writes:  []chrWrite{{0x0000, 0x11}},
+			reads:   map[uint16]uint8{0x0000: 0x11},
+			wantRAM: map[int]uint8{0x0000: 0x11},
+		},
+		{
+			name:    "CHR-RAM: writes to $0000 and $1FFF land in separate bytes",
+			chr:     nil,
+			writes:  []chrWrite{{0x0000, 0x11}, {0x1FFF, 0x22}},
+			reads:   map[uint16]uint8{0x0000: 0x11, 0x1FFF: 0x22},
+			wantRAM: map[int]uint8{0x0000: 0x11, 0x1FFF: 0x22},
+		},
+		{
+			// Restoring a Save state writes CHRRAM directly, so ReadCHR
+			// must read the exported field, not a copy of it.
+			name:    "CHR-RAM: ReadCHR returns a byte set directly in CHRRAM",
+			chr:     nil,
+			preset:  map[int]uint8{0x0123: 0x33},
+			reads:   map[uint16]uint8{0x0123: 0x33},
+			wantRAM: map[int]uint8{0x0123: 0x33},
+		},
+		{
+			// The iNES loader slices CHR out of the file, so a header
+			// declaring no CHR-ROM yields an empty slice, not nil.
+			name:    "CHR-RAM from a zero-length, non-nil image",
+			chr:     []uint8{},
+			writes:  []chrWrite{{0x0000, 0x11}},
+			reads:   map[uint16]uint8{0x0000: 0x11},
+			wantRAM: map[int]uint8{0x0000: 0x11},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(0x8000, nil), tt.chr, cartridge.Horizontal)
+			for off, v := range tt.preset {
+				m.CHRRAM[off] = v
+			}
+			for _, w := range tt.writes {
+				m.WriteCHR(w.addr, w.v)
+			}
+
+			var want [0x2000]uint8
+			for off, v := range tt.wantRAM {
+				want[off] = v
+			}
+			if m.CHRRAM != want {
+				for off := range want {
+					if m.CHRRAM[off] != want[off] {
+						t.Errorf("CHRRAM[$%04X] = $%02X, want $%02X", off, m.CHRRAM[off], want[off])
+					}
+				}
+			}
+
+			for addr, v := range tt.reads {
+				if got := m.ReadCHR(addr); got != v {
+					t.Errorf("ReadCHR($%04X) = $%02X, want $%02X", addr, got, v)
+				}
+			}
+		})
+	}
+}
+
+func TestNROMMirroring(t *testing.T) {
+	tests := []struct {
+		name      string
+		mirroring cartridge.Mirroring // passed to NewNROM
+		want      cartridge.Mirroring
+	}{
+		{
+			name:      "built with Horizontal, reports Horizontal",
+			mirroring: cartridge.Horizontal,
+			want:      cartridge.Horizontal,
+		},
+		{
+			// Horizontal is the zero value, so this row is what catches
+			// a mirroring argument that is dropped or never stored.
+			name:      "built with Vertical, reports Vertical",
+			mirroring: cartridge.Vertical,
+			want:      cartridge.Vertical,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(0x8000, nil), chrImage(nil), tt.mirroring)
+			if got := m.Mirroring(); got != tt.want {
+				t.Errorf("Mirroring() = %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -30,7 +30,7 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 
 ### Commits
 
-Agents commit only when the author asks. At green, before writing the next red row, offer to commit, so a commit never holds a failing test. If one is already in the tree, stage around it with `git add -p` and leave the working tree as it is.
+Agents commit only when the author asks. Commit at a **mechanism boundary**, not per green row: when a `TestXxx` heading is finished (or, in the CPU, an instruction or a family sharing one mechanism) and the next row starts new behavior. Rows that are green on arrival ride along in that commit. At such a boundary, before writing the next red row, offer to commit, so a commit never holds a failing test. If one is already in the tree, stage around it with `git add -p` and leave the working tree as it is.
 
 Chain test, tick and commit with `&&`, so a failure stops the chain. The pre-commit hook runs `scripts/check.sh -short`; enable it once per clone with `git config core.hooksPath .githooks`.
 
