@@ -7,6 +7,16 @@ func inesHeader(prgBanks, chrBanks, flags6, flags7 uint8) []uint8 {
 	return []uint8{'N', 'E', 'S', 0x1A, prgBanks, chrBanks, flags6, flags7, 0, 0, 0, 0, 0, 0, 0, 0}
 }
 
+// romFile joins an iNES header and the file's sections (trainer, PRG, CHR,
+// in file order) into one file image.
+func romFile(header []uint8, sections ...[]uint8) []uint8 {
+	rom := append([]uint8(nil), header...)
+	for _, s := range sections {
+		rom = append(rom, s...)
+	}
+	return rom
+}
+
 // prgImage returns a zeroed PRG-ROM image of size bytes with the marker bytes
 // placed at their offsets.
 func prgImage(size int, markers map[int]uint8) []uint8 {

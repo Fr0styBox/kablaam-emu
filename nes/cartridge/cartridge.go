@@ -2,7 +2,10 @@
 // game's PRG and CHR memory into the CPU's and PPU's address spaces.
 package cartridge
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Mapper is a cartridge as the console sees it. The CPU side takes full CPU
 // addresses, $4020-$FFFF, the range the console's memory map hands to the
@@ -128,6 +131,7 @@ type Header struct {
 
 var ErrBadMagic = errors.New("bad magic number in rom")
 var ErrTruncated = errors.New("rom is truncated")
+var ErrBankCount = errors.New("incorrect number of banks")
 
 func ParseHeader(rom []byte) (Header, error) {
 	if len(rom) < 16 {
@@ -145,10 +149,36 @@ func ParseHeader(rom []byte) (Header, error) {
 	return h, nil
 }
 
-// type UnsupportedMapperError struct {
-// 	Mapper int
-// }
+func Load(rom []byte) (Mapper, error) {
+	h, err := ParseHeader(rom)
+	if err != nil {
+		return nil, err
+	}
+	if h.Mapper != 0 {
+		return nil, &UnsupportedMapperError{Mapper: h.Mapper}
+	}
+	if h.PRGBanks != 1 && h.PRGBanks != 2 || h.CHRBanks > 1 {
+		return nil, ErrBankCount
+	}
+	trainerOffset := 512
+	prgStart := 16
+	if h.Trainer {
+		prgStart = 16 + trainerOffset
+	}
+	prgSize := h.PRGBanks * 0x4000
+	chrSize := h.CHRBanks * 0x2000
+	if len(rom) < prgStart+prgSize+chrSize {
+		return nil, ErrTruncated
+	}
+	prg := rom[prgStart : prgStart+prgSize]
+	chr := rom[prgStart+prgSize : prgStart+prgSize+chrSize]
+	return NewNROM(prg, chr, h.Mirroring), nil
+}
 
-// func (e *UnsupportedMapperError) Error() string {
-// 	return fmt.Sprintf("unsupported mapper %d", e.Mapper)
-// }
+type UnsupportedMapperError struct {
+	Mapper int
+}
+
+func (e *UnsupportedMapperError) Error() string {
+	return fmt.Sprintf("unsupported mapper %d", e.Mapper)
+}
