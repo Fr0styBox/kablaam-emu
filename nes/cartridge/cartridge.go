@@ -10,7 +10,15 @@ type Mapper interface {
 	WritePRG(addr uint16, v uint8)
 	ReadCHR(addr uint16) uint8
 	WriteCHR(addr uint16, v uint8)
+	Mirroring() Mirroring
 }
+
+type Mirroring int
+
+const (
+	Horizontal Mirroring = iota
+	Vertical
+)
 
 // NROM is mapper 0: no bank switching. A 16 KiB PRG-ROM image appears at both
 // $8000 and $C000; a 32 KiB image fills $8000-$FFFF. 8 KiB of PRG-RAM is
@@ -22,22 +30,20 @@ type NROM struct {
 	PRGRAM [0x2000]uint8
 	CHRRAM [0x2000]uint8
 
-	prg []uint8
-	chr []uint8
+	prg       []uint8
+	chr       []uint8
+	mirroring Mirroring
 }
-
-type Mirroring int
-
-const (
-	Horizontal Mirroring = iota
-	Vertical
-)
 
 // NewNROM returns an NROM over the PRG-ROM image prg, which must be 16 or
 // 32 KiB. It keeps prg without copying it, so the caller must not change it
 // afterwards.
-func NewNROM(prg, chr []uint8, mirroringType Mirroring) *NROM {
-	return &NROM{prg: prg, chr: chr}
+func NewNROM(prg, chr []uint8, mirroring Mirroring) *NROM {
+	return &NROM{prg: prg, chr: chr, mirroring: mirroring}
+}
+
+func (n *NROM) Mirroring() Mirroring {
+	return n.mirroring
 }
 
 // ReadPRG returns the byte the cartridge puts on the CPU bus at addr.

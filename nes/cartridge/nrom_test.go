@@ -265,3 +265,32 @@ func TestNROMWriteCHR(t *testing.T) {
 		})
 	}
 }
+
+func TestNROMMirroring(t *testing.T) {
+	tests := []struct {
+		name      string
+		mirroring cartridge.Mirroring // passed to NewNROM
+		want      cartridge.Mirroring
+	}{
+		{
+			name:      "built with Horizontal, reports Horizontal",
+			mirroring: cartridge.Horizontal,
+			want:      cartridge.Horizontal,
+		},
+		{
+			// Horizontal is the zero value, so this row is what catches
+			// a mirroring argument that is dropped or never stored.
+			name:      "built with Vertical, reports Vertical",
+			mirroring: cartridge.Vertical,
+			want:      cartridge.Vertical,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(0x8000, nil), chrImage(nil), tt.mirroring)
+			if got := m.Mirroring(); got != tt.want {
+				t.Errorf("Mirroring() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
