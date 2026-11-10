@@ -20,6 +20,7 @@ type Mapper interface {
 // (ADR 0003): a Save state doesn't hold a copy of the game.
 type NROM struct {
 	PRGRAM [0x2000]uint8
+	CHRRAM [0x2000]uint8
 
 	prg []uint8
 	chr []uint8
