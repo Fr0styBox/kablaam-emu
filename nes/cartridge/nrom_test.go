@@ -55,7 +55,7 @@ func TestNROMReadPRG(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := cartridge.NewNROM(prgImage(tt.size, tt.markers))
+			m := cartridge.NewNROM(prgImage(tt.size, tt.markers), nil, cartridge.Horizontal)
 			if got := m.ReadPRG(tt.addr); got != tt.want {
 				t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", tt.addr, got, tt.want)
 			}
@@ -119,7 +119,7 @@ func TestNROMWritePRG(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := cartridge.NewNROM(prgImage(tt.size, tt.markers))
+			m := cartridge.NewNROM(prgImage(tt.size, tt.markers), nil, cartridge.Horizontal)
 			for _, w := range tt.writes {
 				m.WritePRG(w.addr, w.v)
 			}
@@ -140,6 +140,30 @@ func TestNROMWritePRG(t *testing.T) {
 				if got := m.ReadPRG(addr); got != v {
 					t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", addr, got, v)
 				}
+			}
+		})
+	}
+}
+
+func TestNROMReadCHR(t *testing.T) {
+	tests := []struct {
+		name    string
+		markers map[int]uint8 // CHR-ROM offset -> byte; every other byte is 0
+		addr    uint16
+		want    uint8
+	}{
+		{
+			name:    "$0000 reads offset $0000",
+			markers: map[int]uint8{0x0000: 0x11},
+			addr:    0x0000,
+			want:    0x11,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := cartridge.NewNROM(prgImage(0x8000, nil), chrImage(tt.markers), cartridge.Horizontal)
+			if got := m.ReadCHR(tt.addr); got != tt.want {
+				t.Errorf("ReadCHR($%04X) = $%02X, want $%02X", tt.addr, got, tt.want)
 			}
 		})
 	}

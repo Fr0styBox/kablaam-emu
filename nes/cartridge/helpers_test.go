@@ -9,3 +9,9 @@ func prgImage(size int, markers map[int]uint8) []uint8 {
 	}
 	return prg
 }
+
+// chrImage returns a zeroed 8 KiB CHR-ROM image with the marker bytes placed
+// at their offsets.
+func chrImage(markers map[int]uint8) []uint8 {
+	return prgImage(0x2000, markers)
+}

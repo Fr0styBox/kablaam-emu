@@ -8,6 +8,8 @@ package cartridge
 type Mapper interface {
 	ReadPRG(addr uint16) uint8
 	WritePRG(addr uint16, v uint8)
+	ReadCHR(addr uint16) uint8
+	WriteCHR(addr uint16, v uint8)
 }
 
 // NROM is mapper 0: no bank switching. A 16 KiB PRG-ROM image appears at both
@@ -20,13 +22,21 @@ type NROM struct {
 	PRGRAM [0x2000]uint8
 
 	prg []uint8
+	chr []uint8
 }
+
+type Mirroring int
+
+const (
+	Horizontal Mirroring = iota
+	Vertical
+)
 
 // NewNROM returns an NROM over the PRG-ROM image prg, which must be 16 or
 // 32 KiB. It keeps prg without copying it, so the caller must not change it
 // afterwards.
-func NewNROM(prg []uint8) *NROM {
-	return &NROM{prg: prg}
+func NewNROM(prg, chr []uint8, mirroringType Mirroring) *NROM {
+	return &NROM{prg: prg, chr: chr}
 }
 
 // ReadPRG returns the byte the cartridge puts on the CPU bus at addr.
@@ -52,4 +62,12 @@ func (n *NROM) WritePRG(addr uint16, v uint8) {
 	case addr >= 0x6000 && addr <= 0x7FFF:
 		n.PRGRAM[int(addr-0x6000)] = v
 	}
+}
+
+func (n *NROM) ReadCHR(addr uint16) uint8 {
+	return n.chr[addr]
+}
+
+func (n *NROM) WriteCHR(addr uint16, v uint8) {
+
 }
