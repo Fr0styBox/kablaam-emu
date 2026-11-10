@@ -106,6 +106,16 @@ func TestNROMWritePRG(t *testing.T) {
 			writes:  []prgWrite{{0xC000, 0x11}},
 			reads:   map[uint16]uint8{0x8000: 0x22, 0xC000: 0x22},
 		},
+		{
+			// $4020-$5FFF is unmapped on NROM. Real hardware returns open
+			// bus there (a Landmark); 0 is the stub. The marker sits where
+			// $5000 would land if it fell through to the ROM branch.
+			name:    "read from $5000 returns 0, and a write there leaves PRGRAM unchanged",
+			size:    0x8000,
+			markers: map[int]uint8{0x5000: 0x22},
+			writes:  []prgWrite{{0x5000, 0x11}},
+			reads:   map[uint16]uint8{0x5000: 0x00},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
