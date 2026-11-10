@@ -191,6 +191,7 @@ func TestNROMWriteCHR(t *testing.T) {
 	tests := []struct {
 		name    string
 		chr     []uint8          // CHR-ROM image; length 0 means the cartridge has CHR-RAM
+		preset  map[int]uint8    // CHRRAM offset -> byte stored in the field directly, before any calls
 		writes  []chrWrite       // WriteCHR calls, in order
 		reads   map[uint16]uint8 // addr -> what ReadCHR should return after the writes
 		wantRAM map[int]uint8    // CHRRAM offset -> byte; every other byte must stay 0
@@ -201,10 +202,45 @@ func TestNROMWriteCHR(t *testing.T) {
 			writes: []chrWrite{{0x0000, 0x11}},
 			reads:  map[uint16]uint8{0x0000: 0x22},
 		},
+		{
+			name:    "CHR-RAM: write to $0000 stores it in CHRRAM[0] and reads back",
+			chr:     nil,
+			writes:  []chrWrite{{0x0000, 0x11}},
+			reads:   map[uint16]uint8{0x0000: 0x11},
+			wantRAM: map[int]uint8{0x0000: 0x11},
+		},
+		{
+			name:    "CHR-RAM: writes to $0000 and $1FFF land in separate bytes",
+			chr:     nil,
+			writes:  []chrWrite{{0x0000, 0x11}, {0x1FFF, 0x22}},
+			reads:   map[uint16]uint8{0x0000: 0x11, 0x1FFF: 0x22},
+			wantRAM: map[int]uint8{0x0000: 0x11, 0x1FFF: 0x22},
+		},
+		{
+			// Restoring a Save state writes CHRRAM directly, so ReadCHR
+			// must read the exported field, not a copy of it.
+			name:    "CHR-RAM: ReadCHR returns a byte set directly in CHRRAM",
+			chr:     nil,
+			preset:  map[int]uint8{0x0123: 0x33},
+			reads:   map[uint16]uint8{0x0123: 0x33},
+			wantRAM: map[int]uint8{0x0123: 0x33},
+		},
+		{
+			// The iNES loader slices CHR out of the file, so a header
+			// declaring no CHR-ROM yields an empty slice, not nil.
+			name:    "CHR-RAM from a zero-length, non-nil image",
+			chr:     []uint8{},
+			writes:  []chrWrite{{0x0000, 0x11}},
+			reads:   map[uint16]uint8{0x0000: 0x11},
+			wantRAM: map[int]uint8{0x0000: 0x11},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := cartridge.NewNROM(prgImage(0x8000, nil), tt.chr, cartridge.Horizontal)
+			for off, v := range tt.preset {
+				m.CHRRAM[off] = v
+			}
 			for _, w := range tt.writes {
 				m.WriteCHR(w.addr, w.v)
 			}

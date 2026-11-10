@@ -66,9 +66,14 @@ func (n *NROM) WritePRG(addr uint16, v uint8) {
 }
 
 func (n *NROM) ReadCHR(addr uint16) uint8 {
+	if len(n.chr) == 0 {
+		return n.CHRRAM[addr]
+	}
 	return n.chr[addr]
 }
 
 func (n *NROM) WriteCHR(addr uint16, v uint8) {
-
+	if len(n.chr) == 0 {
+		n.CHRRAM[addr] = v
+	}
 }
