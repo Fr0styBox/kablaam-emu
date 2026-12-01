@@ -238,7 +238,7 @@ func (c *CPU) pollReset() bool {
 		c.Reset = false
 		c.read(c.PC)
 		c.read(c.PC)
-		for i := 0; i < 3; i++ {
+		for range 3 {
 			c.read(c.stackAddr())
 			c.SP--
 		}
