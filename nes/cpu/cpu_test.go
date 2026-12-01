@@ -2354,6 +2354,137 @@ func TestNMI(t *testing.T) {
 	}
 }
 
+func TestReset(t *testing.T) {
+	tests := []stepTest{
+		{
+			// The NMI and IRQ vectors hold other addresses, to show reset has
+			// its own. Reset moves SP like an interrupt entry but writes
+			// nothing: wantMem is empty, so pushing PC and P would fail.
+			name:  "takes the reset through $FFFC, sets I and U, moves SP down 3 and clears Reset",
+			start: cpu.CPU{SP: 0xFD, PC: 0x8000, Reset: true},
+			mem: map[uint16]uint8{
+				0xFFFA: 0x00, 0xFFFB: 0x90,
+				0xFFFC: 0x00, 0xFFFD: 0xC0,
+				0xFFFE: 0x34, 0xFFFF: 0x12,
+			},
+			program: []uint8{0xA9, 0x42}, // LDA #$42, never run
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0xC000
+				c.P |= cpu.FlagI | cpu.FlagU
+				c.Reset = false
+			},
+			cycles: 7,
+		},
+		{
+			// The same cycles as an interrupt entry, but the three that would
+			// push PC and P read the stack instead. The stack bytes are
+			// non-zero so the log shows they really were read.
+			name:  "reads the stack instead of writing it",
+			start: cpu.CPU{SP: 0xFD, PC: 0x8000, Reset: true},
+			mem: map[uint16]uint8{
+				0x01FD: 0x11, 0x01FC: 0x22, 0x01FB: 0x33,
+				0xFFFC: 0x00, 0xFFFD: 0xC0,
+			},
+			program: []uint8{0xA9, 0x42},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0xC000
+				c.P |= cpu.FlagI | cpu.FlagU
+				c.Reset = false
+			},
+			cycles: 7,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0xA9}, // opcode fetch, discarded
+				{Addr: 0x8000, Value: 0xA9}, // and again, PC not advanced
+				{Addr: 0x01FD, Value: 0x11},
+				{Addr: 0x01FC, Value: 0x22},
+				{Addr: 0x01FB, Value: 0x33},
+				{Addr: 0xFFFC, Value: 0x00},
+				{Addr: 0xFFFD, Value: 0xC0},
+			},
+		},
+		{
+			// Reset only sets I (and U); a reset that zeroes registers, or loads
+			// P with $24, gets this wrong.
+			name: "leaves A, X, Y and the other flags unchanged",
+			start: cpu.CPU{
+				A: 0x11, X: 0x22, Y: 0x33, SP: 0xFD, PC: 0x8000,
+				P:     cpu.FlagN | cpu.FlagV | cpu.FlagD | cpu.FlagZ | cpu.FlagC,
+				Reset: true,
+			},
+			mem:     map[uint16]uint8{0xFFFC: 0x00, 0xFFFD: 0xC0},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFA
+				c.PC = 0xC000
+				c.P |= cpu.FlagI | cpu.FlagU
+				c.Reset = false
+			},
+			cycles: 7,
+		},
+		{
+			// SP is a uint8 offset into page $01, so going below $00 wraps to
+			// $FF and the read stays in page $01, not $00FF.
+			name:    "wraps SP within page $01",
+			start:   cpu.CPU{SP: 0x01, PC: 0x8000, Reset: true},
+			mem:     map[uint16]uint8{0xFFFC: 0x00, 0xFFFD: 0xC0},
+			program: []uint8{0xEA},
+			want: func(c *cpu.CPU) {
+				c.SP = 0xFE
+				c.PC = 0xC000
+				c.P |= cpu.FlagI | cpu.FlagU
+				c.Reset = false
+			},
+			cycles: 7,
+			wantBus: []busAccess{
+				{Addr: 0x8000, Value: 0xEA},
+				{Addr: 0x8000, Value: 0xEA},
+				{Addr: 0x0101},
+				{Addr: 0x0100},
+				{Addr: 0x01FF},
+				{Addr: 0xFFFC, Value: 0x00},
+				{Addr: 0xFFFD, Value: 0xC0},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkStep(t, tt)
+		})
+	}
+}
+
+// TestPowerOn checks that power-on is a zeroed CPU plus the reset sequence,
+// giving nestest line 1's state (A:00 X:00 Y:00 P:24 SP:FD), and that P then
+// reads back as $34 through PHP, as cpu_reset expects.
+func TestPowerOn(t *testing.T) {
+	t.Run("a zeroed CPU with Reset set powers on with SP $FD and P $24, and PHP then pushes $34", func(t *testing.T) {
+		bus := &fakeBus{}
+		bus.mem[0xFFFC], bus.mem[0xFFFD] = 0x00, 0xC0
+		bus.mem[0xC000] = 0x08 // PHP
+
+		c := cpu.CPU{Reset: true}
+		c.Connect(bus)
+
+		if _, err := c.Step(); err != nil {
+			t.Fatalf("reset Step() error = %v", err)
+		}
+		want := cpu.CPU{SP: 0xFD, PC: 0xC000, P: 0x24}
+		want.Connect(bus) // the bus is unexported wiring, but == compares it too
+		if c != want {
+			t.Fatalf("after reset, CPU mismatch:\n%s", diff(c, want))
+		}
+
+		if _, err := c.Step(); err != nil {
+			t.Fatalf("PHP Step() error = %v", err)
+		}
+		if got := bus.mem[0x01FD]; got != 0x34 {
+			t.Errorf("PHP pushed $%02X, want $34", got)
+		}
+	})
+}
+
 func TestUnknownOpcode(t *testing.T) {
 	tests := []struct {
 		name    string

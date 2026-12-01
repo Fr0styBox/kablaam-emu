@@ -19,6 +19,7 @@ type CPU struct {
 	IRQ      bool   // the IRQ line, a level: the Console sets it, the CPU never writes it
 	NMI      bool   // an NMI is pending: the Console sets it on the NMI edge, taking it clears it
 	IRQDelay bool   // CLI, SEI or PLP just changed I, so the next interrupt check uses the old I
+	Reset    bool
 
 	bus    Bus // set by Connect
 	cycles int // bus accesses so far in the current Step; always 0 between Steps
@@ -40,9 +41,10 @@ const (
 	forRead  = false
 	forWrite = true
 
-	stackBase        = 0x0100 // the stack lives in page $01, at stackBase+SP
-	irqVector uint16 = 0xFFFE // where the IRQ and BRK handler's address is, low byte first
-	nmiVector uint16 = 0xFFFA // where the NMI handler's address is, low byte first
+	stackBase          = 0x0100 // the stack lives in page $01, at stackBase+SP
+	irqVector   uint16 = 0xFFFE // where the IRQ and BRK handler's address is, low byte first
+	resetVector uint16 = 0xFFFC
+	nmiVector   uint16 = 0xFFFA // where the NMI handler's address is, low byte first
 )
 
 // Bus is what the CPU reads and writes through. The CPU declares it; the
@@ -231,6 +233,24 @@ func (c *CPU) pollInterrupt() bool {
 	return false
 }
 
+func (c *CPU) pollReset() bool {
+	if c.Reset {
+		c.Reset = false
+		c.read(c.PC)
+		c.read(c.PC)
+		for i := 0; i < 3; i++ {
+			c.read(c.stackAddr())
+			c.SP--
+		}
+		c.setFlag(FlagI|FlagU, true)
+		low := uint16(c.read(resetVector))
+		c.PC = uint16(c.read(resetVector+1))<<8 | low
+		return true
+	}
+
+	return false
+}
+
 // Step runs one instruction, or takes a pending interrupt instead, and returns
 // how many cycles it took, which is the number of bus accesses it made (ADR
 // 0004). For an opcode it doesn't implement, Step returns 0 cycles and an
@@ -243,6 +263,10 @@ func (c *CPU) pollInterrupt() bool {
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
 	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
+
+	if c.pollReset() {
+		return c.cycles, nil
+	}
 
 	irqBackup := c.IRQDelay // pollInterrupt clears it; kept to restore for an unknown opcode
 	if c.pollInterrupt() {
