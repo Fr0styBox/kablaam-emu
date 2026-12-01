@@ -1,5 +1,6 @@
 // Package cartridge emulates NES cartridges: the Mapper hardware that maps a
-// game's PRG and CHR memory into the CPU's and PPU's address spaces.
+// game's PRG and CHR memory into the CPU's and PPU's address spaces. Load
+// builds a Mapper from an iNES file.
 package cartridge
 
 // Mapper is a cartridge as the console sees it. The CPU side takes full CPU
