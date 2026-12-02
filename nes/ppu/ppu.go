@@ -1,5 +1,10 @@
 package ppu
 
+const (
+	dotsPerScanline   = 341
+	scanlinesPerFrame = 262
+)
+
 type PPU struct {
 	Scanline int
 	Dot      int
@@ -9,14 +14,12 @@ type PPU struct {
 
 func (p *PPU) Advance(dots int) {
 	p.Dot += dots
-	if p.Dot >= 0x155 {
-		newLines := p.Dot / 0x155
-		p.Dot %= 0x155
-		p.Scanline += newLines
-		if p.Scanline >= 0x106 {
-			p.Scanline %= 0x106
-			p.Frame++
-		}
-
+	newLines := p.Dot / dotsPerScanline
+	p.Dot %= dotsPerScanline
+	p.Scanline += newLines
+	if p.Scanline >= scanlinesPerFrame {
+		p.Scanline %= scanlinesPerFrame
+		p.Frame++
 	}
+
 }
