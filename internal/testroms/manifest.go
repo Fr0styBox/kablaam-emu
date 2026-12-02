@@ -20,7 +20,14 @@ const (
 	// GoldenLog. The judges start at 1, so an entry that sets none fails
 	// as an unknown judge instead of running as a golden log.
 	JudgeGoldenLog Judge = iota + 1
+	// JudgeStatus6000 runs a blargg ROM until it reports at $6000; see
+	// Status6000.
+	JudgeStatus6000
 )
+
+// CyclesPerFrame is how many CPU cycles the judges count as one frame, until
+// the PPU milestone adds a frame counter: an NTSC frame is 29,780.5 cycles.
+const CyclesPerFrame = 29781
 
 // DefaultFrames is the frame budget of an entry that sets none: about 10 s
 // emulated.
@@ -37,6 +44,14 @@ type Entry struct {
 	// For JudgeGoldenLog.
 	Log   Asset
 	Lines int // log lines to check; 0 means all of them
+}
+
+// FrameBudget returns e's frame budget: Frames, or DefaultFrames when it is 0.
+func (e Entry) FrameBudget() int {
+	if e.Frames == 0 {
+		return DefaultFrames
+	}
+	return e.Frames
 }
 
 // Assets returns the files e reads from the cache.
@@ -83,14 +98,17 @@ const blarggCommit = "95d8f621ae55cee0d09b91519a8989ae0e64753b"
 
 // blargg returns the Asset for path in the pinned blargg mirror, cached
 // under blargg/.
-//
-//lint:ignore U1000 the $6000 judge's entries (#47) are its first users.
 func blargg(path, sha256 string) Asset {
 	return Asset{
 		Path:   "blargg/" + path,
 		URL:    "https://raw.githubusercontent.com/christopherpow/nes-test-roms/" + blarggCommit + "/" + path,
 		SHA256: sha256,
 	}
+}
+
+// blargg6000 returns the entry for a blargg ROM judged by $6000 status.
+func blargg6000(name string, kind Kind, rom Asset) Entry {
+	return Entry{Name: name, ROM: rom, Kind: kind, Judge: JudgeStatus6000}
 }
 
 // Manifest is every test ROM the harness runs. A ROM joins as a Gate when the
@@ -113,4 +131,35 @@ var Manifest = []Entry{
 		Judge: JudgeGoldenLog,
 		Log:   nestestLog,
 	},
+
+	blargg6000("blargg/cpu_reset/ram_after_reset", Gate,
+		blargg("cpu_reset/ram_after_reset.nes", "f1802a5618aaaa0c4d592caa45b0b13c54082af93fc311bda0c27bceacbc7c7f")),
+	blargg6000("blargg/cpu_reset/registers", Gate,
+		blargg("cpu_reset/registers.nes", "a30f33fb6c9f56012fba38dc85ddc3dccc06bfc0b25fef7711b63f8207279715")),
+
+	// instr_test-v5's singles mix unofficial opcodes into their official
+	// ones, so they are Landmarks until the CPU has the unofficial opcodes.
+	// The hashes were computed once, when they were added here.
+	blargg6000("blargg/instr_test/01-basics", Landmark,
+		blargg("instr_test-v5/rom_singles/01-basics.nes", "4dd1cdd406bc3f747972e7da314ce8ca89321eb7a836c1ced569ee54ae44a384")),
+	blargg6000("blargg/instr_test/02-implied", Landmark,
+		blargg("instr_test-v5/rom_singles/02-implied.nes", "1c4d4fa130cf6feebc072543a5cd3627ae71063b56b08642bf43e9a6c6f44996")),
+	blargg6000("blargg/instr_test/03-immediate", Landmark,
+		blargg("instr_test-v5/rom_singles/03-immediate.nes", "6f7ad8ff31c762c37deaee0f323df03eb94025cf1f3b0343ebe6fe567da0e943")),
+	blargg6000("blargg/instr_test/04-zero_page", Landmark,
+		blargg("instr_test-v5/rom_singles/04-zero_page.nes", "7a8feada4bb4460250c8f05401e5d728878bbe71956756d0b11d488e57eb12fd")),
+	blargg6000("blargg/instr_test/05-zp_xy", Landmark,
+		blargg("instr_test-v5/rom_singles/05-zp_xy.nes", "767f422dc4e651e331456b207f7c6d60d19329fde0c0827e83591dbd91ae5e23")),
+	blargg6000("blargg/instr_test/06-absolute", Landmark,
+		blargg("instr_test-v5/rom_singles/06-absolute.nes", "98df36dc4fcc4f37d9eb0539c71283020776b1e5dc6a6ce58671739a8d6534af")),
+	blargg6000("blargg/instr_test/07-abs_xy", Landmark,
+		blargg("instr_test-v5/rom_singles/07-abs_xy.nes", "9ff58d77d8d384cc918fcd3ed877898c5e7330cd475ed2dafb11cbe80ff32eff")),
+	blargg6000("blargg/instr_test/08-ind_x", Landmark,
+		blargg("instr_test-v5/rom_singles/08-ind_x.nes", "2ec6f5d4a8caee5d8295cebe563f203c26ea9bc05f1dbc967feb88f5dc4f261f")),
+	blargg6000("blargg/instr_test/09-ind_y", Landmark,
+		blargg("instr_test-v5/rom_singles/09-ind_y.nes", "0fbc8b228d5daa83a4a083bf87ae3a61b5247ebdd91a6b91c8cf8c42784804ac")),
+	blargg6000("blargg/instr_test/10-branches", Landmark,
+		blargg("instr_test-v5/rom_singles/10-branches.nes", "63ab768e88931db6f7dfcfafe43d5e29ebc3dcb80da8fc7fcda8c930f34aef54")),
+	blargg6000("blargg/instr_test/11-stack", Landmark,
+		blargg("instr_test-v5/rom_singles/11-stack.nes", "c534191fe3ea4c8940944fda98dd58eb42710268d453f97e8e2c4ae7f15f9cdb")),
 }
