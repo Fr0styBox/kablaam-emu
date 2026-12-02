@@ -8,6 +8,15 @@
 //
 // The base defaults to HEAD, so after a comment pass on uncommitted changes
 // it checks the working copy against the last commit.
+//
+// With -docs it instead lists exported top-level names that have no doc
+// comment, as file:line: Name, and exits 1 if there are any:
+//
+//	go run ./cmd/codeonly -docs [file.go...]
+//
+// With no files it checks the non-test Go files changed since main
+// (git diff main...HEAD). The wrap-up's comment pass runs it; pre-commit and
+// CI don't, because mid-loop Core commits have no comments yet.
 package main
 
 import (
@@ -36,8 +45,12 @@ func main() {
 func run(args []string) (bool, error) {
 	fs := flag.NewFlagSet("codeonly", flag.ContinueOnError)
 	base := fs.String("base", "HEAD", "git revision to compare against")
+	docs := fs.Bool("docs", false, "list exported names without a doc comment instead")
 	if err := fs.Parse(args); err != nil {
 		return false, err
+	}
+	if *docs {
+		return runDocs(fs.Args())
 	}
 	if fs.NArg() == 0 {
 		return false, fmt.Errorf("no files given")
