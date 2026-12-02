@@ -1,16 +1,25 @@
 // Command tick ticks Test list items on a GitHub issue. It fetches the
-// issue body fresh with gh, ticks the items whose text starts with each
-// prefix, writes the body back, and prints the ticked count.
+// issue body fresh with gh, finds the items whose text starts with each
+// prefix, checks that their tests pass, writes the body back, and prints the
+// ticked count.
 //
 // Usage, from anywhere inside the repo:
 //
 //	go run ./cmd/tick -issue 25 -test TestBCC "not taken" "taken when C clear"
 //	go run ./cmd/tick -issue 25 -test TestBCC     # list open items, tick nothing
 //	go run ./cmd/tick -issue 25 -n "taken"        # dry run: check the match only
+//	go run ./cmd/tick -issue 25 -test TestSingleStepTests -no-verify "SingleStepTests pass for JSR"
 //
-// -test names the bold heading the items sit under (TestBCC, SingleStepTests),
-// without ** or backticks. Each prefix must match exactly one open item, or
-// nothing is written. Item text often repeats across headings, so pass -test.
+// -test names the bold heading the items sit under (TestBCC), without ** or
+// backticks. Each prefix must match exactly one open item, or nothing is
+// written. Item text often repeats across headings, so pass -test.
+//
+// Before writing, tick runs go test -short on the subtests of the -test func
+// whose names start with each prefix (spaces as underscores, as t.Run names
+// them). If any fails, is skipped, or matches no subtest, nothing is written.
+// The package is the one whose tests define the func; -pkg ./nes/cpu names it
+// instead. -no-verify skips the run, for a row ticked after the fact, such as
+// a SingleStepTests row after the full suite.
 package main
 
 import (
@@ -20,6 +29,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -35,7 +45,9 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("tick", flag.ContinueOnError)
 	issue := fs.Int("issue", 0, "issue number (required)")
 	section := fs.String("test", "", "heading the items sit under, e.g. TestLDA")
-	dryRun := fs.Bool("n", false, "dry run: report the match, write nothing")
+	dryRun := fs.Bool("n", false, "dry run: report the match, run no tests, write nothing")
+	pkg := fs.String("pkg", "", "package that defines -test, e.g. ./nes/cpu (default: found by search)")
+	noVerify := fs.Bool("no-verify", false, "tick without running the rows' tests (rare: a row ticked after the fact)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -64,6 +76,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if !*dryRun && !*noVerify {
+		if err := verifyRows(*pkg, *section, prefixes); err != nil {
+			return fmt.Errorf("nothing ticked:\n%w", err)
+		}
+	}
 	if !*dryRun {
 		if _, err := gh(strings.NewReader(newBody), "issue", "edit", n, "--body-file", "-"); err != nil {
 			return err
@@ -82,6 +99,54 @@ func run(args []string) error {
 	}
 	fmt.Printf("#%s: %d/%d %s\n", n, done, total, verb)
 	return nil
+}
+
+// verifyRows checks that the rows the prefixes name, under the heading
+// section, pass. pkg, if empty, is the package whose tests define section.
+func verifyRows(pkg, section string, prefixes []string) error {
+	if section == "" {
+		return errors.New("-test names the test to run; pass it, or -no-verify")
+	}
+	root, err := moduleRoot()
+	if err != nil {
+		return err
+	}
+	if pkg == "" {
+		if pkg, err = findPackage(os.DirFS(root), section); err != nil {
+			return err
+		}
+	}
+	return checkRows(root, pkg, section, prefixes)
+}
+
+// checkRows runs go test -short on pkg, from the module root, for the subtests
+// of test that the prefixes name, and returns verify's verdict on the result.
+func checkRows(root, pkg, test string, prefixes []string) error {
+	cmd := exec.Command("go", "test", "-json", "-short", "-run", runPattern(test, prefixes), pkg)
+	cmd.Dir = root
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, runErr := cmd.Output() // a red row exits non-zero; verify judges it
+	if err := verify(out, test, prefixes); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); runErr != nil && msg != "" {
+			return fmt.Errorf("%w\ngo test: %s", err, msg)
+		}
+		return err
+	}
+	return nil
+}
+
+// moduleRoot returns the directory of the main module's go.mod.
+func moduleRoot() (string, error) {
+	out, err := exec.Command("go", "env", "GOMOD").Output()
+	if err != nil {
+		return "", fmt.Errorf("go env GOMOD: %w", err)
+	}
+	gomod := strings.TrimSpace(string(out))
+	if gomod == "" || gomod == os.DevNull {
+		return "", errors.New("not inside a Go module")
+	}
+	return filepath.Dir(gomod), nil
 }
 
 // gh runs the GitHub CLI and returns its stdout.
