@@ -1,0 +1,11 @@
+# Write LF on disk, matching .gitattributes. gofmt checks the bytes on disk,
+# so a CRLF file fails scripts/check.sh before git ever normalizes it.
+root = true
+
+[*]
+end_of_line = lf
+insert_final_newline = true
+charset = utf-8
+
+[*.go]
+indent_style = tab

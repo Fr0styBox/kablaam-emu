@@ -15,11 +15,12 @@ NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GL
 1. The author picks a **Unit of work**.
 2. The agent proposes the full **Test list** for it, recorded on the issue as a checklist.
 3. The agent writes the next failing test (one row, or a batch the author agreed to); the author writes Core code until it passes; repeat.
-4. Agents edit only `_test.go` files and test helpers. Refactoring after green is the author's call. Agents review implementation code only when asked, and commit only when asked.
+4. Agents edit only `_test.go` files and test helpers. Refactoring after green is the author's call. At each mechanism boundary the agent commits without asking, then gives quick review notes; otherwise it reviews implementation code and commits only when asked (see `docs/agents/unit-tests.md`, *Commits*). Handoffs say what a row expects, with no implementation hint unless asked. Tooling issues commit and open their PR as part of the job (`docs/agents/tooling-issues.md`).
 5. When the author asks to wrap up a Unit, the agent runs the **wrap-up**, which ends with an open PR. The author merges it.
 
 Checks: `scripts/check.sh` (gofmt, vet, staticcheck, tests; `-short` for the loop) is what CI and the pre-commit hook run.
-Test list rules, the loop, commits, fakes, SingleStepTests and Windows quirks: see `docs/agents/unit-tests.md`.
+Test list rules, the loop, commits, fakes and SingleStepTests: see `docs/agents/unit-tests.md`.
+Windows quirks (CRLF, curl TLS, Defender, shell pitfalls), for every session: see `docs/agents/windows.md`.
 Wrap-up (finishing a Unit after its last Test list item): see `docs/agents/unit-of-work-wrapup.md`.
 Tooling issues (`ready-for-agent`: the agent writes code and tests): see `docs/agents/tooling-issues.md`.
 Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.

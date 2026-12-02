@@ -17,3 +17,4 @@ The Core lives under `nes/` as one package per component: `nes/cpu`, `nes/ppu`, 
 - The PPU's frame buffer holds palette indices plus the emphasis bits, not RGB. Converting to colour is the Frontend's job, and the Test-ROM harness can hash frames without depending on a palette.
 - An unknown opcode returns an `*UnknownOpcodeError`; the Core never panics on it. An unsupported mapper is an error from `cartridge.Load`.
 - Other systems (e.g. SNES, GBA) could later sit beside `nes/`, sharing Tooling.
+- Go matches interface methods only on identical types, so a component's interface can't name another component's type (the PPU's cartridge interface can't return `cartridge.Mirroring`). The component declares its own type, or uses a primitive, and a small unexported adapter in `nes` converts between them. Found in [NROM CHR and mirroring](https://github.com/seanscott00/kablaam-emu/issues/41).

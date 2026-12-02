@@ -18,6 +18,11 @@ unformatted=$(gofmt -l $(git ls-files '*.go'))
 if [[ -n "$unformatted" ]]; then
 	echo "gofmt needed on:" >&2
 	echo "$unformatted" >&2
+	crlf=$(grep -l $'\r' $unformatted || true)
+	if [[ -n "$crlf" ]]; then
+		echo "CRLF line endings on disk (re-save as LF, or run gofmt -w):" >&2
+		echo "$crlf" >&2
+	fi
 	exit 1
 fi
 
