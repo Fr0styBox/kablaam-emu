@@ -94,6 +94,17 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 // registers, the RAM bytes and the cycle total. If it lists nothing, the
 // Consoles differ only in unexported wiring.
 func consoleDiff(got, want nes.Console) string {
+	d := stateDiff(got, want)
+	if d == "" {
+		return " (only unexported fields differ)\n"
+	}
+	return d
+}
+
+// stateDiff lists the differences between two Consoles' exported state, and
+// returns "" when it matches. It ignores the unexported wiring, so it can
+// compare a Console built by nes.New with a struct literal.
+func stateDiff(got, want nes.Console) string {
 	var b strings.Builder
 	if d := testdiff.Fields(got.CPU, want.CPU); d != "" {
 		fmt.Fprintf(&b, " CPU:\n%s", d)
@@ -103,9 +114,6 @@ func consoleDiff(got, want nes.Console) string {
 	}
 	if got.Cycles != want.Cycles {
 		fmt.Fprintf(&b, " Cycles: got %d, want %d\n", got.Cycles, want.Cycles)
-	}
-	if b.Len() == 0 {
-		b.WriteString(" (only unexported fields differ)\n")
 	}
 	return b.String()
 }
