@@ -19,6 +19,9 @@ type PPU struct {
 	Dot      int    // the next Dot to run on Scanline, 0-340
 	Frame    uint64 // Frames completed; the Test-ROM harness watches it for Frame boundaries
 	VBlank   bool   // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
+	Ctrl     byte
+	Mask     byte
+	W        bool
 }
 
 // Advance runs the PPU for dots Dots, one at a time, so that every event
@@ -45,5 +48,19 @@ func (p *PPU) Advance(dots int) {
 				p.Scanline = 0
 			}
 		}
+	}
+}
+
+func (p *PPU) ReadRegister(reg int) byte {
+	switch {
+	case reg == 0:
+	}
+	return 0
+}
+
+func (p *PPU) WriteRegister(reg int, v byte) {
+	switch {
+	case reg == 0:
+		p.Ctrl = v
 	}
 }
