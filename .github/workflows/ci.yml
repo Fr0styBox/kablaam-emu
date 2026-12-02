@@ -15,12 +15,12 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # The SingleStepTests data is ~600 MB and pinned by hash, so it is
-      # cached until the pin in singlesteptests.go changes.
+      # The SingleStepTests data (~600 MB) and the test ROMs are pinned by hash,
+      # so they are cached until a pin in singlesteptests.go or manifest.go changes.
       - uses: actions/cache@v4
         with:
           path: testdata/cache
-          key: testdata-${{ hashFiles('internal/testroms/singlesteptests.go') }}
+          key: testdata-${{ hashFiles('internal/testroms/singlesteptests.go', 'internal/testroms/manifest.go') }}
 
       - name: Fetch test data
         run: go run ./cmd/fetchtestdata
