@@ -171,3 +171,51 @@ func TestIOStub(t *testing.T) {
 		})
 	}
 }
+
+func TestCartridgeSpace(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// The cartridge's first byte; $401F, one below, is the stub's.
+			name:    "LDA $4020 reads the cartridge",
+			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}},
+			cart:    map[uint16]uint8{0x4020: 0x42},
+			program: []uint8{0xAD, 0x20, 0x40}, // LDA $4020
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x42
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+			},
+			cycles: 4,
+		},
+		// One Step per store, so this row is two entries. The fake cartridge
+		// is indexed by CPU address, so a write that arrives with the address
+		// offset (say $6000 - $4020) lands on the wrong byte.
+		{
+			name:     "STA $4020 and STA $6000 reach the cartridge with the full CPU address ($4020)",
+			start:    nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
+			program:  []uint8{0x8D, 0x20, 0x40}, // STA $4020
+			wantCart: map[uint16]uint8{0x4020: 0x42},
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+			},
+			cycles: 4,
+		},
+		{
+			name:     "STA $4020 and STA $6000 reach the cartridge with the full CPU address ($6000)",
+			start:    nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
+			program:  []uint8{0x8D, 0x00, 0x60}, // STA $6000
+			wantCart: map[uint16]uint8{0x6000: 0x42},
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+			},
+			cycles: 4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}

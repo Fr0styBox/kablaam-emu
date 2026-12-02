@@ -29,8 +29,12 @@ func (b cpuBus) Read(addr uint16) uint8 {
 }
 
 func (b cpuBus) Write(addr uint16, v uint8) {
-	if addr < 0x2000 {
+	switch {
+	case addr < 0x2000:
 		b.c.RAM[addr&0x7FF] = v
+	case addr < 0x4020:
+	default:
+		b.c.cart.WritePRG(addr, v)
 	}
 }
 
