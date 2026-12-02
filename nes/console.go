@@ -1,0 +1,103 @@
+// Package nes is the console: it owns the CPU's memory map and work RAM, and
+// wires the components together. The components never import each other;
+// only this package knows how they connect (ADR 0003).
+package nes
+
+import (
+	"github.com/seanscott00/kablaam-emu/nes/cartridge"
+	"github.com/seanscott00/kablaam-emu/nes/cpu"
+)
+
+// The CPU's memory map, as boundaries checked in order: each range runs up to
+// the next one's start.
+const (
+	ramMask = 0x7FF // 2 KiB of work RAM, mirrored four times through $1FFF
+
+	ioStart   = 0x2000 // PPU registers, then APU and I/O, up to $401F
+	cartStart = 0x4020 // the cartridge's space, up to $FFFF
+)
+
+// Console is the NES: the CPU, its work RAM and the cartridge plugged into
+// it. The exported fields are state, so Tooling can save and inspect them;
+// the unexported fields are wiring that Connect rebuilds (ADR 0003).
+//
+// Connect hands the CPU a bus that points back at this Console, so a copy of
+// a connected Console still reads and writes the original's RAM until the
+// copy is connected itself.
+type Console struct {
+	CPU    cpu.CPU
+	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
+	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
+
+	cart cartridge.Mapper
+}
+
+// cpuBus is the cpu.Bus the Console gives its CPU. It is a separate type so
+// Read and Write stay off the Console's own API: Tooling reads memory through
+// Peek, which has no side effects.
+type cpuBus struct {
+	c *Console
+}
+
+// Read returns the byte the CPU sees at addr. $2000-$401F reads 0 until the
+// PPU and APU exist, so a test ROM's shell finds no PPU and skips its vblank
+// waits.
+func (b cpuBus) Read(addr uint16) uint8 {
+	switch {
+	case addr < ioStart:
+		return b.c.RAM[addr&ramMask]
+	case addr < cartStart:
+		return 0
+	default:
+		// The cartridge takes full CPU addresses, not offsets into its space.
+		return b.c.cart.ReadPRG(addr)
+	}
+}
+
+// Write stores v where the CPU's memory map puts addr. Writes to
+// $2000-$401F are dropped until the PPU and APU exist.
+func (b cpuBus) Write(addr uint16, v uint8) {
+	switch {
+	case addr < ioStart:
+		b.c.RAM[addr&ramMask] = v
+	case addr < cartStart:
+		// The stubbed PPU and APU registers: nothing to write to yet.
+	default:
+		b.c.cart.WritePRG(addr, v)
+	}
+}
+
+// Connect plugs cart into the Console and gives the CPU its bus. Call it
+// before Step or Peek, and again after loading a Save state, since the
+// cartridge and the bus are wiring, not state.
+func (c *Console) Connect(cart cartridge.Mapper) {
+	c.cart = cart
+	c.CPU.Connect(cpuBus{c})
+}
+
+// Step runs one CPU instruction and adds its cycles to Cycles. It returns the
+// instruction's cycles, not the total. On the CPU's error it returns 0 and
+// leaves Cycles as it was, as the CPU leaves itself.
+func (c *Console) Step() (int, error) {
+	cycles, err := c.CPU.Step()
+	if err != nil {
+		return 0, err
+	}
+	c.Cycles += uint64(cycles)
+	return cycles, nil
+}
+
+// Peek returns the byte at addr without side effects, for Tooling and the
+// test-ROM harness. It decodes addresses as Read does, but keeps its own
+// copy: once the PPU exists, reading $2002 through the bus clears vblank, and
+// Peek must not.
+func (c *Console) Peek(addr uint16) uint8 {
+	switch {
+	case addr < ioStart:
+		return c.RAM[addr&ramMask]
+	case addr < cartStart:
+		return 0
+	default:
+		return c.cart.ReadPRG(addr)
+	}
+}

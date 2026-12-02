@@ -7,13 +7,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/seanscott00/kablaam-emu/internal/testdiff"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 )
+
+// diff is testdiff.Fields under the short name this package's tests use.
+func diff[T any](got, want T) string { return testdiff.Fields(got, want) }
 
 // fakeBus is a flat 64 KiB address space standing in for the real CPU bus.
 // It logs every access in order.
@@ -108,26 +111,6 @@ func memDiff(got, want [0x10000]uint8) string {
 	for addr := range got {
 		if got[addr] != want[addr] {
 			fmt.Fprintf(&b, "  $%04X: got $%02X, want $%02X\n", addr, got[addr], want[addr])
-		}
-	}
-	return b.String()
-}
-
-// diff lists the exported fields of two structs of the same type that differ.
-func diff[T any](got, want T) string {
-	g, w := reflect.ValueOf(got), reflect.ValueOf(want)
-	var b strings.Builder
-	for i := range g.NumField() {
-		field := g.Type().Field(i)
-		if !field.IsExported() {
-			continue
-		}
-		if !g.Field(i).Equal(w.Field(i)) {
-			format := "  %s: got %#x, want %#x\n" // registers read best in hex
-			if field.Type.Kind() == reflect.Bool {
-				format = "  %s: got %v, want %v\n" // %x has no meaning for a bool
-			}
-			fmt.Fprintf(&b, format, field.Name, g.Field(i), w.Field(i))
 		}
 	}
 	return b.String()
