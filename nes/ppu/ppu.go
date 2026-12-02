@@ -86,3 +86,10 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		p.Mask = v
 	}
 }
+
+func (p *PPU) NMI() bool {
+	if p.Ctrl>>7 == 1 && p.VBlank {
+		return true
+	}
+	return false
+}

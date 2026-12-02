@@ -59,6 +59,28 @@ func checkWrite(t *testing.T, tt writeTest) {
 	}
 }
 
+// nmiTest is one table row for the NMI output: a starting PPU, the calls to
+// make on it, and the expected NMI() afterwards.
+type nmiTest struct {
+	name  string
+	start ppu.PPU
+	run   func(p *ppu.PPU) // register calls and Advances; nil for none
+	want  bool             // the expected NMI()
+}
+
+// checkNMI runs tt.run on a copy of tt.start and expects NMI() to be tt.want.
+func checkNMI(t *testing.T, tt nmiTest) {
+	t.Helper()
+
+	p := tt.start
+	if tt.run != nil {
+		tt.run(&p)
+	}
+	if got := p.NMI(); got != tt.want {
+		t.Errorf("NMI() = %t, want %t (PPU %+v)", got, tt.want, p)
+	}
+}
+
 // readTest is one table row for a register read: a starting PPU, one
 // ReadRegister, the expected returned byte and the expected result.
 //
