@@ -67,16 +67,18 @@ func (b cpuBus) Write(addr uint16, v uint8) {
 	}
 }
 
-// Connect plugs cart into the Console and gives the CPU its bus. Call it
-// before Step or Peek, and again after loading a Save state, since the
-// cartridge and the bus are wiring, not state.
+// Connect plugs cart into the Console and gives the CPU its bus. New calls
+// it; call it yourself on a Console built as a struct literal, before Step or
+// Peek, and again after loading a Save state, since the cartridge and the bus
+// are wiring, not state.
 func (c *Console) Connect(cart cartridge.Mapper) {
 	c.cart = cart
 	c.CPU.Connect(cpuBus{c})
 }
 
-// Step runs one CPU instruction and adds its cycles to Cycles. It returns the
-// instruction's cycles, not the total. On the CPU's error it returns 0 and
+// Step runs one CPU instruction, or a pending reset or interrupt instead, and
+// adds its cycles to Cycles. It returns the instruction's cycles, not the
+// total. On the CPU's error it returns 0 and
 // leaves Cycles as it was, as the CPU leaves itself.
 func (c *Console) Step() (int, error) {
 	cycles, err := c.CPU.Step()
@@ -102,6 +104,13 @@ func (c *Console) Peek(addr uint16) uint8 {
 	}
 }
 
+// New powers on a Console with cart plugged in. Power-on is deterministic: RAM
+// and the registers start at zero, as the zero Console has them, and then the
+// reset sequence runs, leaving PC at the reset vector, SP $FD, P $24 and
+// Cycles 7, as nestest's first line has.
+//
+// It returns a pointer because the CPU's bus points back at this Console; a
+// copy of it would leave the CPU working on the original.
 func New(cart cartridge.Mapper) *Console {
 	var c Console
 	c.Connect(cart)
@@ -109,6 +118,12 @@ func New(cart cartridge.Mapper) *Console {
 	return &c
 }
 
+// Reset presses the reset button: the CPU's reset sequence runs now, and its
+// 7 cycles are added to Cycles. It is a soft reset, so A, X, Y, RAM and the
+// cartridge's PRG-RAM are kept; only PC, SP and the I and U flags change. The $6000 judge
+// calls it when a test ROM asks for a reset.
+//
+// A reset sequence reads no opcode, so Step can't return an error here.
 func (c *Console) Reset() {
 	c.CPU.Reset = true
 	c.Step()
