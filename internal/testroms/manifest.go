@@ -25,6 +25,10 @@ const (
 	JudgeStatus6000
 )
 
+// CyclesPerFrame is how many CPU cycles the judges count as one frame, until
+// the PPU milestone adds a frame counter: an NTSC frame is 29,780.5 cycles.
+const CyclesPerFrame = 29781
+
 // DefaultFrames is the frame budget of an entry that sets none: about 10 s
 // emulated.
 const DefaultFrames = 600

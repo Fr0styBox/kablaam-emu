@@ -11,7 +11,7 @@ import (
 )
 
 // The fake ROMs below are built from these pieces, as blargg's shell would
-// write them. Each is a run of 6502 instructions; romAt places them.
+// write them. Each is a run of 6502 instructions; bootROM places them.
 
 // store is LDA #v; STA addr.
 func store(addr uint16, v uint8) []uint8 {
@@ -36,10 +36,36 @@ func text(s string) []uint8 {
 	return b
 }
 
-// romAt powers on a Console whose program, the parts in order, starts at the
-// reset vector, $C000, and ends in a JMP to itself, so the CPU spins there
-// forever.
-func romAt(parts ...[]uint8) *nes.Console {
+// spin is a JMP to its own address, at, so the CPU waits there for ever.
+func spin(at uint16) []uint8 {
+	return []uint8{0x4C, uint8(at), uint8(at >> 8)}
+}
+
+// delay counts X and Y down through 256*256 passes: 328,707 cycles, about
+// 11 frames. It is 10 bytes long.
+func delay() []uint8 {
+	return []uint8{
+		0xA2, 0x00, // LDX #$00
+		0xA0, 0x00, // LDY #$00
+		0x88,       // loop: DEY
+		0xD0, 0xFD, // BNE loop
+		0xCA,       // DEX
+		0xD0, 0xFA, // BNE loop
+	}
+}
+
+// concat joins runs of instructions into one.
+func concat(parts ...[]uint8) []uint8 {
+	var b []uint8
+	for _, p := range parts {
+		b = append(b, p...)
+	}
+	return b
+}
+
+// bootROM powers on a Console whose program, the parts in order, starts at
+// the reset vector, $C000, and ends in a spin.
+func bootROM(parts ...[]uint8) *nes.Console {
 	prog := concat(parts...)
 	prog = append(prog, spin(0xC000+uint16(len(prog)))...)
 	cart := &flatCart{}
@@ -49,16 +75,11 @@ func romAt(parts ...[]uint8) *nes.Console {
 }
 
 func TestStatus6000Passes(t *testing.T) {
-	c := romAt(store(0x6000, 0x80), signature(), store(0x6000, 0x00))
+	c := bootROM(store(0x6000, 0x80), signature(), store(0x6000, 0x00))
 
 	if err := testroms.Status6000(c, 2); err != nil {
 		t.Fatalf("Status6000 error: %v", err)
 	}
-}
-
-// spin is a JMP to its own address, at, so the CPU waits there for ever.
-func spin(at uint16) []uint8 {
-	return []uint8{0x4C, uint8(at), uint8(at >> 8)}
 }
 
 func TestStatus6000ResetsWhenAsked(t *testing.T) {
@@ -69,14 +90,14 @@ func TestStatus6000ResetsWhenAsked(t *testing.T) {
 		0xAD, 0x00, 0x61, // C000 LDA $6100
 		0xD0, uint8(len(ask) + 3), // C003 BNE past ask and its spin
 	}
-	c := romAt(boot, ask, spin(0xC005+uint16(len(ask))), store(0x6000, 0x00))
+	c := bootROM(boot, ask, spin(0xC005+uint16(len(ask))), store(0x6000, 0x00))
 
 	if err := testroms.Status6000(c, 10); err != nil {
 		t.Fatalf("Status6000 error: %v", err)
 	}
-	// blargg asks for at least 100 ms before the reset: 6 frames. The ROM
-	// passes a few instructions after it.
-	if lo, hi := uint64(6*testroms.CyclesPerFrame), uint64(7*testroms.CyclesPerFrame); c.Cycles < lo || c.Cycles >= hi {
+	// blargg asks for at least 100 ms before the reset: 178,977.3 cycles at
+	// 1,789,773 Hz. The ROM passes a few instructions after it.
+	if lo, hi := uint64(178_978), uint64(7*testroms.CyclesPerFrame); c.Cycles < lo || c.Cycles >= hi {
 		t.Errorf("Cycles = %d, want the reset between %d and %d", c.Cycles, lo, hi)
 	}
 }
@@ -93,15 +114,7 @@ func TestStatus6000ResetsOncePerRequest(t *testing.T) {
 		0xC9, 0x01, // C006 CMP #$01
 		0xD0, uint8(len(ask) + 3), // C008 BNE past ask and its spin
 	}
-	work := []uint8{
-		0xA2, 0x00, // LDX #$00
-		0xA0, 0x00, // LDY #$00
-		0x88,       // loop: DEY
-		0xD0, 0xFD, // BNE loop
-		0xCA,       // DEX
-		0xD0, 0xFA, // BNE loop: 256*256 passes, about 11 frames
-	}
-	c := romAt(boot, ask, spin(0xC00A+uint16(len(ask))), work, store(0x6000, 0x00))
+	c := bootROM(boot, ask, spin(0xC00A+uint16(len(ask))), delay(), store(0x6000, 0x00))
 
 	if err := testroms.Status6000(c, 30); err != nil {
 		t.Fatalf("Status6000 error: %v", err)
@@ -112,17 +125,9 @@ func TestStatus6000ResetsOncePerRequest(t *testing.T) {
 }
 
 func TestStatus6000StopsOnUnknownOpcode(t *testing.T) {
-	work := []uint8{
-		0xA2, 0x00, // C000 LDX #$00
-		0xA0, 0x00, // C002 LDY #$00
-		0x88,       // C004 loop: DEY
-		0xD0, 0xFD, // C005 BNE loop
-		0xCA,       // C007 DEX
-		0xD0, 0xFA, // C008 BNE loop: 328,707 cycles in all, 11.04 frames
-		0x02, // C00A: $02 is an unofficial opcode (JAM) the CPU doesn't implement
-	}
-
-	err := testroms.Status6000(romAt(work), 30)
+	// The delay ends at $C00A after 328,707 cycles, 11.04 frames, on $02:
+	// an unofficial opcode (JAM) the CPU doesn't implement.
+	err := testroms.Status6000(bootROM(delay(), []uint8{0x02}), 30)
 
 	var unknown *cpu.UnknownOpcodeError
 	if !errors.As(err, &unknown) {
@@ -136,17 +141,8 @@ func TestStatus6000StopsOnUnknownOpcode(t *testing.T) {
 	}
 }
 
-// concat joins runs of instructions into one.
-func concat(parts ...[]uint8) []uint8 {
-	var b []uint8
-	for _, p := range parts {
-		b = append(b, p...)
-	}
-	return b
-}
-
 func TestStatus6000FailsOnErrorCode(t *testing.T) {
-	c := romAt(store(0x6000, 0x80), signature(), text("BRK failed"), store(0x6000, 0x03))
+	c := bootROM(store(0x6000, 0x80), signature(), text("BRK failed"), store(0x6000, 0x03))
 
 	err := testroms.Status6000(c, 2)
 
@@ -160,7 +156,7 @@ func TestStatus6000FailsOnErrorCode(t *testing.T) {
 }
 
 func TestStatus6000FailsPastFrameBudget(t *testing.T) {
-	c := romAt(store(0x6000, 0x80), signature(), text("still running"))
+	c := bootROM(store(0x6000, 0x80), signature(), text("still running"))
 
 	err := testroms.Status6000(c, 3)
 
@@ -181,7 +177,7 @@ func TestStatus6000FailsPastFrameBudget(t *testing.T) {
 func TestStatus6000IgnoresStatusBeforeSignature(t *testing.T) {
 	// Without DE B0 61 at $6001, $6000 and $6004 are whatever PRG-RAM
 	// holds, so this ROM's $00 is not a pass and its text is not reported.
-	c := romAt(text("garbage"), store(0x6000, 0x00))
+	c := bootROM(text("garbage"), store(0x6000, 0x00))
 
 	err := testroms.Status6000(c, 1)
 
