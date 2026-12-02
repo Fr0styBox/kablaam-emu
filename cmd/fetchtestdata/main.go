@@ -48,9 +48,20 @@ func run(args []string) error {
 	dir := filepath.Join(*cache, "nes6502")
 	start := time.Now()
 	rep, err := testroms.Fetch(ctx, http.DefaultClient, testroms.SingleStepTests, dir)
-	fmt.Printf("nes6502: %d downloaded (%.1f MB), %d already cached, in %s\n",
-		rep.Downloaded, float64(rep.Bytes)/1e6, rep.Skipped, time.Since(start).Round(time.Second))
+	printReport("nes6502", rep, start)
+	if err != nil {
+		return err
+	}
+
+	start = time.Now()
+	rep, err = testroms.FetchAssets(ctx, http.DefaultClient, testroms.ManifestAssets(), *cache)
+	printReport("test ROMs", rep, start)
 	return err
+}
+
+func printReport(what string, rep testroms.Report, start time.Time) {
+	fmt.Printf("%s: %d downloaded (%.1f MB), %d already cached, in %s\n",
+		what, rep.Downloaded, float64(rep.Bytes)/1e6, rep.Skipped, time.Since(start).Round(time.Second))
 }
 
 // repoRoot walks up from the working directory to the directory holding

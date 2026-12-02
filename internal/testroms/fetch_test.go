@@ -167,3 +167,45 @@ func TestFetchUsesCache(t *testing.T) {
 		})
 	}
 }
+
+func TestFetchAssetsStoresEachPathOnce(t *testing.T) {
+	upstream, url := serve(t, map[string]string{
+		"/roms/a9.json": ldaBody,
+		"/logs/8d.json": staBody,
+	})
+	lda := testroms.Asset{Path: "suite/a9.json", URL: url + "/roms/a9.json", SHA256: ldaFile.SHA256}
+	sta := testroms.Asset{Path: "suite/logs/8d.json", URL: url + "/logs/8d.json", SHA256: staFile.SHA256}
+	dir := t.TempDir()
+
+	// Manifest entries share files, so the same Asset can come twice.
+	got, err := testroms.FetchAssets(t.Context(), http.DefaultClient, []testroms.Asset{lda, sta, lda}, dir)
+	if err != nil {
+		t.Fatalf("FetchAssets error: %v", err)
+	}
+
+	want := testroms.Report{Downloaded: 2, Bytes: int64(len(ldaBody) + len(staBody))}
+	if got != want {
+		t.Errorf("FetchAssets report = %+v, want %+v", got, want)
+	}
+	if got := upstream.hitCount("/roms/a9.json"); got != 1 {
+		t.Errorf("requests for /roms/a9.json = %d, want 1", got)
+	}
+	if got := readFile(t, filepath.Join(dir, "suite", "a9.json")); got != ldaBody {
+		t.Errorf("suite/a9.json = %q, want %q", got, ldaBody)
+	}
+	if got := readFile(t, filepath.Join(dir, "suite", "logs", "8d.json")); got != staBody {
+		t.Errorf("suite/logs/8d.json = %q, want %q", got, staBody)
+	}
+}
+
+func TestFetchAssetsRefusesHashMismatch(t *testing.T) {
+	_, url := serve(t, map[string]string{"/a9.json": "tampered\n"})
+	asset := testroms.Asset{Path: "suite/a9.json", URL: url + "/a9.json", SHA256: ldaFile.SHA256}
+
+	_, err := testroms.FetchAssets(t.Context(), http.DefaultClient, []testroms.Asset{asset}, t.TempDir())
+
+	var mismatch *testroms.HashMismatchError
+	if !errors.As(err, &mismatch) {
+		t.Fatalf("FetchAssets error = %v, want a *HashMismatchError", err)
+	}
+}

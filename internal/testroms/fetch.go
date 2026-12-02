@@ -1,5 +1,7 @@
-// Package testroms fetches and caches the external test data the Core is
-// checked against. See docs/agents/test-rom-harness.md.
+// Package testroms is the Test-ROM harness's library: the Manifest of test
+// ROMs, the judges that decide whether a ROM passed, and the fetching and
+// caching of the external test data the Core is checked against. TestROMs in
+// harness_test.go runs it. See docs/agents/test-rom-harness.md.
 package testroms
 
 import (
@@ -55,22 +57,63 @@ func Fetch(ctx context.Context, client *http.Client, src Source, dir string) (Re
 	}
 	for _, f := range src.Files {
 		path := filepath.Join(dir, f.Name)
-		got, err := hashFile(path)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := fetchFile(ctx, client, src.BaseURL+"/"+f.Name, path, f.SHA256, &rep); err != nil {
 			return rep, err
 		}
-		if got == f.SHA256 {
-			rep.Skipped++
-			continue
-		}
-		n, err := download(ctx, client, src.BaseURL+"/"+f.Name, path, f.SHA256)
-		if err != nil {
-			return rep, err
-		}
-		rep.Downloaded++
-		rep.Bytes += n
 	}
 	return rep, nil
+}
+
+// Asset is one file the harness reads from the cache, with where it comes
+// from and its pinned hash. Manifest entries carry them, and FetchAssets
+// fetches them.
+type Asset struct {
+	Path   string // under the cache directory, slash-separated, e.g. "nestest/nestest.nes"
+	URL    string
+	SHA256 string // lower-case hex
+}
+
+// FetchAssets downloads each asset to its Path under cacheDir, as Fetch does
+// for a Source: a file whose SHA-256 doesn't match is refused, and one
+// already cached with the right hash is skipped. An asset listed more than
+// once is fetched once.
+func FetchAssets(ctx context.Context, client *http.Client, assets []Asset, cacheDir string) (Report, error) {
+	var rep Report
+	seen := make(map[string]bool)
+	for _, a := range assets {
+		if seen[a.Path] {
+			continue
+		}
+		seen[a.Path] = true
+		path := filepath.Join(cacheDir, filepath.FromSlash(a.Path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return rep, err
+		}
+		if err := fetchFile(ctx, client, a.URL, path, a.SHA256, &rep); err != nil {
+			return rep, err
+		}
+	}
+	return rep, nil
+}
+
+// fetchFile makes path hold url's content with SHA-256 want, downloading it
+// unless path already does, and counts what it did in rep.
+func fetchFile(ctx context.Context, client *http.Client, url, path, want string, rep *Report) error {
+	got, err := hashFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if got == want {
+		rep.Skipped++
+		return nil
+	}
+	n, err := download(ctx, client, url, path, want)
+	if err != nil {
+		return err
+	}
+	rep.Downloaded++
+	rep.Bytes += n
+	return nil
 }
 
 // hashFile returns the lower-case hex SHA-256 of the file at path.
