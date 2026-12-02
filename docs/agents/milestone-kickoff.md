@@ -4,7 +4,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 
 ## The procedure
 
-1. The author says which milestone starts.
+1. The author says which milestone starts. The agent checks that every ticket on the milestone's **Decide first** line in `milestones.md` is closed. If one is open, stop: it is picked up before the kickoff.
 2. The agent checks the milestone's Gates against its listed Tooling. If a Gate needs Tooling that isn't listed there (or is scheduled for a later milestone), the agent proposes moving or adding it, and updates `milestones.md` once approved.
 3. The agent proposes the breakdown in the session: each Unit of work's title and one-line scope, the Tooling issues, and the dependency edges between them. For each Tooling issue, say whether it can start now or waits on a Core Unit, and offer to split off a part that doesn't need the Core, so an agent can start on it at kickoff. Nothing goes onto the tracker until the author approves it.
 4. The agent creates the issues (see **On the tracker**), then wires the edges in a second pass, once every issue has an id.
