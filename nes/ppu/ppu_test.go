@@ -61,3 +61,86 @@ func TestAdvance(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })
 	}
 }
+
+func TestVBlank(t *testing.T) {
+	tests := []advanceTest{
+		{
+			name:  "running Scanline 241 Dot 0 leaves vblank clear",
+			start: ppu.PPU{Scanline: 241, Dot: 0},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot = 1 },
+		},
+		{
+			name:  "running Scanline 241 Dot 1 sets vblank",
+			start: ppu.PPU{Scanline: 241, Dot: 1},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot, p.VBlank = 2, true },
+		},
+		{
+			name:  "three Dots from Scanline 240 Dot 340 set vblank",
+			start: ppu.PPU{Scanline: 240, Dot: 340},
+			dots:  3,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot, p.VBlank = 241, 2, true },
+		},
+		{
+			name:  "vblank stays set through Scanlines 242–260",
+			start: ppu.PPU{Scanline: 250, Dot: 100, VBlank: true},
+			dots:  341 * 5,
+			want:  func(p *ppu.PPU) { p.Scanline = 255 },
+		},
+		{
+			name:  "running Scanline 261 Dot 0 leaves vblank set",
+			start: ppu.PPU{Scanline: 261, Dot: 0, VBlank: true},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot = 1 },
+		},
+		{
+			name:  "running Scanline 261 Dot 1 clears vblank",
+			start: ppu.PPU{Scanline: 261, Dot: 1, VBlank: true},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot, p.VBlank = 2, false },
+		},
+		{
+			name:  "vblank cleared during vblank stays clear",
+			start: ppu.PPU{Scanline: 250, Dot: 100, VBlank: false},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot = 101 },
+		},
+		{
+			// 1542 Dots = 514 CPU cycles × 3: 4 Scanlines and 178 Dots.
+			name:  "a 1542-Dot Advance (an OAM DMA stall) that crosses Scanline 241 Dot 1 sets vblank",
+			start: ppu.PPU{Scanline: 237, Dot: 0},
+			dots:  1542,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot, p.VBlank = 241, 178, true },
+		},
+		{
+			// 7171 Dots = 21 Scanlines and 10 Dots.
+			name:  "one Advance that crosses both Scanline 241 Dot 1 and Scanline 261 Dot 1 ends with vblank clear",
+			start: ppu.PPU{Scanline: 240, Dot: 0},
+			dots:  7171,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot = 261, 10 },
+		},
+		{
+			// 1542 Dots = 4 Scanlines and 178 Dots, wrapping into the next Frame.
+			name:  "a 1542-Dot Advance that crosses Scanline 261 Dot 1 clears vblank",
+			start: ppu.PPU{Scanline: 258, Dot: 0, Frame: 5, VBlank: true},
+			dots:  1542,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot, p.Frame, p.VBlank = 0, 178, 6, false },
+		},
+		{
+			name:  "three Dots from Scanline 241 Dot 0 set vblank",
+			start: ppu.PPU{Scanline: 241, Dot: 0},
+			dots:  3,
+			want:  func(p *ppu.PPU) { p.Dot, p.VBlank = 3, true },
+		},
+		{
+			name:  "three Dots from Scanline 261 Dot 0 clear vblank",
+			start: ppu.PPU{Scanline: 261, Dot: 0, VBlank: true},
+			dots:  3,
+			want:  func(p *ppu.PPU) { p.Dot, p.VBlank = 3, false },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })
+	}
+}

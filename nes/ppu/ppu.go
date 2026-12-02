@@ -3,6 +3,8 @@ package ppu
 const (
 	dotsPerScanline   = 341
 	scanlinesPerFrame = 262
+	vblankStart       = 241
+	vblankEnd         = 261
 )
 
 type PPU struct {
@@ -13,13 +15,21 @@ type PPU struct {
 }
 
 func (p *PPU) Advance(dots int) {
-	p.Dot += dots
-	newLines := p.Dot / dotsPerScanline
-	p.Dot %= dotsPerScanline
-	p.Scanline += newLines
-	if p.Scanline >= scanlinesPerFrame {
-		p.Scanline %= scanlinesPerFrame
-		p.Frame++
+	for range dots {
+		if p.Scanline == vblankStart && p.Dot == 1 {
+			p.VBlank = true
+		}
+		if p.Scanline == vblankEnd && p.Dot == 1 {
+			p.VBlank = false
+		}
+		p.Dot++
+		if p.Dot == dotsPerScanline {
+			p.Scanline++
+			p.Dot = 0
+		}
+		if p.Scanline == scanlinesPerFrame {
+			p.Frame++
+			p.Scanline = 0
+		}
 	}
-
 }
