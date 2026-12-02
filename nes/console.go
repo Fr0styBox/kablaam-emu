@@ -18,12 +18,20 @@ type cpuBus struct {
 }
 
 func (b cpuBus) Read(addr uint16) uint8 {
-	v := b.c.cart.ReadPRG(addr)
-	return v
+	switch {
+	case addr < 0x2000:
+		return b.c.RAM[addr&0x7FF]
+	case addr < 0x4020:
+		return 0
+	default:
+		return b.c.cart.ReadPRG(addr)
+	}
 }
 
 func (b cpuBus) Write(addr uint16, v uint8) {
-	b.c.RAM[addr] = v
+	if addr < 0x2000 {
+		b.c.RAM[addr&0x7FF] = v
+	}
 }
 
 func (c *Console) Connect(cart cartridge.Mapper) {
