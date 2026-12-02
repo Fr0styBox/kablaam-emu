@@ -1,33 +1,35 @@
 package main
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
-// missing is an exported top-level name with no doc comment.
-type missing struct {
+// undocumented is an exported top-level name with no doc comment.
+type undocumented struct {
 	line int
 	name string // "Name", or "Type.Method" for a method
 }
 
-func (m missing) String() string { return fmt.Sprintf("%d: %s", m.line, m.name) }
+func (u undocumented) String() string { return fmt.Sprintf("%d: %s", u.line, u.name) }
 
 // missingDocs lists the exported top-level funcs, methods, types, consts and
 // vars in f that have no doc comment, in source order. Methods count only on
 // exported types. In a parenthesized group, a doc comment on the group
 // covers every member, and a member's own doc or line comment covers it.
-func missingDocs(fset *token.FileSet, f *ast.File) []missing {
-	var ms []missing
+// Outside a group only a doc comment counts.
+func missingDocs(fset *token.FileSet, f *ast.File) []undocumented {
+	var us []undocumented
 	add := func(id *ast.Ident, name string) {
-		ms = append(ms, missing{fset.Position(id.Pos()).Line, name})
+		us = append(us, undocumented{fset.Position(id.Pos()).Line, name})
 	}
 	for _, decl := range f.Decls {
 		switch d := decl.(type) {
@@ -47,14 +49,16 @@ func missingDocs(fset *token.FileSet, f *ast.File) []missing {
 			if d.Doc != nil {
 				continue // covers a single spec, or the whole group
 			}
+			grouped := d.Lparen.IsValid()
 			for _, spec := range d.Specs {
 				switch s := spec.(type) {
 				case *ast.TypeSpec:
-					if s.Doc == nil && s.Comment == nil && s.Name.IsExported() {
-						add(s.Name, s.Name.Name)
+					if !s.Name.IsExported() || s.Doc != nil || grouped && s.Comment != nil {
+						continue
 					}
+					add(s.Name, s.Name.Name)
 				case *ast.ValueSpec:
-					if s.Doc != nil || s.Comment != nil {
+					if s.Doc != nil || grouped && s.Comment != nil {
 						continue
 					}
 					for _, id := range s.Names {
@@ -66,7 +70,7 @@ func missingDocs(fset *token.FileSet, f *ast.File) []missing {
 			}
 		}
 	}
-	return ms
+	return us
 }
 
 // recvType returns the type name in a method receiver such as T, *T or
@@ -99,6 +103,11 @@ func runDocs(paths []string) (bool, error) {
 		if paths, err = changedGoFiles(); err != nil {
 			return false, err
 		}
+		if len(paths) == 0 {
+			// Say so, or a check that had nothing to read looks like a pass.
+			fmt.Println("no non-test Go files changed since main")
+			return true, nil
+		}
 	}
 	ok := true
 	fset := token.NewFileSet()
@@ -116,7 +125,8 @@ func runDocs(paths []string) (bool, error) {
 }
 
 // changedGoFiles lists the non-test .go files changed between main and HEAD
-// that still exist, relative to the working directory.
+// that still exist, relative to the working directory. It reads committed
+// changes only: a file not yet committed on the branch isn't listed.
 func changedGoFiles() ([]string, error) {
 	// --relative gives paths from the working directory, as the explicit
 	// file arguments are, and leaves out files outside it.
@@ -125,15 +135,27 @@ func changedGoFiles() ([]string, error) {
 		return nil, fmt.Errorf("git diff main...HEAD: %w", err)
 	}
 	var paths []string
-	for _, line := range strings.Split(string(bytes.TrimSpace(out)), "\n") {
-		path := filepath.FromSlash(strings.TrimSpace(line))
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		if _, err := os.Stat(path); err != nil {
+	for _, path := range nonTestGoFiles(string(out)) {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			continue // deleted on this branch
+		} else if err != nil {
+			return nil, err
 		}
 		paths = append(paths, path)
 	}
 	return paths, nil
+}
+
+// nonTestGoFiles picks the non-test .go paths out of git's --name-only
+// output, one slash-separated path per line, and returns them as OS paths.
+func nonTestGoFiles(nameOnly string) []string {
+	var paths []string
+	for _, line := range strings.Split(nameOnly, "\n") {
+		path := strings.TrimSpace(line)
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		paths = append(paths, filepath.FromSlash(path))
+	}
+	return paths
 }

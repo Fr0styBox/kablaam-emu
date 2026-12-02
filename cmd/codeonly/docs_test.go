@@ -3,6 +3,7 @@ package main
 import (
 	"go/parser"
 	"go/token"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -117,6 +118,37 @@ const (
 			want: []string{"6: Blue"},
 		},
 		{
+			name: "grouped var with a group comment",
+			src: `
+// Errors.
+var (
+	ErrA = 1
+	ErrB = 2
+)
+`,
+		},
+		{
+			name: "line comment outside a group doesn't count",
+			src: `
+type T int // a type
+
+const C = 1 // a constant
+`,
+			want: []string{"3: T", "5: C"},
+		},
+		{
+			name: "receivers with type parameters and parentheses",
+			src: `
+// P is a type.
+type P[K comparable, V any] map[K]V
+
+func (p P[K, V]) M() {}
+
+func (p (*P[K, V])) N() {}
+`,
+			want: []string{"6: P.M", "8: P.N"},
+		},
+		{
 			name: "grouped type without a group comment",
 			src: `
 type (
@@ -143,5 +175,17 @@ type (
 				t.Errorf("missingDocs() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNonTestGoFiles(t *testing.T) {
+	out := "cmd/codeonly/docs.go\ncmd/codeonly/docs_test.go\ndocs/agents/x.md\nmain.go\n"
+	got := nonTestGoFiles(out)
+	want := []string{filepath.FromSlash("cmd/codeonly/docs.go"), "main.go"}
+	if !slices.Equal(got, want) {
+		t.Errorf("nonTestGoFiles() = %q, want %q", got, want)
+	}
+	if got := nonTestGoFiles(""); got != nil {
+		t.Errorf("nonTestGoFiles(\"\") = %q, want none", got)
 	}
 }

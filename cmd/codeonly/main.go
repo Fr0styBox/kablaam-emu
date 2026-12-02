@@ -40,8 +40,8 @@ func main() {
 	}
 }
 
-// run compares each file named in args with its base revision. It reports
-// false if any file's code differs.
+// run compares each file named in args with its base revision, or with
+// -docs hands them to runDocs. It reports false if any file's code differs.
 func run(args []string) (bool, error) {
 	fs := flag.NewFlagSet("codeonly", flag.ContinueOnError)
 	base := fs.String("base", "HEAD", "git revision to compare against")
@@ -50,6 +50,11 @@ func run(args []string) (bool, error) {
 		return false, err
 	}
 	if *docs {
+		baseSet := false
+		fs.Visit(func(f *flag.Flag) { baseSet = baseSet || f.Name == "base" })
+		if baseSet {
+			return false, fmt.Errorf("-base doesn't apply to -docs, which always diffs against main")
+		}
 		return runDocs(fs.Args())
 	}
 	if fs.NArg() == 0 {
