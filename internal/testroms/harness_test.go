@@ -46,6 +46,8 @@ func runEntry(t *testing.T, e testroms.Entry) error {
 	switch e.Judge {
 	case testroms.JudgeGoldenLog:
 		return testroms.GoldenLog(c, bytes.NewReader(readAsset(t, e.Log)), e.Lines)
+	case testroms.JudgeStatus6000:
+		return testroms.Status6000(c, e.FrameBudget())
 	default:
 		t.Fatalf("unknown judge %d", e.Judge)
 		return nil
