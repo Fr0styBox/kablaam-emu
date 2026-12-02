@@ -105,7 +105,11 @@ func (c *Console) Peek(addr uint16) uint8 {
 func New(cart cartridge.Mapper) *Console {
 	var c Console
 	c.Connect(cart)
+	c.Reset()
+	return &c
+}
+
+func (c *Console) Reset() {
 	c.CPU.Reset = true
 	c.Step()
-	return &c
 }

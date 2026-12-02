@@ -352,3 +352,68 @@ func TestNew(t *testing.T) {
 		})
 	}
 }
+
+func TestConsoleReset(t *testing.T) {
+	tests := []struct {
+		name  string
+		cart  map[uint16]uint8     // bytes to place in the cartridge besides the reset vector
+		setup func(c *nes.Console) // changes the Console after New, before Reset
+		want  nes.Console          // exported state after Reset; the wiring is not compared
+	}{
+		{
+			// I starts clear and Cycles starts at 1000, so leaving I alone,
+			// or setting Cycles to 7 instead of adding, fails. A Reset that
+			// only latches CPU.Reset for the next Step leaves PC at $9000.
+			name: "jumps through the reset vector, sets I, moves SP down 3 and adds 7 to Cycles",
+			setup: func(c *nes.Console) {
+				c.CPU.SP = 0xF0
+				c.CPU.PC = 0x9000
+				c.CPU.P = cpu.FlagC | cpu.FlagU
+				c.Cycles = 1000
+			},
+			want: nes.Console{
+				CPU:    cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles: 1007,
+			},
+		},
+		{
+			// A, X, Y, RAM[5] and the cartridge's PRG-RAM at $6000 all start
+			// non-zero, so a Reset that zeroes any of them, by building a new
+			// Console say, fails. The cartridge is checked separately below.
+			name: "keeps A, X, Y, RAM and the cartridge's PRG-RAM",
+			cart: map[uint16]uint8{0x6000: 0x99},
+			setup: func(c *nes.Console) {
+				c.CPU.A = 0x11
+				c.CPU.X = 0x22
+				c.CPU.Y = 0x33
+				c.RAM[0x0005] = 0x42
+			},
+			want: nes.Console{
+				CPU:    cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				RAM:    [0x800]uint8{0x0005: 0x42},
+				Cycles: 7 + 7,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cart := &fakeCart{}
+			cart.prg[0xFFFC], cart.prg[0xFFFD] = 0x23, 0x81 // reset vector $8123
+			for addr, v := range tt.cart {
+				cart.prg[addr] = v
+			}
+			wantPRG := cart.prg
+
+			c := nes.New(cart)
+			tt.setup(c)
+			c.Reset()
+
+			if d := stateDiff(*c, tt.want); d != "" {
+				t.Errorf("Console mismatch:\n%s", d)
+			}
+			if cart.prg != wantPRG {
+				t.Errorf("cartridge PRG mismatch:\n%s", memDiff(cart.prg[:], wantPRG[:]))
+			}
+		})
+	}
+}
