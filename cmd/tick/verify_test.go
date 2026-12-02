@@ -1,0 +1,272 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func TestFindPackage(t *testing.T) {
+	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	repo := fstest.MapFS{
+		"go.mod":                        file("module example\n"),
+		"nes/cpu/cpu_test.go":           file("package cpu\n\nfunc TestLDA(t *testing.T) {}\n\nfunc TestLDAX(t *testing.T) {}\n"),
+		"nes/cpu/cpu.go":                file("package cpu\n\nfunc TestBus() {}\n"),
+		"nes/bus_test.go":               file("package nes\n\nfunc TestWorkRAM(t *testing.T) {}\n"),
+		"nes/cartridge/a_test.go":       file("package cartridge\n\nfunc TestShared(t *testing.T) {}\n"),
+		"nes/ppu/b_test.go":             file("package ppu\n\nfunc TestShared(t *testing.T) {}\n"),
+		"nes/ppu/testdata/x_test.go":    file("package x\n\nfunc TestHidden(t *testing.T) {}\n"),
+		".git/hooks/y_test.go":          file("package y\n\nfunc TestHidden(t *testing.T) {}\n"),
+		"root_test.go":                  file("package main\n\nfunc TestRoot(t *testing.T) {}\n"),
+		"nes/cpu/comment_only_test.go":  file("package cpu\n\n// func TestComment(t *testing.T) {}\n"),
+		"nes/cpu/indented_only_test.go": file("package cpu\n\nvar s = `\n\tfunc TestIndented(t *testing.T) {}\n`\n"),
+	}
+	tests := []struct {
+		test    string
+		want    string
+		wantErr string // substring; "" means no error
+	}{
+		{test: "TestLDA", want: "./nes/cpu"},
+		{test: "TestWorkRAM", want: "./nes"},
+		{test: "TestRoot", want: "."},
+		{test: "TestBus", wantErr: "no package defines TestBus"},
+		{test: "TestMissing", wantErr: "no package defines TestMissing; pass -pkg"},
+		{test: "TestShared", wantErr: "TestShared is defined in ./nes/cartridge and ./nes/ppu; pass -pkg"},
+		{test: "TestHidden", wantErr: "no package defines TestHidden"},
+		{test: "TestComment", wantErr: "no package defines TestComment"},
+		{test: "TestIndented", wantErr: "no package defines TestIndented"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.test, func(t *testing.T) {
+			got, err := findPackage(repo, tt.test)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("findPackage = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunPattern(t *testing.T) {
+	tests := []struct {
+		name     string
+		test     string
+		prefixes []string
+		want     string
+	}{
+		{
+			name:     "spaces become underscores, as t.Run names them",
+			test:     "TestLDA",
+			prefixes: []string{"immediate sets Z"},
+			want:     `^TestLDA$/^(?:immediate_sets_Z)`,
+		},
+		{
+			name:     "several rows share one run",
+			test:     "TestLDA",
+			prefixes: []string{"immediate sets Z", "immediate sets N"},
+			want:     `^TestLDA$/^(?:immediate_sets_Z|immediate_sets_N)`,
+		},
+		{
+			name:     "regexp metacharacters are quoted",
+			test:     "TestLoad",
+			prefixes: []string{"mapper 1 is *UnsupportedMapperError{Mapper: 1}"},
+			want:     `^TestLoad$/^(?:mapper_1_is_\*UnsupportedMapperError\{Mapper:_1\})`,
+		},
+		{
+			name:     "a slash ends the prefix, since go test splits the pattern there",
+			test:     "TestWorkRAM",
+			prefixes: []string{"reads from $0800/$1000 mirror"},
+			want:     `^TestWorkRAM$/^(?:reads_from_\$0800)`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := runPattern(tt.test, tt.prefixes); got != tt.want {
+				t.Errorf("runPattern = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// rowsModule is a throwaway module for TestCheckRows: one green, one red and
+// one skipped row, a row with a slash, and a test whose name extends TestRows.
+const rowsModule = `package rows
+
+import "testing"
+
+func TestRows(t *testing.T) {
+	t.Run("green row", func(t *testing.T) {})
+	t.Run("red row", func(t *testing.T) { t.Error("red") })
+	t.Run("skipped row", func(t *testing.T) { t.Skip("not now") })
+	t.Run("reads $0800/$1000", func(t *testing.T) {})
+	t.Run("reads $0800/$2000", func(t *testing.T) { t.Error("red") })
+}
+
+func TestRowsX(t *testing.T) {
+	t.Run("green row", func(t *testing.T) { t.Error("wrong test ran") })
+}
+`
+
+// TestCheckRows runs the real go test, to pin that the -run pattern selects
+// the subtests verify expects.
+func TestCheckRows(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: builds a module with go test")
+	}
+	root := t.TempDir()
+	for name, data := range map[string]string{
+		"go.mod":            "module example\n\ngo 1.22\n",
+		"rows/rows_test.go": rowsModule,
+	} {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		prefixes []string
+		wantErr  string // substring; "" means no error
+	}{
+		{prefixes: []string{"green"}},
+		{prefixes: []string{"reads $0800/$1000"}},
+		{prefixes: []string{"green row", "red row"}, wantErr: `"red row" failed`},
+		{prefixes: []string{"skipped row"}, wantErr: `"skipped row" was skipped`},
+		{prefixes: []string{"blue row"}, wantErr: `"blue row" matched no subtest of TestRows`},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.prefixes, ","), func(t *testing.T) {
+			err := checkRows(root, "./rows", "TestRows", tt.prefixes)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("checkRows: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// events renders go test -json lines, one per "action Test" pair.
+func events(pairs ...string) []byte {
+	var b strings.Builder
+	for _, p := range pairs {
+		action, test, _ := strings.Cut(p, " ")
+		b.WriteString(`{"Time":"2026-12-02T10:00:00Z","Action":"` + action +
+			`","Package":"example/nes/cpu","Test":"` + test + `","Elapsed":0}` + "\n")
+	}
+	return []byte(b.String())
+}
+
+func TestVerify(t *testing.T) {
+	tests := []struct {
+		name     string
+		test     string
+		output   []byte
+		prefixes []string
+		wantErr  string // substring; "" means no error
+	}{
+		{
+			name:     "a passing row verifies",
+			test:     "TestLDA",
+			output:   events("run TestLDA", "run TestLDA/immediate_sets_Z", "pass TestLDA/immediate_sets_Z", "pass TestLDA"),
+			prefixes: []string{"immediate sets Z"},
+		},
+		{
+			name:     "a failing row is named",
+			test:     "TestLDA",
+			output:   events("run TestLDA/immediate_sets_Z", "fail TestLDA/immediate_sets_Z", "fail TestLDA"),
+			prefixes: []string{"immediate sets Z"},
+			wantErr:  `"immediate sets Z" failed`,
+		},
+		{
+			name:     "a row that matches no subtest is named",
+			test:     "TestLDA",
+			output:   events("run TestLDA", "pass TestLDA"),
+			prefixes: []string{"immediate sets Z"},
+			wantErr:  `"immediate sets Z" matched no subtest of TestLDA`,
+		},
+		{
+			name:     "a skipped row has not passed",
+			test:     "TestLDA",
+			output:   events("run TestLDA/immediate_sets_Z", "skip TestLDA/immediate_sets_Z"),
+			prefixes: []string{"immediate sets Z"},
+			wantErr:  `"immediate sets Z" was skipped`,
+		},
+		{
+			name:     "a row under a skipped test was skipped",
+			test:     "TestSingleStepTests",
+			output:   events("run TestSingleStepTests", "skip TestSingleStepTests"),
+			prefixes: []string{"JSR"},
+			wantErr:  `"JSR" was skipped: TestSingleStepTests skipped`,
+		},
+		{
+			name:     "one bad row among several fails the lot",
+			test:     "TestLDA",
+			output:   events("pass TestLDA/immediate_sets_Z", "fail TestLDA/immediate_sets_N", "fail TestLDA"),
+			prefixes: []string{"immediate sets Z", "immediate sets N"},
+			wantErr:  `"immediate sets N" failed`,
+		},
+		{
+			name:     "the row is a prefix of the subtest name",
+			test:     "TestBCC",
+			output:   events("pass TestBCC/not_taken_when_C_set"),
+			prefixes: []string{"not taken"},
+		},
+		{
+			name: "a failing nested subtest fails its row",
+			test: "TestSingleStepTests",
+			output: events("pass TestSingleStepTests/JSR/20_1", "fail TestSingleStepTests/JSR/20_2",
+				"fail TestSingleStepTests/JSR"),
+			prefixes: []string{"JSR"},
+			wantErr:  `"JSR" failed`,
+		},
+		{
+			name:     "a slash in the row matches the nested name",
+			test:     "TestWorkRAM",
+			output:   events("pass TestWorkRAM/reads_from_$0800/$1000_mirror", "fail TestWorkRAM/reads_from_$0800/other"),
+			prefixes: []string{"reads from $0800/$1000"},
+		},
+		{
+			name:     "another test with the same name prefix is ignored",
+			test:     "TestLDA",
+			output:   events("fail TestLDAX/immediate_sets_Z", "pass TestLDA/immediate_sets_Z"),
+			prefixes: []string{"immediate sets Z"},
+		},
+		{
+			name:     "lines that are not JSON are ignored",
+			test:     "TestLDA",
+			output:   append([]byte("# example/nes/cpu\nsome build noise\n"), events("pass TestLDA/immediate_sets_Z")...),
+			prefixes: []string{"immediate sets Z"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := verify(tt.output, tt.test, tt.prefixes)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("verify: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
