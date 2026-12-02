@@ -219,3 +219,78 @@ func TestCartridgeSpace(t *testing.T) {
 		})
 	}
 }
+
+func TestPeek(t *testing.T) {
+	tests := []struct {
+		name  string
+		start nes.Console
+		cart  map[uint16]uint8 // bytes to place in the cartridge
+		addr  uint16
+		want  uint8
+	}{
+		{
+			// $0805 & $07FF = $0005. The cartridge holds a different byte at
+			// $0805, so a Peek passed on to it returns the wrong value.
+			name:  "returns work RAM through its mirror",
+			start: nes.Console{RAM: [0x800]uint8{0x0005: 0x42}},
+			cart:  map[uint16]uint8{0x0805: 0x99},
+			addr:  0x0805,
+			want:  0x42,
+		},
+		{
+			name: "returns the cartridge's byte",
+			cart: map[uint16]uint8{0x8000: 0x42},
+			addr: 0x8000,
+			want: 0x42,
+		},
+		// The cartridge holds $FF under the stub, so a Peek passed on to it
+		// returns $FF. One entry per end of the range.
+		{
+			name: "returns 0 for $2000-$401F ($2002)",
+			cart: map[uint16]uint8{0x2002: 0xFF},
+			addr: 0x2002,
+			want: 0x00,
+		},
+		{
+			name: "returns 0 for $2000-$401F ($401F)",
+			cart: map[uint16]uint8{0x401F: 0xFF},
+			addr: 0x401F,
+			want: 0x00,
+		},
+		{
+			// Every row checks that the Console is unchanged; this one starts
+			// from non-zero registers, RAM and Cycles, so a Peek that resets
+			// or steps anything shows up.
+			name: "leaves the Console unchanged",
+			start: nes.Console{
+				CPU:    cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFD, PC: 0xC000, P: cpu.FlagU | cpu.FlagI},
+				RAM:    [0x800]uint8{0x0005: 0x42},
+				Cycles: 100,
+			},
+			addr: 0x0005,
+			want: 0x42,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cart := &fakeCart{}
+			for addr, v := range tt.cart {
+				cart.prg[addr] = v
+			}
+			wantPRG := cart.prg
+			c := tt.start
+			c.Connect(cart)
+			wantConsole := c // copied after Connect, as in checkConsoleStep
+
+			if got := c.Peek(tt.addr); got != tt.want {
+				t.Errorf("Peek($%04X) = $%02X, want $%02X", tt.addr, got, tt.want)
+			}
+			if c != wantConsole {
+				t.Errorf("Peek changed the Console:\n%s", consoleDiff(c, wantConsole))
+			}
+			if cart.prg != wantPRG {
+				t.Errorf("Peek changed the cartridge:\n%s", memDiff(cart.prg[:], wantPRG[:]))
+			}
+		})
+	}
+}

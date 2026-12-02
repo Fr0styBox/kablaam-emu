@@ -53,5 +53,12 @@ func (c *Console) Step() (int, error) {
 }
 
 func (c *Console) Peek(addr uint16) uint8 {
-	return 0
+	switch {
+	case addr < 0x2000:
+		return c.RAM[addr&0x7FF]
+	case addr < 0x4020:
+		return 0
+	default:
+		return c.cart.ReadPRG(addr)
+	}
 }
