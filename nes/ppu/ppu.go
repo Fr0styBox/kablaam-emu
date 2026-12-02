@@ -22,6 +22,9 @@ const (
 	vblankLine        = 241 // the first Scanline of vblank
 	vblankDot         = 1   // the Dot on which vblank is set, and later cleared
 	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
+
+	statusVBlank  = 0x80
+	ctrlNMIEnable = 0x80
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
@@ -71,7 +74,7 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		var status byte
 		if p.VBlank {
 			p.VBlank = false
-			status = 0x80
+			status = statusVBlank
 		}
 		return status
 	}
@@ -88,8 +91,5 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 }
 
 func (p *PPU) NMI() bool {
-	if p.Ctrl>>7 == 1 && p.VBlank {
-		return true
-	}
-	return false
+	return p.Ctrl&ctrlNMIEnable != 0 && p.VBlank
 }
