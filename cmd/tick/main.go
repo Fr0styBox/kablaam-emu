@@ -78,7 +78,7 @@ func run(args []string) error {
 	}
 	if !*dryRun && !*noVerify {
 		if err := verifyRows(*pkg, *section, prefixes); err != nil {
-			return fmt.Errorf("nothing ticked:\n%v", err)
+			return fmt.Errorf("nothing ticked:\n%w", err)
 		}
 	}
 	if !*dryRun {
@@ -129,7 +129,7 @@ func checkRows(root, pkg, test string, prefixes []string) error {
 	out, runErr := cmd.Output() // a red row exits non-zero; verify judges it
 	if err := verify(out, test, prefixes); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); runErr != nil && msg != "" {
-			return fmt.Errorf("%v\ngo test: %s", err, msg)
+			return fmt.Errorf("%w\ngo test: %s", err, msg)
 		}
 		return err
 	}
@@ -140,7 +140,7 @@ func checkRows(root, pkg, test string, prefixes []string) error {
 func moduleRoot() (string, error) {
 	out, err := exec.Command("go", "env", "GOMOD").Output()
 	if err != nil {
-		return "", fmt.Errorf("go env GOMOD: %v", err)
+		return "", fmt.Errorf("go env GOMOD: %w", err)
 	}
 	gomod := strings.TrimSpace(string(out))
 	if gomod == "" || gomod == os.DevNull {

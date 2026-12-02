@@ -1,12 +1,25 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
 )
+
+// checkErr fails the test now unless err matches want: nil when want is "",
+// otherwise an error whose text contains want.
+func checkErr(t *testing.T, err error, want string) {
+	t.Helper()
+	switch {
+	case want == "" && err != nil:
+		t.Fatalf("unexpected error: %v", err)
+	case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
+		t.Fatalf("err = %v, want it to contain %q", err, want)
+	}
+}
 
 func TestFindPackage(t *testing.T) {
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
@@ -41,15 +54,7 @@ func TestFindPackage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.test, func(t *testing.T) {
 			got, err := findPackage(repo, tt.test)
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
+			checkErr(t, err, tt.wantErr)
 			if got != tt.want {
 				t.Errorf("findPackage = %q, want %q", got, tt.want)
 			}
@@ -127,6 +132,7 @@ func TestCheckRows(t *testing.T) {
 	for name, data := range map[string]string{
 		"go.mod":            "module example\n\ngo 1.22\n",
 		"rows/rows_test.go": rowsModule,
+		"broken/b_test.go":  "package broken\n\nimport \"testing\"\n\nfunc TestRows(t *testing.T) { undefinedThing() }\n",
 	} {
 		p := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -148,29 +154,29 @@ func TestCheckRows(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.prefixes, ","), func(t *testing.T) {
-			err := checkRows(root, "./rows", "TestRows", tt.prefixes)
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("checkRows: %v", err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
-			}
+			checkErr(t, checkRows(root, "./rows", "TestRows", tt.prefixes), tt.wantErr)
 		})
 	}
+	t.Run("a build failure shows the compiler's error", func(t *testing.T) {
+		checkErr(t, checkRows(root, "./broken", "TestRows", []string{"green row"}), "undefined: undefinedThing")
+	})
 }
 
 // events renders go test -json lines, one per "action Test" pair.
 func events(pairs ...string) []byte {
-	var b strings.Builder
+	var out []byte
 	for _, p := range pairs {
 		action, test, _ := strings.Cut(p, " ")
-		b.WriteString(`{"Time":"2026-12-02T10:00:00Z","Action":"` + action +
-			`","Package":"example/nes/cpu","Test":"` + test + `","Elapsed":0}` + "\n")
+		line, err := json.Marshal(map[string]any{
+			"Time": "2026-12-02T10:00:00Z", "Action": action,
+			"Package": "example/nes/cpu", "Test": test, "Elapsed": 0,
+		})
+		if err != nil {
+			panic(err) // a map of strings and ints always marshals
+		}
+		out = append(append(out, line...), '\n')
 	}
-	return []byte(b.String())
+	return out
 }
 
 func TestVerify(t *testing.T) {
@@ -249,6 +255,16 @@ func TestVerify(t *testing.T) {
 			prefixes: []string{"immediate sets Z"},
 		},
 		{
+			name: "a build failure is reported with the compiler's output",
+			test: "TestLDA",
+			output: []byte(`{"ImportPath":"example/nes/cpu [example/nes/cpu.test]","Action":"build-output","Output":"# example/nes/cpu\n"}` + "\n" +
+				`{"ImportPath":"example/nes/cpu [example/nes/cpu.test]","Action":"build-output","Output":"cpu_test.go:9:2: undefined: Foo\n"}` + "\n" +
+				`{"ImportPath":"example/nes/cpu [example/nes/cpu.test]","Action":"build-fail"}` + "\n" +
+				`{"Action":"fail","Package":"example/nes/cpu","FailedBuild":"example/nes/cpu [example/nes/cpu.test]"}` + "\n"),
+			prefixes: []string{"immediate sets Z"},
+			wantErr:  "build failed:\n# example/nes/cpu\ncpu_test.go:9:2: undefined: Foo",
+		},
+		{
 			name:     "lines that are not JSON are ignored",
 			test:     "TestLDA",
 			output:   append([]byte("# example/nes/cpu\nsome build noise\n"), events("pass TestLDA/immediate_sets_Z")...),
@@ -257,16 +273,7 @@ func TestVerify(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := verify(tt.output, tt.test, tt.prefixes)
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("verify: %v", err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
-			}
+			checkErr(t, verify(tt.output, tt.test, tt.prefixes), tt.wantErr)
 		})
 	}
 }

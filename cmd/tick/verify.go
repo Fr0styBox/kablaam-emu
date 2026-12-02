@@ -81,27 +81,41 @@ func findPackage(fsys fs.FS, test string) (string, error) {
 
 // testEvent is the part of a go test -json line that verify reads.
 type testEvent struct {
-	Action string // run, pass, fail, skip, output, ...
+	Action string // run, pass, fail, skip, build-output, build-fail, ...
 	Test   string // full name, e.g. TestLDA/immediate_sets_Z
+	Output string // a line of output, for output and build-output events
 }
 
 // verify reads go test -json output and checks that, for each prefix, the
 // subtests of test whose names start with it ran, and that at least one
-// passed and none failed. Lines that are not JSON events are ignored. The
-// error names every row that did not pass, one per line.
+// passed and none failed. Lines that are not JSON events are ignored. A
+// build failure is reported with the compiler's output; otherwise the error
+// names every row that did not pass, one per line.
 func verify(output []byte, test string, prefixes []string) error {
 	var evs []testEvent
-	parentSkipped := false
+	var build strings.Builder
+	buildFailed, parentSkipped := false, false
 	for line := range bytes.Lines(output) {
 		var ev testEvent
-		if json.Unmarshal(line, &ev) == nil && ev.Test != "" {
+		if json.Unmarshal(line, &ev) != nil {
+			continue
+		}
+		switch {
+		case ev.Action == "build-output":
+			build.WriteString(ev.Output)
+		case ev.Action == "build-fail":
+			buildFailed = true
+		case ev.Test == test && ev.Action == "skip":
+			parentSkipped = true
+		}
+		if ev.Test != "" {
 			evs = append(evs, ev)
-			if ev.Test == test && ev.Action == "skip" {
-				parentSkipped = true
-			}
 		}
 	}
-	var problems []string
+	if buildFailed {
+		return fmt.Errorf("build failed:\n%s", strings.TrimSpace(build.String()))
+	}
+	var problems []error
 	for _, p := range prefixes {
 		name := test + "/" + subtestName(p)
 		var passed, failed, skipped int
@@ -120,18 +134,15 @@ func verify(output []byte, test string, prefixes []string) error {
 		}
 		switch {
 		case failed > 0:
-			problems = append(problems, fmt.Sprintf("%q failed", p))
+			problems = append(problems, fmt.Errorf("%q failed", p))
 		case passed > 0:
 		case skipped > 0:
-			problems = append(problems, fmt.Sprintf("%q was skipped", p))
+			problems = append(problems, fmt.Errorf("%q was skipped", p))
 		case parentSkipped:
-			problems = append(problems, fmt.Sprintf("%q was skipped: %s skipped (slow tests skip under -short)", p, test))
+			problems = append(problems, fmt.Errorf("%q was skipped: %s skipped (slow tests skip under -short)", p, test))
 		default:
-			problems = append(problems, fmt.Sprintf("%q matched no subtest of %s", p, test))
+			problems = append(problems, fmt.Errorf("%q matched no subtest of %s", p, test))
 		}
 	}
-	if len(problems) > 0 {
-		return errors.New(strings.Join(problems, "\n"))
-	}
-	return nil
+	return errors.Join(problems...) // nil when problems is empty
 }
