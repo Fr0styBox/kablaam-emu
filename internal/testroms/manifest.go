@@ -96,12 +96,18 @@ const nestestOfficialLines = 5003
 // ROMs (master, 2022-03-02).
 const blarggCommit = "95d8f621ae55cee0d09b91519a8989ae0e64753b"
 
+// BlarggURL returns the URL of path, a slash-separated path in the mirror
+// such as "cpu_reset/registers.nes", at the pinned blargg commit.
+func BlarggURL(path string) string {
+	return "https://raw.githubusercontent.com/christopherpow/nes-test-roms/" + blarggCommit + "/" + path
+}
+
 // blargg returns the Asset for path in the pinned blargg mirror, cached
 // under blargg/.
 func blargg(path, sha256 string) Asset {
 	return Asset{
 		Path:   "blargg/" + path,
-		URL:    "https://raw.githubusercontent.com/christopherpow/nes-test-roms/" + blarggCommit + "/" + path,
+		URL:    BlarggURL(path),
 		SHA256: sha256,
 	}
 }

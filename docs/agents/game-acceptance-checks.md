@@ -28,7 +28,7 @@ A route covers the hardware demands of its game, not the whole game:
 
 - Commercial ROMs are never committed. They live outside the repo (which sits under OneDrive) in the folder named by `KABLAAM_GAMES`.
 - Each game is pinned by the SHA-256 of one specific dump (revision). A ROM with the wrong hash is refused. If the variable is unset or a ROM is missing, `TestGames` calls `t.Skip` with a message saying what's missing.
-- The hash is **headerless**: strip the 16-byte iNES/NES 2.0 header, then hash PRG followed by CHR. Header bytes for the same game data differ between sources (No-Intro, GoodNES, the disassemblies), so a headered hash would refuse a good dump.
+- The hash is **headerless**: strip the 16-byte iNES/NES 2.0 header, then hash PRG followed by CHR. Header bytes for the same game data differ between sources (No-Intro, GoodNES, the disassemblies), so a headered hash would refuse a good dump. Check a dump with `go run ./cmd/fetchtestdata -hash-file <path>`, which prints its headerless SHA-256.
 - Pinned dumps, chosen in [Target game ROM revisions and hashes](https://github.com/seanscott00/kablaam-emu/issues/14) and [Super Mario Bros. ROM revision, hash and hardware demands](https://github.com/seanscott00/kablaam-emu/issues/17). Confirm each against your own dump the first time; the SHA-256 values have only one source.
 
 | Game | No-Intro dump | Headerless SHA-256 |

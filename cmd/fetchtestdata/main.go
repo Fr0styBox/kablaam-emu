@@ -5,6 +5,18 @@
 // Usage, from anywhere inside the repo:
 //
 //	go run ./cmd/fetchtestdata
+//
+// Two flags help pin a new file instead of fetching. -hash downloads a file
+// from the blargg mirror at the commit the Manifest pins, given its path in
+// the mirror, and prints its SHA-256, size and iNES header, then the
+// blargg(...) call to paste into internal/testroms/manifest.go:
+//
+//	go run ./cmd/fetchtestdata -hash cpu_reset/registers.nes
+//
+// -hash-file prints the same for a local file, plus the headerless SHA-256
+// that game dumps are pinned by:
+//
+//	go run ./cmd/fetchtestdata -hash-file path/to/game.nes
 package main
 
 import (
@@ -31,9 +43,27 @@ func main() {
 func run(args []string) error {
 	fs := flag.NewFlagSet("fetchtestdata", flag.ContinueOnError)
 	cache := fs.String("cache", "", "cache directory (default <repo root>/testdata/cache)")
+	hash := fs.String("hash", "", "print what a Manifest entry needs for `path` in the blargg mirror, instead of fetching")
+	hashLocal := fs.String("hash-file", "", "print the hashes and iNES header of the local file at `path`, instead of fetching")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	switch {
+	case *hash != "" && *hashLocal != "":
+		return errors.New("-hash and -hash-file can't be used together")
+	case *hash != "":
+		return hashMirror(ctx, http.DefaultClient, os.Stdout, *hash, testroms.BlarggURL(*hash))
+	case *hashLocal != "":
+		return hashFile(os.Stdout, *hashLocal)
+	}
+
 	if *cache == "" {
 		root, err := repoRoot()
 		if err != nil {
@@ -41,9 +71,6 @@ func run(args []string) error {
 		}
 		*cache = filepath.Join(root, "testdata", "cache")
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 
 	dir := filepath.Join(*cache, "nes6502")
 	start := time.Now()
