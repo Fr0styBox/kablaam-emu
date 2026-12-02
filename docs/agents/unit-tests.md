@@ -25,12 +25,14 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 4. The agent writes the next failing test, runs it, and confirms it fails for the expected reason: an assertion failure, or a compile error naming an identifier approved in the Test list. Either counts as red.
    - **Batching:** when the next rows only vary data over a code path the author has already built (a shared helper, one more opcode of a family), offer to write them together, and batch once the author agrees. One row at a time for new mechanism.
    - **Green on arrival:** a row that passes on its first run is reported as such, with the reason read from the code path. Keep it when it pins behavior, and tick it.
-5. The agent stops with the **handoff**: the row's expected outcome first, then a one-line hint of what to implement.
+5. The agent stops with the **handoff**: what the row expects, and nothing about how to implement it. Working that out is the author's part. Give a hint only when the author asks, and more help only if the hint isn't enough. Exception: when the requirement is unusual or esoteric (hardware trivia, a Go construct the Core hasn't used yet), write the hint up front, but after a clear break: a `---` line, then **Hint (optional):**, so the author chooses whether to read it. Any hint that needs a Go construct links its section of `docs/idiomatic-go.md`, adding the section first if it is missing.
 6. At an instruction boundary (its SingleStepTests item ticked), the agent waits for the author's go-ahead before writing the next instruction's first row.
 
 ### Commits
 
-Agents commit only when the author asks. Commit at a **mechanism boundary**, not per green row: when a `TestXxx` heading is finished (or, in the CPU, an instruction or a family sharing one mechanism) and the next row starts new behavior. Rows that are green on arrival ride along in that commit. At such a boundary, before writing the next red row, offer to commit, so a commit never holds a failing test. If one is already in the tree, stage around it with `git add -p` and leave the working tree as it is.
+Commit at a **mechanism boundary**, not per green row: when a `TestXxx` heading is finished (or, in the CPU, an instruction or a family sharing one mechanism) and the next row starts new behavior. Rows that are green on arrival ride along in that commit. Don't ask first: once the boundary's last row is green and ticked, commit, then end the turn without writing the next red row, so a commit never holds a failing test. If one is already in the tree, stage around it with `git add -p` and leave the working tree as it is. Write the message from `git diff --cached`, not from the Test list.
+
+Right after that commit, give **quick review notes** on the author's code since the previous commit: a few lines at most (duplication, an ignored result, a misleading name), never edits. The author takes them, adapts them, or skips them. If the author refactors, commit the refactor on its own once the tests pass again, before the next red row. Outside these two points, agents commit and review only when the author asks.
 
 Chain test, tick and commit with `&&`, so a failure stops the chain. The pre-commit hook runs `scripts/check.sh -short`; enable it once per clone with `git config core.hooksPath .githooks`.
 
@@ -62,14 +64,6 @@ Chain test, tick and commit with `&&`, so a failure stops the chain. The pre-com
 - Unofficial opcodes are Landmarks: the loader calls `t.Skip` with a reason like `unofficial opcode $XX: Landmark` (see [Unofficial opcode scope](https://github.com/seanscott00/kablaam-emu/issues/13)).
 - If the gitignored test-data cache is missing, the test calls `t.Skip` with a message naming the fetch command. With `KABLAAM_TESTDATA=require`, as `scripts/check.sh` sets it for the full suite, it fails instead.
 - Slow data-driven tests skip under `-short` (`testing.Short()`). The loop uses `-short`. The full suite (`scripts/check.sh`) runs before the SingleStepTests item is ticked.
-
-## Windows notes
-
-- **Defender false positive.** If `go test` fails with "the file contains a virus or potentially unwanted software", Windows Defender has blocked the test binary in `%TEMP%\go-build*`. Build the binary elsewhere and run it from the package directory, because tests load data by paths relative to it: `go test -c -o <scratch>/cpu.test.exe ./nes/cpu`, then `cd nes/cpu` and run `<scratch>/cpu.test.exe -test.short`. Do this per package; it doesn't apply to `./...`.
-- **`go: unlinkat ...\<pkg>.test.exe: The process cannot access the file`** after the results is a harmless cleanup race; the results above it stand.
-- **`-race` is unavailable** (cgo is disabled).
-- **Git Bash `curl` fails TLS verification.** Download over HTTPS from Go (as `cmd/fetchtestdata` does) or PowerShell.
-- **Edit Go files with the Edit and Write tools.** Python in text mode writes CRLF.
 
 ## Style
 
