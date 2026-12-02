@@ -3,9 +3,9 @@ package ppu
 const (
 	dotsPerScanline   = 341
 	scanlinesPerFrame = 262
-	vblankStart       = 241
-	vblankStartDot    = 1
-	vblankEnd         = 261
+	vblankLine        = 241
+	vblankDot         = 1
+	preRenderLine     = 261
 )
 
 type PPU struct {
@@ -17,20 +17,21 @@ type PPU struct {
 
 func (p *PPU) Advance(dots int) {
 	for range dots {
-		if p.Scanline == vblankStart && p.Dot == vblankStartDot {
+		if p.Scanline == vblankLine && p.Dot == vblankDot {
 			p.VBlank = true
 		}
-		if p.Scanline == vblankEnd && p.Dot == vblankStartDot {
+		if p.Scanline == preRenderLine && p.Dot == vblankDot {
 			p.VBlank = false
 		}
 		p.Dot++
-		if p.Dot == dotsPerScanline {
+		if p.Dot >= dotsPerScanline {
 			p.Scanline++
 			p.Dot = 0
+			if p.Scanline >= scanlinesPerFrame {
+				p.Frame++
+				p.Scanline = 0
+			}
 		}
-		if p.Scanline == scanlinesPerFrame {
-			p.Frame++
-			p.Scanline = 0
-		}
+
 	}
 }
