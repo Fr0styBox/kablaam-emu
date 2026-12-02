@@ -63,3 +63,51 @@ func TestPPUMASK(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
 	}
 }
+
+func TestPPUSTATUS(t *testing.T) {
+	// Only bit 7 (vblank) is checked: bits 5 and 6 are sprite flags
+	// (milestone 5), and bits 0-4 are open bus (a Landmark).
+	reads := []readTest{
+		{
+			name:     "reading register 2 with vblank set returns bit 7 set and clears vblank",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true},
+			reg:      2,
+			bits:     0x80,
+			wantBits: 0x80,
+			want:     func(p *ppu.PPU) { p.VBlank = false },
+		},
+		{
+			name:     "reading register 2 with vblank clear returns bit 7 clear",
+			start:    ppu.PPU{Ctrl: 0x92, Mask: 0x34},
+			reg:      2,
+			bits:     0x80,
+			wantBits: 0x00,
+			want:     func(p *ppu.PPU) {},
+		},
+		{
+			name:     "reading register 2 resets w",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, W: true},
+			reg:      2,
+			bits:     0x80,
+			wantBits: 0x00,
+			want:     func(p *ppu.PPU) { p.W = false },
+		},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
+	}
+
+	writes := []writeTest{
+		{
+			// $2002 is read-only. $FF would set vblank if the write landed.
+			name:  "writing register 2 changes nothing",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, W: true},
+			reg:   2,
+			v:     0xFF,
+			want:  func(p *ppu.PPU) {},
+		},
+	}
+	for _, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
+	}
+}

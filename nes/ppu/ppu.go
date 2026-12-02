@@ -9,8 +9,8 @@ const (
 	CtrlRegister Register = iota
 	MaskRegister
 	StatusRegister
-	OamAddressRegister
-	OamDataRegister
+	OAMAddressRegister
+	OAMDataRegister
 	ScrollRegister
 	AddressRegister
 	DataRegister
@@ -66,6 +66,14 @@ func (p *PPU) Advance(dots int) {
 
 func (p *PPU) ReadRegister(reg Register) byte {
 	switch reg {
+	case StatusRegister:
+		p.W = false
+		var status byte
+		if p.VBlank {
+			p.VBlank = false
+			status = 0x80
+		}
+		return status
 	}
 	return 0
 }
