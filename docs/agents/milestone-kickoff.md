@@ -33,7 +33,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 The author asks for it once the last sub-issue's PR is merged. It runs in a plain session, not `/tdd`: no Test list and no branch.
 
 1. **Preconditions.** Every sub-issue is closed: `gh api repos/{owner}/{repo}/issues/<gate>/sub_issues --jq '.[] | {number, state, title}'`. Local `main` matches `origin/main` (`git fetch && git switch main && git merge --ff-only origin/main`); note `git rev-parse --short HEAD`.
-2. **Evidence.** On that `main`, run each Gate's command: `scripts/check.sh` for unit tests and SingleStepTests (`TestSingleStepOpcodes` covers the opcode count), the harness for test ROMs (`docs/agents/test-rom-harness.md`). A "unit tests" Gate passes when every Unit sub-issue's Test list is fully ticked (`go run ./cmd/tick -issue <n>`). Tick each Gate on the issue once seen passing.
+2. **Evidence.** On that `main`, run each Gate's command: `scripts/check.sh` for unit tests and SingleStepTests (`TestSingleStepOpcodes` covers the opcode count), the harness for test ROMs (`docs/agents/test-rom-harness.md`). A "unit tests" Gate passes when every Unit sub-issue's Test list is fully ticked (`go run ./cmd/tick -issue <n>`). Tick each Gate on the issue once seen passing. A Gate ROM still entered as a `Landmark` (see the harness doc, *Gates and Landmarks*) is promoted to `Gate` in the manifest first, in a PR merged before the close.
 3. **Comment and close.** Comment on the Gate issue, then close it:
    ```
    Gate passed on `main` @ <sha>.

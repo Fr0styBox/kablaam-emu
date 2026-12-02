@@ -34,16 +34,17 @@ iNES loader, NROM (PRG-ROM, 8 KiB PRG-RAM at $6000, CHR-ROM and CHR-RAM), `nes.C
 $2000–$2007 and mirrors, the VRAM read buffer, palette RAM and its mirroring, OAM via $2003/$2004, OAM DMA, the vblank flag and NMI, the frame counter, Scanline/Dot timekeeping.
 
 - **Gates**: `ppu_vbl_nmi` 01-vbl_basics; blargg_ppu_tests_2005 palette_ram, vram_access, sprite_ram (zero-page); `oam_read`.
-- **Landmarks**: `ppu_vbl_nmi` 02–03; `vbl_clear_time`.
-- **Tooling**: zero-page judge; nestest PPU columns switched on.
+- **Landmarks**: `ppu_vbl_nmi` 02–03; `vbl_clear_time`; `ppu_open_bus` (the open-bus bits of `$2002` and the other registers are left out).
+- **Tooling**: zero-page judge; nestest PPU columns switched on; the judges' frame clock switched from 29,781 CPU cycles to the PPU frame counter.
 - **A12** (ADR 0005): the PPU's cartridge interface gains the A12-level report, and the PPU reports A12 from `v` while not fetching (`$2006` writes, `$2007` increments). Unit-tested against a fake cartridge that records the calls. NROM gets a no-op.
 - **Decided first**: [MMC3 IRQ clocking under the timing model](https://github.com/seanscott00/kablaam-emu/issues/15) (#15), closed.
 
 ## 4. PPU background
 
-Background fetch and drawing into the palette-index frame buffer, scrolling, nametable mirroring, left-column clipping. A12 edges from the background fetch groups, including the pre-render line (ADR 0005; unit tests).
+Background fetch and drawing into the palette-index frame buffer, scrolling, nametable mirroring, left-column clipping, the odd-frame Dot skip (Dot 339 of the pre-render line, only while rendering is on). A12 edges from the background fetch groups, including the pre-render line (ADR 0005; unit tests).
 
 - **Gates**: Holy Mapperel, mapper-0 build (frame hash).
+- **Landmarks**: `ppu_vbl_nmi` 09-even_odd_frames, 10-even_odd_timing.
 - **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer). A disassembler in any debugger slice is the trigger in ADR 0004 to move CPU opcode dispatch from a switch to an opcode table.
 - **Decide first**: [Debugger UI: what it shows and its form](https://github.com/seanscott00/kablaam-emu/issues/63) (#63). If it picks an in-window overlay, #12 and #10 (milestone 7) move up to here.
 
@@ -120,3 +121,9 @@ PRG and CHR banking, mirroring, PRG-RAM protect, the Scanline IRQ counter: the A
 - **Gates**: the Super Mario Bros. 3 route.
 - **Tooling**: Save states, scheduled after this milestone's Gate; no Gate needs them, and record mode refuses them.
 - **Decide first**: [Save state format and versioning](https://github.com/seanscott00/kablaam-emu/issues/65) (#65).
+
+## Deferred
+
+Behaviour no milestone builds, because no Gate or Target game needs it and no test ROM checks it. Each entry says what would bring it into a milestone.
+
+- **PPU state on reset**: `Console.Reset` clears `$2000` and `$2001`, and the PPU ignores writes to `$2000`, `$2001`, `$2005` and `$2006` until the end of the first vblank (about 29,658 CPU cycles). The Target games wait two vblanks after reset, so neither changes what they do, and the pinned blargg mirror has no ROM for it (`cpu_reset` and `apu_reset` cover only their own components). Bring it in when a Replay that resets misbehaves, or when a ROM that tests it is found. Left out at the milestone 3 kickoff.
