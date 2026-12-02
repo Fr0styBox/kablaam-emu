@@ -3,8 +3,10 @@
 // (ADR 0002).
 package ppu
 
+type Register int
+
 const (
-	ctrlRegister int = iota
+	ctrlRegister Register = iota
 	maskRegister
 	statusRegister
 	oamAddressRegister
@@ -12,7 +14,9 @@ const (
 	scrollRegister
 	addressRegister
 	dataRegister
+)
 
+const (
 	dotsPerScanline   = 341
 	scanlinesPerFrame = 262
 	vblankLine        = 241 // the first Scanline of vblank
@@ -66,9 +70,11 @@ func (p *PPU) ReadRegister(reg int) byte {
 	return 0
 }
 
-func (p *PPU) WriteRegister(reg int, v byte) {
+func (p *PPU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case ctrlRegister:
 		p.Ctrl = v
+	case maskRegister:
+		p.Mask = v
 	}
 }

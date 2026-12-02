@@ -34,3 +34,32 @@ func TestPPUCTRL(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
 	}
 }
+
+func TestPPUMASK(t *testing.T) {
+	writes := []writeTest{
+		{
+			name:  "writing register 1 stores the byte in Mask",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true},
+			reg:   1,
+			v:     0x5A,
+			want:  func(p *ppu.PPU) { p.Mask = 0x5A },
+		},
+	}
+	for _, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
+	}
+
+	reads := []readTest{
+		{
+			// $2001 is write-only: what a read returns is open bus, not
+			// checked here.
+			name:  "reading register 1 changes nothing",
+			start: ppu.PPU{Ctrl: 0x80, Mask: 0x34, VBlank: true, W: true},
+			reg:   1,
+			want:  func(p *ppu.PPU) {},
+		},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
+	}
+}

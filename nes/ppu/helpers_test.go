@@ -39,8 +39,8 @@ func checkAdvance(t *testing.T, tt advanceTest) {
 type writeTest struct {
 	name  string
 	start ppu.PPU
-	reg   int  // register number, 0-7
-	v     byte // the byte written
+	reg   ppu.Register // register number, 0-7
+	v     byte         // the byte written
 	want  func(p *ppu.PPU)
 }
 
