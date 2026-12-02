@@ -294,3 +294,61 @@ func TestPeek(t *testing.T) {
 		})
 	}
 }
+
+func TestNew(t *testing.T) {
+	tests := []struct {
+		name    string
+		cart    map[uint16]uint8 // bytes to place in the cartridge
+		program []uint8          // placed in the cartridge at $8123, the reset vector rows use; if set, one Step runs after New
+		want    nes.Console      // exported state after New (and the Step); the wiring is not compared
+	}{
+		{
+			// The vector is $8123, low byte first, so a PC left at 0 or read
+			// byte-swapped ($2381) fails. RAM zeroed and A, X, Y at 0 are
+			// covered by comparing the whole state.
+			name: "runs the reset sequence: PC from the reset vector, SP $FD, P $24, Cycles 7, RAM zeroed",
+			cart: map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
+			want: nes.Console{
+				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles: 7,
+			},
+		},
+		{
+			// A New that connects one Console and returns a copy of it leaves
+			// the CPU writing the first one's RAM, so the returned RAM[5]
+			// stays 0.
+			name:    "the CPU writes the returned Console's RAM",
+			cart:    map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
+			program: []uint8{0xE6, 0x05}, // INC $05
+			want: nes.Console{
+				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8125},
+				RAM:    [0x800]uint8{0x0005: 0x01},
+				Cycles: 7 + 5,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cart := &fakeCart{}
+			for addr, v := range tt.cart {
+				cart.prg[addr] = v
+			}
+			copy(cart.prg[0x8123:], tt.program)
+			wantPRG := cart.prg
+
+			c := nes.New(cart)
+			if tt.program != nil {
+				if _, err := c.Step(); err != nil {
+					t.Fatalf("Step error = %v, want none", err)
+				}
+			}
+
+			if d := stateDiff(*c, tt.want); d != "" {
+				t.Errorf("Console mismatch:\n%s", d)
+			}
+			if cart.prg != wantPRG {
+				t.Errorf("cartridge PRG mismatch:\n%s", memDiff(cart.prg[:], wantPRG[:]))
+			}
+		})
+	}
+}

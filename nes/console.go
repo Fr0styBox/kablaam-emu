@@ -101,3 +101,11 @@ func (c *Console) Peek(addr uint16) uint8 {
 		return c.cart.ReadPRG(addr)
 	}
 }
+
+func New(cart cartridge.Mapper) *Console {
+	var c Console
+	c.Connect(cart)
+	c.CPU.Reset = true
+	c.Step()
+	return &c
+}
