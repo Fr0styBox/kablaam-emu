@@ -80,8 +80,8 @@ func TestGoldenLogStopsAtFirstMismatch(t *testing.T) {
 
 			err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 0)
 
-			var mismatch *testroms.LogMismatchError
-			if !errors.As(err, &mismatch) {
+			mismatch, ok := errors.AsType[*testroms.LogMismatchError](err)
+			if !ok {
 				t.Fatalf("GoldenLog error = %v, want a *LogMismatchError", err)
 			}
 			if mismatch.Line != 2 {
@@ -141,8 +141,8 @@ func TestGoldenLogChecksResultBytes(t *testing.T) {
 
 			err := testroms.GoldenLog(newConsole(prog), strings.NewReader(log), 0)
 
-			var result *testroms.ResultError
-			if !errors.As(err, &result) {
+			result, ok := errors.AsType[*testroms.ResultError](err)
+			if !ok {
 				t.Fatalf("GoldenLog error = %v, want a *ResultError", err)
 			}
 			if *result != tt.want {
@@ -158,8 +158,8 @@ func TestGoldenLogStopsOnUnknownOpcode(t *testing.T) {
 
 	err := testroms.GoldenLog(newConsole(prog), strings.NewReader(log), 0)
 
-	var unknown *cpu.UnknownOpcodeError
-	if !errors.As(err, &unknown) {
+	unknown, ok := errors.AsType[*cpu.UnknownOpcodeError](err)
+	if !ok {
 		t.Fatalf("GoldenLog error = %v, want a *cpu.UnknownOpcodeError", err)
 	}
 	if want := (cpu.UnknownOpcodeError{Opcode: 0x02, PC: 0xC000}); *unknown != want {
@@ -188,8 +188,8 @@ func TestGoldenLogRejectsMalformedLine(t *testing.T) {
 
 			err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 0)
 
-			var mismatch *testroms.LogMismatchError
-			if err == nil || errors.As(err, &mismatch) {
+			_, isMismatch := errors.AsType[*testroms.LogMismatchError](err)
+			if err == nil || isMismatch {
 				t.Fatalf("GoldenLog error = %v, want a parse error", err)
 			}
 			if !strings.Contains(err.Error(), "log line 2") {

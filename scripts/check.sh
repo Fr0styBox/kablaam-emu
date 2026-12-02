@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# check.sh is the repo's one check command: formatting, vet, staticcheck, tests.
+# check.sh is the repo's one check command: formatting, banned calls (errors.As),
+# vet, staticcheck, tests.
 #
 #   scripts/check.sh          full suite; SingleStepTests data must be cached
 #   scripts/check.sh -short   the loop's quick suite (what the pre-commit hook runs)
@@ -24,6 +25,19 @@ if [[ -n "$unformatted" ]]; then
 		echo "$crlf" >&2
 	fi
 	exit 1
+fi
+
+echo "check: errors.As"
+# The literal paren keeps errors.AsType from matching. git grep exits 1 for
+# no match; anything above 1 is a git error and fails the check.
+grep_status=0
+hits=$(git grep -n 'errors\.As(' -- '*.go') || grep_status=$?
+if [[ $grep_status -eq 0 ]]; then
+	echo "use errors.AsType[T](err); see docs/idiomatic-go.md, Errors:" >&2
+	echo "$hits" >&2
+	exit 1
+elif [[ $grep_status -ne 1 ]]; then
+	exit "$grep_status"
 fi
 
 echo "check: go vet"

@@ -21,7 +21,7 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 
 1. The author confirms green: "green", "next", or any casual pass confirmation. Read it as exactly that; if the author's wording seems to change the loop, ask.
 2. The agent runs the package's tests (`go test -short ./nes/<pkg>`) and confirms everything passes. After editing a helper SingleStepTests uses, it runs the full suite (`scripts/check.sh`) as well.
-3. The agent ticks the item on the issue: `go run ./cmd/tick -issue <n> -test <TestXxx> "<row prefix>"...`. It ticks only what it has seen pass.
+3. The agent ticks the item on the issue: `go run ./cmd/tick -issue <n> -test <TestXxx> "<row prefix>"...`. It ticks only what it has seen pass, and tick enforces that: it first runs `go test -short` on the subtests of `TestXxx` whose names start with each prefix, and ticks nothing if any fails, is skipped, or matches no subtest. So pass a prefix of the subtest name, not row text the name leaves out (Markdown, a *bus log* note). tick finds the package that defines `TestXxx`; pass `-pkg ./nes/<pkg>` if two do.
 4. The agent writes the next failing test, runs it, and confirms it fails for the expected reason: an assertion failure, or a compile error naming an identifier approved in the Test list. Either counts as red.
    - **Batching:** when the next rows only vary data over a code path the author has already built (a shared helper, one more opcode of a family), offer to write them together, and batch once the author agrees. One row at a time for new mechanism.
    - **Green on arrival:** a row that passes on its first run is reported as such, with the reason read from the code path. Keep it when it pins behavior, and tick it.
@@ -63,7 +63,7 @@ Chain test, tick and commit with `&&`, so a failure stops the chain. The pre-com
 - Gates per case: final registers, final RAM, the cycle count returned by `Step`, and the **sequence** of bus accesses (compared against the bus log). Per-cycle timing is ignored (ADR 0002).
 - Unofficial opcodes are Landmarks: the loader calls `t.Skip` with a reason like `unofficial opcode $XX: Landmark` (see [Unofficial opcode scope](https://github.com/seanscott00/kablaam-emu/issues/13)).
 - If the gitignored test-data cache is missing, the test calls `t.Skip` with a message naming the fetch command. With `KABLAAM_TESTDATA=require`, as `scripts/check.sh` sets it for the full suite, it fails instead.
-- Slow data-driven tests skip under `-short` (`testing.Short()`). The loop uses `-short`. The full suite (`scripts/check.sh`) runs before the SingleStepTests item is ticked.
+- Slow data-driven tests skip under `-short` (`testing.Short()`). The loop uses `-short`. The full suite (`scripts/check.sh`) runs before the SingleStepTests item is ticked. tick's own check uses `-short`, so it reports that item as skipped: once `scripts/check.sh` has passed, tick it with `-no-verify`.
 
 ## Style
 
