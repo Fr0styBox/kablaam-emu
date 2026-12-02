@@ -4,6 +4,15 @@
 package ppu
 
 const (
+	ctrlRegister int = iota
+	maskRegister
+	statusRegister
+	oamAddressRegister
+	oamDataRegister
+	scrollRegister
+	addressRegister
+	dataRegister
+
 	dotsPerScanline   = 341
 	scanlinesPerFrame = 262
 	vblankLine        = 241 // the first Scanline of vblank
@@ -52,15 +61,14 @@ func (p *PPU) Advance(dots int) {
 }
 
 func (p *PPU) ReadRegister(reg int) byte {
-	switch {
-	case reg == 0:
+	switch reg {
 	}
 	return 0
 }
 
 func (p *PPU) WriteRegister(reg int, v byte) {
-	switch {
-	case reg == 0:
+	switch reg {
+	case ctrlRegister:
 		p.Ctrl = v
 	}
 }
