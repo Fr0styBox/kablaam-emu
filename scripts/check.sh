@@ -26,6 +26,13 @@ if [[ -n "$unformatted" ]]; then
 	exit 1
 fi
 
+echo "check: errors.As"
+# The literal paren keeps errors.AsType from matching.
+if git grep -n 'errors\.As(' -- '*.go' >&2; then
+	echo "use errors.AsType[T](err); see docs/idiomatic-go.md, Errors" >&2
+	exit 1
+fi
+
 echo "check: go vet"
 go vet ./...
 

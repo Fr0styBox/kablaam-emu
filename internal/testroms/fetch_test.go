@@ -104,8 +104,8 @@ func TestFetchRefusesHashMismatch(t *testing.T) {
 
 	_, err := testroms.Fetch(t.Context(), http.DefaultClient, src, dir)
 
-	var mismatch *testroms.HashMismatchError
-	if !errors.As(err, &mismatch) {
+	mismatch, ok := errors.AsType[*testroms.HashMismatchError](err)
+	if !ok {
 		t.Fatalf("Fetch error = %v, want a *HashMismatchError", err)
 	}
 	if mismatch.Name != "a9.json" {
@@ -204,8 +204,7 @@ func TestFetchAssetsRefusesHashMismatch(t *testing.T) {
 
 	_, err := testroms.FetchAssets(t.Context(), http.DefaultClient, []testroms.Asset{asset}, t.TempDir())
 
-	var mismatch *testroms.HashMismatchError
-	if !errors.As(err, &mismatch) {
+	if _, ok := errors.AsType[*testroms.HashMismatchError](err); !ok {
 		t.Fatalf("FetchAssets error = %v, want a *HashMismatchError", err)
 	}
 }

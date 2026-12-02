@@ -129,8 +129,8 @@ func TestStatus6000StopsOnUnknownOpcode(t *testing.T) {
 	// an unofficial opcode (JAM) the CPU doesn't implement.
 	err := testroms.Status6000(bootROM(delay(), []uint8{0x02}), 30)
 
-	var unknown *cpu.UnknownOpcodeError
-	if !errors.As(err, &unknown) {
+	unknown, ok := errors.AsType[*cpu.UnknownOpcodeError](err)
+	if !ok {
 		t.Fatalf("Status6000 error = %v, want a *cpu.UnknownOpcodeError", err)
 	}
 	if want := (cpu.UnknownOpcodeError{Opcode: 0x02, PC: 0xC00A}); *unknown != want {
@@ -146,8 +146,8 @@ func TestStatus6000FailsOnErrorCode(t *testing.T) {
 
 	err := testroms.Status6000(c, 2)
 
-	var status *testroms.StatusError
-	if !errors.As(err, &status) {
+	status, ok := errors.AsType[*testroms.StatusError](err)
+	if !ok {
 		t.Fatalf("Status6000 error = %v, want a *StatusError", err)
 	}
 	if want := (testroms.StatusError{Code: 0x03, Text: "BRK failed"}); *status != want {
@@ -160,8 +160,8 @@ func TestStatus6000FailsPastFrameBudget(t *testing.T) {
 
 	err := testroms.Status6000(c, 3)
 
-	var budget *testroms.BudgetError
-	if !errors.As(err, &budget) {
+	budget, ok := errors.AsType[*testroms.BudgetError](err)
+	if !ok {
 		t.Fatalf("Status6000 error = %v, want a *BudgetError", err)
 	}
 	if want := (testroms.BudgetError{Frames: 3, Text: "still running"}); *budget != want {
@@ -181,8 +181,8 @@ func TestStatus6000IgnoresStatusBeforeSignature(t *testing.T) {
 
 	err := testroms.Status6000(c, 1)
 
-	var budget *testroms.BudgetError
-	if !errors.As(err, &budget) {
+	budget, ok := errors.AsType[*testroms.BudgetError](err)
+	if !ok {
 		t.Fatalf("Status6000 error = %v, want a *BudgetError", err)
 	}
 	if want := (testroms.BudgetError{Frames: 1}); *budget != want {

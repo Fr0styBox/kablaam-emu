@@ -71,8 +71,8 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 			t.Fatalf("Step error = %v, want none", err)
 		}
 	} else {
-		var gotErr *cpu.UnknownOpcodeError
-		if !errors.As(err, &gotErr) {
+		gotErr, ok := errors.AsType[*cpu.UnknownOpcodeError](err)
+		if !ok {
 			t.Fatalf("Step error = %v, want *cpu.UnknownOpcodeError", err)
 		}
 		if *gotErr != *tt.wantErr {
