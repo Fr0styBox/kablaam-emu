@@ -6,14 +6,14 @@ package ppu
 type Register int
 
 const (
-	ctrlRegister Register = iota
-	maskRegister
-	statusRegister
-	oamAddressRegister
-	oamDataRegister
-	scrollRegister
-	addressRegister
-	dataRegister
+	CtrlRegister Register = iota
+	MaskRegister
+	StatusRegister
+	OamAddressRegister
+	OamDataRegister
+	ScrollRegister
+	AddressRegister
+	DataRegister
 )
 
 const (
@@ -64,7 +64,7 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
-func (p *PPU) ReadRegister(reg int) byte {
+func (p *PPU) ReadRegister(reg Register) byte {
 	switch reg {
 	}
 	return 0
@@ -72,9 +72,9 @@ func (p *PPU) ReadRegister(reg int) byte {
 
 func (p *PPU) WriteRegister(reg Register, v byte) {
 	switch reg {
-	case ctrlRegister:
+	case CtrlRegister:
 		p.Ctrl = v
-	case maskRegister:
+	case MaskRegister:
 		p.Mask = v
 	}
 }

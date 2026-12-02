@@ -67,9 +67,9 @@ func checkWrite(t *testing.T, tt writeTest) {
 type readTest struct {
 	name     string
 	start    ppu.PPU
-	reg      int  // register number, 0-7
-	bits     byte // which bits of the returned byte to check
-	wantBits byte // their expected values; bits outside bits must be 0
+	reg      ppu.Register // register number, 0-7
+	bits     byte         // which bits of the returned byte to check
+	wantBits byte         // their expected values; bits outside bits must be 0
 	want     func(p *ppu.PPU)
 }
 
