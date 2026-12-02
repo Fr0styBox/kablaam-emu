@@ -13,7 +13,24 @@ func TestPPUCTRL(t *testing.T) {
 			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true},
 			reg:   0,
 			v:     0xA5,
-			want:  func(p *ppu.PPU) { p.Ctrl = 0xA5 },
+			want: func(p *ppu.PPU) {
+				p.Ctrl = 0xA5
+				p.T = 0x0400 // bits 0-1 of $A5, into T bits 10-11
+			},
+		},
+		{
+			// T starts with every bit set, so the write must clear bit 10
+			// and leave the rest alone. $A6 has bits 0-1 = 10, the reverse
+			// of the row above, so the two rows can't both pass with a
+			// fixed value.
+			name:  "writing register 0 copies bits 0-1 into T bits 10-11",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x7FFF, X: 3, ReadBuffer: 0x56},
+			reg:   0,
+			v:     0xA6,
+			want: func(p *ppu.PPU) {
+				p.Ctrl = 0xA6
+				p.T = 0x7BFF
+			},
 		},
 	}
 	for _, tt := range writes {

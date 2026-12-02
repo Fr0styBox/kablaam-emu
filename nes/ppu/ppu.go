@@ -30,22 +30,50 @@ const (
 	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
 
 	// Register bits.
-	statusVBlank  = 0x80 // $2002 bit 7: vblank
 	ctrlNMIEnable = 0x80 // $2000 bit 7: NMI at the start of vblank
+	statusVBlank  = 0x80 // $2002 bit 7: vblank
+
+	nametableSelectClearMask = 0xC00
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
 type PPU struct {
-	Scanline int    // the Scanline of the next Dot to run, 0-261
-	Dot      int    // the next Dot to run on Scanline, 0-340
-	Frame    uint64 // Frames completed; the Test-ROM harness watches it for Frame boundaries
-	VBlank   bool   // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
-	Ctrl     byte   // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
-	Mask     byte   // the last byte written to $2001 (PPUMASK)
-	W        bool   // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
+	Scanline   int    // the Scanline of the next Dot to run, 0-261
+	Dot        int    // the next Dot to run on Scanline, 0-340
+	Frame      uint64 // Frames completed; the Test-ROM harness watches it for Frame boundaries
+	VBlank     bool   // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
+	Ctrl       byte   // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
+	Mask       byte   // the last byte written to $2001 (PPUMASK)
+	W          bool   // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
+	V          uint16
+	T          uint16
+	X          byte
+	ReadBuffer byte
+
+	cart Cartridge
 }
+
+type Mirroring int
+
+const (
+	// Horizontal shares one nametable between $2000 and $2400 and the
+	// other between $2800 and $2C00. It is the zero value, matching iNES
+	// flag 6 bit 0 = 0.
+	Horizontal Mirroring = iota
+	// Vertical shares one nametable between $2000 and $2800 and the
+	// other between $2400 and $2C00.
+	Vertical
+)
+
+type Cartridge interface {
+	ReadCHR(addr uint16) uint8
+	WriteCHR(addr uint16, v uint8)
+	Mirroring() Mirroring
+}
+
+func (p *PPU) Connect(cart Cartridge) { p.cart = cart }
 
 // Advance runs the PPU for dots Dots, one at a time, so that every event
 // fires on its own Dot even when one call spans many, as an OAM DMA stall
@@ -99,6 +127,8 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case CtrlRegister:
 		p.Ctrl = v
+		p.T &^= nametableSelectClearMask
+		p.T |= (uint16(v&0x3) << 10)
 	case MaskRegister:
 		p.Mask = v
 	}
