@@ -12,6 +12,7 @@ The phased order the Core is built in, from an empty repo to all five **Target g
 - One **GitHub Project** board spans all issues, using only the built-in Status field (Todo / In progress / Done), grouped by Milestone.
 - Tooling has no milestones of its own. Each piece is listed under the milestone that first needs it.
 - A Gate stays a Gate for every later milestone. Landmarks run but never fail (see the harness doc).
+- **Decide first** lists the planning tickets (Wayfinder map sub-issues) that must be closed before the milestone's kickoff, because they shape its seams or Tooling. They can be picked up any time before then. When a ticket closes and moves another one's deadline, update these lines.
 
 ## 1. CPU
 
@@ -35,6 +36,7 @@ $2000–$2007 and mirrors, the VRAM read buffer, palette RAM and its mirroring, 
 - **Gates**: `ppu_vbl_nmi` 01-vbl_basics; blargg_ppu_tests_2005 palette_ram, vram_access, sprite_ram (zero-page); `oam_read`.
 - **Landmarks**: `ppu_vbl_nmi` 02–03; `vbl_clear_time`.
 - **Tooling**: zero-page judge; nestest PPU columns switched on.
+- **Decide first**: [MMC3 IRQ clocking under the timing model](https://github.com/seanscott00/kablaam-emu/issues/15) (#15). `$2006`/`$2007` move PPU address line A12, so the PPU↔cartridge seam built here must already carry it.
 
 ## 4. PPU background
 
@@ -42,6 +44,7 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 
 - **Gates**: Holy Mapperel, mapper-0 build (frame hash).
 - **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer). A disassembler in any debugger slice is the trigger in ADR 0004 to move CPU opcode dispatch from a switch to an opcode table.
+- **Decide first**: [Debugger UI: what it shows and its form](https://github.com/seanscott00/kablaam-emu/issues/63) (#63). If it picks an in-window overlay, #12 and #10 (milestone 7) move up to here.
 
 ## 5. PPU sprites
 
@@ -65,13 +68,16 @@ Controller ports ($4016/$4017), with an unconnected port and the unused D1 line 
 - **Gates**: the Super Mario Bros. route.
 - **Landmarks**: AccuracyCoin scorecard (it needs controller input).
 - **Tooling**: Frontend video and input, record mode, Replay files, `TestGames`; report-only judge.
+- **Decide first**, in this order:
+  1. [Emulation pacing and audio/video sync](https://github.com/seanscott00/kablaam-emu/issues/12) (#12), because the libraries' audio models differ.
+  2. [Frontend choice](https://github.com/seanscott00/kablaam-emu/issues/10) (#10).
 
 ## 8. APU sound
 
 Pulse, triangle, noise and DMC channels, DMC DMA (ADR 0002), mixing, sample output.
 
 - **Gates**: apu_test 7-dmc_basics, 8-dmc_rates; the Super Mario Bros. Replay played back in the Frontend and judged by ear.
-- **Tooling**: Frontend audio and pacing (see "Emulation pacing and audio/video sync" on the map).
+- **Tooling**: Frontend audio and pacing, as decided in #12 (closed before milestone 7), which also fixes the Core's audio output shape.
 
 From here on, every game route is recorded with sound.
 
@@ -91,7 +97,8 @@ The shift-register interface, PRG and CHR banking modes, runtime mirroring contr
 ## 11. The Legend of Zelda
 
 - **Gates**: the Zelda route, including the Battery save across a power cycle.
-- **Tooling**: Battery save files (see "Battery save handling" on the map).
+- **Tooling**: Battery save files.
+- **Decide first**: [Battery save handling](https://github.com/seanscott00/kablaam-emu/issues/64) (#64).
 
 ## 12. Final Fantasy
 
@@ -100,7 +107,7 @@ The shift-register interface, PRG and CHR banking modes, runtime mirroring contr
 
 ## 13. MMC3
 
-PRG and CHR banking, mirroring, PRG-RAM protect, the scanline IRQ counter (see "MMC3 IRQ clocking under the timing model" on the map).
+PRG and CHR banking, mirroring, PRG-RAM protect, the scanline IRQ counter, as decided in #15 (closed before milestone 3).
 
 - **Gates**: MMC3 unit tests; mmc3_test_2 1, 2, 3, 5; Holy Mapperel, mapper-4 build.
 - **Landmarks**: mmc3_test_2 4-scanline_timing.
@@ -111,3 +118,4 @@ PRG and CHR banking, mirroring, PRG-RAM protect, the scanline IRQ counter (see "
 
 - **Gates**: the Super Mario Bros. 3 route.
 - **Tooling**: Save states, scheduled after this milestone's Gate; no Gate needs them, and record mode refuses them.
+- **Decide first**: [Save state format and versioning](https://github.com/seanscott00/kablaam-emu/issues/65) (#65).
