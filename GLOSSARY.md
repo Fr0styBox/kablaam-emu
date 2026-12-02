@@ -80,6 +80,10 @@ _Avoid_: test game
 The cartridge hardware that maps the cartridge's PRG and CHR banks into the console's address spaces, identified by its iNES mapper number (NROM, MMC1, MMC3, ...).
 _Avoid_: MMC (names only Nintendo's chips), board
 
+**A12**:
+PPU address line 12, which selects the pattern table: low for $0000–$0FFF, high for $1000–$1FFF. MMC3 watches its rising edges to count Scanlines.
+_Avoid_: bit 12 (ambiguous with `v`'s bit 12, one of A12's two sources)
+
 **Battery save**:
 Cartridge memory a game expects to persist across power cycles, as Zelda and Final Fantasy use.
 _Avoid_: SRAM save (ambiguous with Save state)

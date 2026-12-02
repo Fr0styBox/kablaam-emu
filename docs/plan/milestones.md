@@ -36,11 +36,12 @@ $2000–$2007 and mirrors, the VRAM read buffer, palette RAM and its mirroring, 
 - **Gates**: `ppu_vbl_nmi` 01-vbl_basics; blargg_ppu_tests_2005 palette_ram, vram_access, sprite_ram (zero-page); `oam_read`.
 - **Landmarks**: `ppu_vbl_nmi` 02–03; `vbl_clear_time`.
 - **Tooling**: zero-page judge; nestest PPU columns switched on.
-- **Decide first**: [MMC3 IRQ clocking under the timing model](https://github.com/seanscott00/kablaam-emu/issues/15) (#15). `$2006`/`$2007` move PPU address line A12, so the PPU↔cartridge seam built here must already carry it.
+- **A12** (ADR 0005): the PPU's cartridge interface gains the A12-level report, and the PPU reports A12 from `v` while not fetching (`$2006` writes, `$2007` increments). Unit-tested against a fake cartridge that records the calls. NROM gets a no-op.
+- **Decided first**: [MMC3 IRQ clocking under the timing model](https://github.com/seanscott00/kablaam-emu/issues/15) (#15), closed.
 
 ## 4. PPU background
 
-Background fetch and drawing into the palette-index frame buffer, scrolling, nametable mirroring, left-column clipping.
+Background fetch and drawing into the palette-index frame buffer, scrolling, nametable mirroring, left-column clipping. A12 edges from the background fetch groups, including the pre-render line (ADR 0005; unit tests).
 
 - **Gates**: Holy Mapperel, mapper-0 build (frame hash).
 - **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer). A disassembler in any debugger slice is the trigger in ADR 0004 to move CPU opcode dispatch from a switch to an opcode table.
@@ -48,7 +49,7 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 
 ## 5. PPU sprites
 
-Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority (including sprites behind the background), sprite 0 hit at its exact Dot (also when behind the background), the overflow flag. The sprite limit must be in place before the first Replay is recorded, since frame hashes capture it.
+Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority (including sprites behind the background), sprite 0 hit at its exact Dot (also when behind the background), the overflow flag, A12 edges from the sprite fetch groups (8×16 per slot, ADR 0005; unit tests). The sprite limit must be in place before the first Replay is recorded, since frame hashes capture it.
 
 - **Gates**: sprite_hit_tests_2005 01–06, sprite_overflow_tests 1–2 (zero-page).
 - **Tooling**: none.
@@ -107,7 +108,7 @@ The shift-register interface, PRG and CHR banking modes, runtime mirroring contr
 
 ## 13. MMC3
 
-PRG and CHR banking, mirroring, PRG-RAM protect, the scanline IRQ counter, as decided in #15 (closed before milestone 3).
+PRG and CHR banking, mirroring, PRG-RAM protect, the Scanline IRQ counter: the A12 filter (low for at least 10 Dots), Rev B counter and reload, and `IRQ() bool`, which the `Console` ORs with the APU's IRQ (ADR 0005). MMC1 gets the A12 no-op in milestone 9.
 
 - **Gates**: MMC3 unit tests; mmc3_test_2 1, 2, 3, 5; Holy Mapperel, mapper-4 build.
 - **Landmarks**: mmc3_test_2 4-scanline_timing.
