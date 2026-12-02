@@ -179,6 +179,8 @@ func TestGoldenLogRejectsMalformedLine(t *testing.T) {
 		{"no CYC", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27"},
 		{"bad PC", "C0G2  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9"},
 		{"bad register", "C002  A2 02     LDX #$02   A:01 X:0Z Y:00 P:24 SP:FD PPU:  0, 27 CYC:9"},
+		{"bad last register", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FZ PPU:  0, 27 CYC:9"},
+		{"bad CYC", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -194,5 +196,16 @@ func TestGoldenLogRejectsMalformedLine(t *testing.T) {
 				t.Errorf("GoldenLog error = %q, want it to name log line 2", err)
 			}
 		})
+	}
+}
+
+func TestGoldenLogRejectsShortLog(t *testing.T) {
+	// Asked to check 3 lines of a 2-line log: a truncated log must not pass.
+	log := strings.Join(goodLog[:2], "\n")
+
+	err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 3)
+
+	if err == nil || !strings.Contains(err.Error(), "2 lines") {
+		t.Fatalf("GoldenLog error = %v, want one saying the log has only 2 lines", err)
 	}
 }

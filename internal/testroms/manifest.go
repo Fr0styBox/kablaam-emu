@@ -17,8 +17,9 @@ type Judge int
 
 const (
 	// JudgeGoldenLog compares the CPU with a trace log line by line; see
-	// GoldenLog.
-	JudgeGoldenLog Judge = iota
+	// GoldenLog. The judges start at 1, so an entry that sets none fails
+	// as an unknown judge instead of running as a golden log.
+	JudgeGoldenLog Judge = iota + 1
 )
 
 // DefaultFrames is the frame budget of an entry that sets none: about 10 s

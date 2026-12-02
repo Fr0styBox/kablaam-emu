@@ -69,6 +69,7 @@ func (e *ResultError) Error() string {
 func GoldenLog(c *nes.Console, log io.Reader, lines int) error {
 	c.CPU.PC = 0xC000
 	sc := bufio.NewScanner(log)
+	checked := 0
 	for n := 1; (lines == 0 || n <= lines) && sc.Scan(); n++ {
 		want, err := parseTrace(sc.Text())
 		if err != nil {
@@ -80,9 +81,13 @@ func GoldenLog(c *nes.Console, log io.Reader, lines int) error {
 		if _, err := c.Step(); err != nil {
 			return fmt.Errorf("log line %d: %w", n, err)
 		}
+		checked = n
 	}
 	if err := sc.Err(); err != nil {
 		return err
+	}
+	if lines != 0 && checked < lines {
+		return fmt.Errorf("log has only %d lines, want %d", checked, lines)
 	}
 	if r := (ResultError{Official: c.Peek(0x02), Unofficial: c.Peek(0x03)}); r != (ResultError{}) {
 		return &r
@@ -93,26 +98,48 @@ func GoldenLog(c *nes.Console, log io.Reader, lines int) error {
 // parseTrace reads the state columns of one nestest.log line:
 //
 //	C000  4C F5 C5  JMP $C5F5   A:00 X:00 Y:00 P:24 SP:FD PPU:  0, 21 CYC:7
+//
+// Each field is parsed whole with strconv, not with Sscanf, whose %X and %d
+// stop quietly at the first bad digit: "SP:FZ" would read as $0F.
 func parseTrace(line string) (Trace, error) {
 	var t Trace
-	regs := strings.Index(line, " A:")
-	cyc := strings.Index(line, " CYC:")
-	if regs < 0 || cyc < 0 {
-		return t, fmt.Errorf("malformed line %q", line)
+	pc, _, _ := strings.Cut(line, " ")
+	fields := []struct {
+		name string
+		text string
+		base int
+		bits int
+	}{
+		{"PC", pc, 16, 16},
+		{"A", column(line, "A"), 16, 8},
+		{"X", column(line, "X"), 16, 8},
+		{"Y", column(line, "Y"), 16, 8},
+		{"P", column(line, "P"), 16, 8},
+		{"SP", column(line, "SP"), 16, 8},
+		{"CYC", column(line, "CYC"), 10, 64},
 	}
-	// Not Sscanf: its %04X stops quietly at the first non-hex digit, so
-	// "C0G2" would read as $00C0.
-	pc, err := strconv.ParseUint(line[:4], 16, 16)
-	if err != nil {
-		return t, fmt.Errorf("malformed PC in %q: %w", line, err)
+	vals := make([]uint64, len(fields))
+	for i, f := range fields {
+		v, err := strconv.ParseUint(f.text, f.base, f.bits)
+		if err != nil {
+			return t, fmt.Errorf("malformed %s in %q", f.name, line)
+		}
+		vals[i] = v
 	}
-	t.PC = uint16(pc)
-	if _, err := fmt.Sscanf(line[regs+1:], "A:%02X X:%02X Y:%02X P:%02X SP:%02X",
-		&t.A, &t.X, &t.Y, &t.P, &t.SP); err != nil {
-		return t, fmt.Errorf("malformed registers in %q: %w", line, err)
-	}
-	if _, err := fmt.Sscanf(line[cyc+1:], "CYC:%d", &t.CYC); err != nil {
-		return t, fmt.Errorf("malformed CYC in %q: %w", line, err)
-	}
+	t.PC = uint16(vals[0])
+	t.A, t.X, t.Y = uint8(vals[1]), uint8(vals[2]), uint8(vals[3])
+	t.P, t.SP = uint8(vals[4]), uint8(vals[5])
+	t.CYC = vals[6]
 	return t, nil
+}
+
+// column returns the text after " key:" in line, up to the next space, or ""
+// when line has no such column.
+func column(line, key string) string {
+	_, after, ok := strings.Cut(line, " "+key+":")
+	if !ok {
+		return ""
+	}
+	v, _, _ := strings.Cut(after, " ")
+	return v
 }
