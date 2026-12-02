@@ -144,3 +144,25 @@ func TestVBlank(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })
 	}
 }
+
+// TestPowerOn pins the zero PPU as the power-on state: Scanline 0, Dot 0, so
+// the first vblank comes after 241×341+1 Dots.
+func TestPowerOn(t *testing.T) {
+	tests := []advanceTest{
+		{
+			name:  "the zero PPU is still clear after 82,182 Dots",
+			start: ppu.PPU{},
+			dots:  82182,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot = 241, 1 },
+		},
+		{
+			name:  "the zero PPU sets vblank after 82,183 Dots",
+			start: ppu.PPU{},
+			dots:  82183,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot, p.VBlank = 241, 2, true },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })
+	}
+}
