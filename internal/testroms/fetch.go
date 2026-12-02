@@ -134,18 +134,11 @@ func hashFile(path string) (string, error) {
 // against want, then renames it into place, so path never holds a partial or
 // unverified download.
 func download(ctx context.Context, client *http.Client, url, path, want string) (int64, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return 0, err
-	}
-	resp, err := client.Do(req)
+	resp, err := get(ctx, client, url)
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("get %s: %s", url, resp.Status)
-	}
 
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
@@ -168,4 +161,38 @@ func download(ctx context.Context, client *http.Client, url, path, want string) 
 		return 0, err
 	}
 	return n, nil
+}
+
+// Download returns the body at url, unpinned: it is how a new file's hash is
+// found before it joins the Manifest. Anything already pinned goes through
+// Fetch or FetchAssets, which check the hash.
+func Download(ctx context.Context, client *http.Client, url string) ([]byte, error) {
+	resp, err := get(ctx, client, url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("get %s: %w", url, err)
+	}
+	return body, nil
+}
+
+// get sends a GET for url and returns the response if its status is 200 OK.
+// The caller closes the body.
+func get(ctx context.Context, client *http.Client, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("get %s: %s", url, resp.Status)
+	}
+	return resp, nil
 }

@@ -16,6 +16,12 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 - `testdata/cache/<suite>/`: fetched ROMs, gitignored. blargg's suites come from the `christopherpow/nes-test-roms` mirror pinned to a commit hash, and nestest comes from qmtpro. A file whose SHA-256 doesn't match is refused.
 - `testdata/out/`: gitignored. The harness writes PNGs here.
 
+### Pinning a new ROM
+
+- **From the blargg mirror:** run `go run ./cmd/fetchtestdata -hash <mirror path>`, e.g. `-hash cpu_reset/registers.nes`. It downloads the file from the commit the manifest already pins (`blarggCommit`) and prints the path, URL, SHA-256, size, iNES mapper and PRG/CHR sizes, then a `blargg("<path>", "<sha256>"),` call to paste into the entry in `internal/testroms/manifest.go`. The entry's name, Kind, judge and frame budget are still yours to write. To find a path, list the mirror's tree at that commit with `gh api repos/christopherpow/nes-test-roms/git/trees/<commit>?recursive=1`.
+- **A local file** (a ROM from another source, or a game dump): `go run ./cmd/fetchtestdata -hash-file <path>` prints the same fields plus the **headerless** SHA-256 that game dumps are pinned by (see `docs/agents/game-acceptance-checks.md`).
+- **Every file that holds a pin must be in the `actions/cache` key** in `.github/workflows/ci.yml`. Today those are `internal/testroms/singlesteptests.go` and `internal/testroms/manifest.go`. If pins move to a new file and the key doesn't hash it, CI keeps serving the old cache, and the new ROMs show as missing instead of being fetched.
+
 ## Running under go test
 
 - There is one `TestROMs`, with one `t.Parallel()` subtest per manifest entry, named `<suite>/<rom>` (e.g. `blargg/instr_test/01-basics`). Run one ROM with `-run TestROMs/nestest`.
