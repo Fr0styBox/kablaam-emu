@@ -44,7 +44,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("fetchtestdata", flag.ContinueOnError)
 	cache := fs.String("cache", "", "cache directory (default <repo root>/testdata/cache)")
 	hash := fs.String("hash", "", "print what a Manifest entry needs for `path` in the blargg mirror, instead of fetching")
-	hashLocal := fs.String("hash-file", "", "print the hashes and iNES header of the local file at `path`, instead of fetching")
+	hashFilePath := fs.String("hash-file", "", "print the hashes and iNES header of the local file at `path`, instead of fetching")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -56,12 +56,12 @@ func run(args []string) error {
 	defer stop()
 
 	switch {
-	case *hash != "" && *hashLocal != "":
+	case *hash != "" && *hashFilePath != "":
 		return errors.New("-hash and -hash-file can't be used together")
 	case *hash != "":
-		return hashMirror(ctx, http.DefaultClient, os.Stdout, *hash, testroms.BlarggURL(*hash))
-	case *hashLocal != "":
-		return hashFile(os.Stdout, *hashLocal)
+		return printMirrorPin(ctx, http.DefaultClient, os.Stdout, *hash, testroms.BlarggURL(*hash))
+	case *hashFilePath != "":
+		return printFilePin(os.Stdout, *hashFilePath)
 	}
 
 	if *cache == "" {

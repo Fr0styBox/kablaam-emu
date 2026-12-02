@@ -19,10 +19,10 @@ type field struct {
 	name, value string
 }
 
-// hashMirror downloads url, the blargg mirror's file at path, and writes the
+// printMirrorPin downloads url, the blargg mirror's file at path, and writes the
 // fields a Manifest entry needs, then the blargg(...) call to paste into
 // manifest.go.
-func hashMirror(ctx context.Context, client *http.Client, w io.Writer, path, url string) error {
+func printMirrorPin(ctx context.Context, client *http.Client, w io.Writer, path, url string) error {
 	rom, err := testroms.Download(ctx, client, url)
 	if err != nil {
 		return err
@@ -41,9 +41,9 @@ func hashMirror(ctx context.Context, client *http.Client, w io.Writer, path, url
 	return err
 }
 
-// hashFile writes the fields of the local file at path, including the
+// printFilePin writes the fields of the local file at path, including the
 // headerless SHA-256 that game dumps are pinned by.
-func hashFile(w io.Writer, path string) error {
+func printFilePin(w io.Writer, path string) error {
 	rom, err := os.ReadFile(path)
 	if err != nil {
 		return err

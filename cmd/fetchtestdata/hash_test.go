@@ -9,7 +9,28 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
+
+// These argument errors are caught before anything is fetched.
+func TestRunRejectsBadArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"both hash flags", []string{"-hash", "a.nes", "-hash-file", "b.nes"}},
+		{"positional argument", []string{"cpu_reset/registers.nes"}},
+		{"unknown flag", []string{"-nope"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := run(tt.args); err == nil {
+				t.Errorf("run(%q): no error", tt.args)
+			}
+		})
+	}
+}
 
 // smallROM is an NROM file with one PRG bank of $11 and CHR-RAM. Its hashes
 // were computed with sha256sum: smallSHA over the whole file,
@@ -35,8 +56,8 @@ func TestHashMirror(t *testing.T) {
 	url := srv.URL + "/cpu_reset/small.nes"
 
 	var out bytes.Buffer
-	if err := hashMirror(context.Background(), srv.Client(), &out, "cpu_reset/small.nes", url); err != nil {
-		t.Fatalf("hashMirror: %v", err)
+	if err := printMirrorPin(context.Background(), srv.Client(), &out, "cpu_reset/small.nes", url); err != nil {
+		t.Fatalf("printMirrorPin: %v", err)
 	}
 
 	want := "path        blargg/cpu_reset/small.nes\n" +
@@ -49,7 +70,7 @@ func TestHashMirror(t *testing.T) {
 		"\n" +
 		`blargg("cpu_reset/small.nes", "` + smallSHA + `"),` + "\n"
 	if got := out.String(); got != want {
-		t.Errorf("hashMirror printed:\n%s\nwant:\n%s", got, want)
+		t.Errorf("printMirrorPin printed:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -58,8 +79,8 @@ func TestHashMirrorNotFound(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	var out bytes.Buffer
-	if err := hashMirror(context.Background(), srv.Client(), &out, "nope.nes", srv.URL+"/nope.nes"); err == nil {
-		t.Error("hashMirror of a missing file: no error")
+	if err := printMirrorPin(context.Background(), srv.Client(), &out, "nope.nes", srv.URL+"/nope.nes"); err == nil {
+		t.Error("printMirrorPin of a missing file: no error")
 	}
 }
 
@@ -70,8 +91,8 @@ func TestHashFile(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := hashFile(&out, path); err != nil {
-		t.Fatalf("hashFile: %v", err)
+	if err := printFilePin(&out, path); err != nil {
+		t.Fatalf("printFilePin: %v", err)
 	}
 
 	want := "file        " + path + "\n" +
@@ -82,7 +103,7 @@ func TestHashFile(t *testing.T) {
 		"prg         16 KiB (1 x 16 KiB)\n" +
 		"chr         none (CHR-RAM)\n"
 	if got := out.String(); got != want {
-		t.Errorf("hashFile printed:\n%s\nwant:\n%s", got, want)
+		t.Errorf("printFilePin printed:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -120,12 +141,12 @@ func TestHeaderFields(t *testing.T) {
 		{
 			name: "not iNES",
 			rom:  []byte("JUST A LOG FILE, NOT A ROM\n"),
-			want: []field{{"ines", "not an iNES file (cartridge: bad magic number in rom)"}},
+			want: []field{{"ines", "not an iNES file (" + cartridge.ErrBadMagic.Error() + ")"}},
 		},
 		{
 			name: "shorter than a header",
 			rom:  []byte("NES\x1A"),
-			want: []field{{"ines", "not an iNES file (cartridge: rom is truncated)"}},
+			want: []field{{"ines", "not an iNES file (" + cartridge.ErrTruncated.Error() + ")"}},
 		},
 	}
 	for _, tt := range tests {

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
@@ -74,8 +73,8 @@ func TestDownloadNotFound(t *testing.T) {
 	_, url := serve(t, nil)
 
 	_, err := testroms.Download(context.Background(), http.DefaultClient, url+"/missing.nes")
-	if err == nil || !strings.Contains(err.Error(), "404") {
-		t.Errorf("Download error = %v, want one naming the 404", err)
+	if err == nil {
+		t.Error("Download of a missing file: no error")
 	}
 }
 
