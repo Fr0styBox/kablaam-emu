@@ -37,13 +37,13 @@ const (
 	tNametableShift = 10                               // where those bits sit in T
 	tNametable      = ctrlNametable << tNametableShift // $0C00: T bits 10-11
 
-	scrollCoarse        = 0x1F
-	scrollCoarseShift   = 3
-	scrollFine          = 0x07
-	tScrollCoarseYShift = 5
-	tScrollCoarseY      = scrollCoarse << tScrollCoarseYShift
-	tScrollFineYShift   = 12
-	tScrollFineY        = scrollFine << tScrollFineYShift
+	scrollCoarse      = 0x1F
+	scrollCoarseShift = 3
+	scrollFine        = 0x07
+	tCoarseYShift     = 5
+	tCoarseY          = scrollCoarse << tCoarseYShift
+	tFineYShift       = 12
+	tFineY            = scrollFine << tFineYShift
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
@@ -142,7 +142,9 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		p.Mask = v
 	case ScrollRegister:
 		if p.W {
-			p.T = p.T&^(tScrollCoarseY|tScrollFineY) | uint16(v>>scrollCoarseShift)<<tScrollCoarseYShift | uint16(v&scrollFine)<<tScrollFineYShift
+			coarseY := uint16(v>>scrollCoarseShift) << tCoarseYShift
+			fineY := uint16(v&scrollFine) << tFineYShift
+			p.T = p.T&^(tCoarseY|tFineY) | coarseY | fineY
 			p.W = false
 		} else {
 			p.T = p.T&^scrollCoarse | uint16(v>>scrollCoarseShift)
