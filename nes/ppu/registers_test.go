@@ -192,3 +192,54 @@ func TestPPUSCROLL(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
 	}
 }
+
+func TestPPUADDR(t *testing.T) {
+	writes := []writeTest{
+		{
+			// $F5 is %11_110101: bits 0-5 are %110101, and bits 6-7, which
+			// must not reach T, are set. T bits 8-13 start at %001010, so
+			// bits set and cleared both show; bit 14 starts set and must
+			// clear; the low byte $A5 must stay.
+			name:  "first write stores bits 0-5 in T bits 8-13, clears T bit 14, and sets w",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, V: 0x1234, T: 0x4AA5, X: 4, ReadBuffer: 0x56},
+			reg:   6,
+			v:     0xF5,
+			want: func(p *ppu.PPU) {
+				p.T = 0x35A5
+				p.W = true
+			},
+		},
+		{
+			// $5A is the complement of T's low byte $A5, so every low bit
+			// changes. T's high part $35 must stay, and V ($2BCD) shares
+			// no byte with the result.
+			name:  "second write stores the byte in T's low byte, copies T to V, and clears w",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2BCD, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			reg:   6,
+			v:     0x5A,
+			want: func(p *ppu.PPU) {
+				p.T = 0x355A
+				p.V = 0x355A
+				p.W = false
+			},
+		},
+	}
+	for _, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
+	}
+
+	reads := []readTest{
+		{
+			// $2006 is write-only: what a read returns is open bus, not
+			// checked here. W starts set: unlike a $2002 read, this read
+			// must not reset it.
+			name:  "reading register 6 changes nothing",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2BCD, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			reg:   6,
+			want:  func(p *ppu.PPU) {},
+		},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
+	}
+}
