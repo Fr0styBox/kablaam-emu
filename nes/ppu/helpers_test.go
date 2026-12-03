@@ -1,6 +1,7 @@
 package ppu_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/internal/testdiff"
@@ -42,9 +43,26 @@ type fakeCartridge struct {
 	Mirror ppu.Mirroring
 }
 
-func (c *fakeCartridge) ReadCHR(addr uint16) uint8     { return c.CHR[addr] }
-func (c *fakeCartridge) WriteCHR(addr uint16, v uint8) { c.CHR[addr] = v }
-func (c *fakeCartridge) Mirroring() ppu.Mirroring      { return c.Mirror }
+func (c *fakeCartridge) ReadCHR(addr uint16) uint8 {
+	checkCHRAddr(addr)
+	return c.CHR[addr]
+}
+
+func (c *fakeCartridge) WriteCHR(addr uint16, v uint8) {
+	checkCHRAddr(addr)
+	c.CHR[addr] = v
+}
+
+func (c *fakeCartridge) Mirroring() ppu.Mirroring { return c.Mirror }
+
+// checkCHRAddr panics, naming the address, when the PPU asks the cartridge
+// for one outside the pattern tables. The fake has no *testing.T to report
+// through, and the panic still fails the test.
+func checkCHRAddr(addr uint16) {
+	if addr > 0x1FFF {
+		panic(fmt.Sprintf("fakeCartridge: CHR address $%04X is outside $0000-$1FFF", addr))
+	}
+}
 
 // checkCart expects the cartridge got to equal start changed by wantCart, or
 // unchanged when wantCart is nil.

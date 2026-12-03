@@ -30,12 +30,19 @@ const (
 	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
 
 	// Register bits.
-	ctrlNMIEnable = 0x80 // $2000 bit 7: NMI at the start of vblank
-	statusVBlank  = 0x80 // $2002 bit 7: vblank
+	ctrlVAddrIncrement = 0x4
+	ctrlNMIEnable      = 0x80 // $2000 bit 7: NMI at the start of vblank
+	statusVBlank       = 0x80 // $2002 bit 7: vblank
 
-	ctrlNametable   = 0x03                             // $2000 bits 0-1: the base nametable
-	tNametableShift = 10                               // where those bits sit in T
-	tNametable      = ctrlNametable << tNametableShift // $0C00: T bits 10-11
+	ctrlNametable              = 0x03                             // $2000 bits 0-1: the base nametable
+	tNametableShift            = 10                               // where those bits sit in T
+	tNametable                 = ctrlNametable << tNametableShift // $0C00: T bits 10-11
+	nametableAddressSpaceStart = 0x2000
+	nametableSize              = 0x400
+	tilemapSize                = nametableSize * 2
+	nametableSlots             = nametableSize * 4
+
+	addressSpaceSize = 0x4000
 
 	scrollCoarse      = 0x1F
 	scrollCoarseShift = 3
@@ -66,6 +73,7 @@ type PPU struct {
 	T          uint16
 	X          byte
 	ReadBuffer byte
+	Nametables [2048]byte
 
 	cart Cartridge
 }
@@ -117,6 +125,52 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
+func (p *PPU) nametableAddressing(addr uint16) uint16 {
+	if p.cart.Mirroring() == Horizontal {
+		address := addr % nametableAddressSpaceStart
+		address %= nametableSlots
+		if address < tilemapSize {
+			return address % nametableSize
+		} else {
+			return (address % nametableSize) + nametableSize
+		}
+	}
+	address := addr % nametableAddressSpaceStart
+	address %= tilemapSize
+	return address
+
+}
+
+func (p *PPU) read(workingAddress uint16) byte {
+	var value byte
+	workingAddress %= addressSpaceSize
+	if workingAddress < nametableAddressSpaceStart {
+		value = p.cart.ReadCHR(workingAddress)
+	} else {
+		value = p.Nametables[p.nametableAddressing(workingAddress)]
+	}
+	return value
+}
+
+func (p *PPU) write(workingAddress uint16, v byte) {
+	workingAddress %= addressSpaceSize
+	if workingAddress < nametableAddressSpaceStart {
+		p.cart.WriteCHR(workingAddress, v)
+	} else {
+		p.Nametables[p.nametableAddressing(workingAddress)] = v
+	}
+}
+
+func (p *PPU) incrementV() {
+	vIncrement := 1
+
+	if p.Ctrl&ctrlVAddrIncrement != 0 {
+		vIncrement = 32
+	}
+
+	p.V += uint16(vIncrement)
+}
+
 // ReadRegister reads register reg, with the side effects the read has on the
 // hardware. Write-only registers, and the bits a read doesn't define yet (the
 // open-bus bits, a Landmark), read as 0.
@@ -127,11 +181,17 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		// NMI. It resets the write latch whether or not vblank was set.
 		p.W = false
 		var status byte
+
 		if p.VBlank {
 			p.VBlank = false
 			status = statusVBlank
 		}
 		return status
+	case DataRegister:
+		value := p.ReadBuffer
+		p.ReadBuffer = p.read(p.V)
+		p.incrementV()
+		return value
 	}
 	return 0
 }
@@ -163,6 +223,9 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
 		}
 		p.W = !p.W
+	case DataRegister:
+		p.write(p.V, v)
+		p.incrementV()
 	}
 }
 

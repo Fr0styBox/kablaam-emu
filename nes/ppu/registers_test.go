@@ -243,3 +243,165 @@ func TestPPUADDR(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
 	}
 }
+
+func TestPPUDATA(t *testing.T) {
+	writes := []writeTest{
+		{
+			// CHR $0123 starts at $00, so the write must reach the
+			// cartridge at exactly that address.
+			name:     "writing at V $0123 writes CHR $0123 and adds 1 to V",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			reg:      7,
+			v:        0xA7,
+			want:     func(p *ppu.PPU) { p.V = 0x0124 },
+			wantCart: func(c *fakeCartridge) { c.CHR[0x0123] = 0xA7 },
+		},
+		{
+			// Ctrl $16 is $12, as in the row above, plus bit 2: the
+			// increment goes from 1 to 32, across a row of nametable tiles.
+			name:     "writing with Ctrl bit 2 set adds 32 to V",
+			start:    ppu.PPU{Ctrl: 0x16, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			reg:      7,
+			v:        0xA7,
+			want:     func(p *ppu.PPU) { p.V = 0x0143 },
+			wantCart: func(c *fakeCartridge) { c.CHR[0x0123] = 0xA7 },
+		},
+		{
+			// Horizontal mirroring shares $2000 and $2400: both are the
+			// first 1 KiB of Nametables. The cartridge must not change.
+			name:  "writing at V $2412 with horizontal mirroring stores Nametables $012",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x012] = 0xA7
+				p.V = 0x2413
+			},
+		},
+		{
+			// Horizontal: $2800 and $2C00 are the second 1 KiB.
+			name:  "writing at V $2812 with horizontal mirroring stores Nametables $412",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x412] = 0xA7
+				p.V = 0x2813
+			},
+		},
+		{
+			// Vertical: $2000 and $2800 are the first 1 KiB, $2400 and
+			// $2C00 the second.
+			name:  "writing at V $2412 with vertical mirroring stores Nametables $412",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Vertical},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x412] = 0xA7
+				p.V = 0x2413
+			},
+		},
+		{
+			name:  "writing at V $2812 with vertical mirroring stores Nametables $012",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Vertical},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x012] = 0xA7
+				p.V = 0x2813
+			},
+		},
+		{
+			// $3000-$3EFF mirrors $2000-$2EFF, so $3812 is $2812: with
+			// horizontal mirroring, the second 1 KiB.
+			name:  "writing at V $3812 mirrors $2812",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x412] = 0xA7
+				p.V = 0x3813
+			},
+		},
+		{
+			// $3412 is $2412: with horizontal mirroring, the first 1 KiB.
+			name:  "writing at V $3412 with horizontal mirroring mirrors $2412",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x012] = 0xA7
+				p.V = 0x3413
+			},
+		},
+		{
+			// $3000 is the first address of the mirror, and is $2000: with
+			// horizontal mirroring, the start of the first 1 KiB.
+			name:  "writing at V $3000 with horizontal mirroring stores Nametables $000",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3000, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x000] = 0xA7
+				p.V = 0x3001
+			},
+		},
+		{
+			// The PPU's address bus is 14 bits, so V bit 14 doesn't reach
+			// it: $4123 is $0123. V itself keeps bit 14; incrementing V
+			// past $3FFF gets there.
+			name:     "writing at V $4123 writes CHR $0123",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x4123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			reg:      7,
+			v:        0xA7,
+			want:     func(p *ppu.PPU) { p.V = 0x4124 },
+			wantCart: func(c *fakeCartridge) { c.CHR[0x0123] = 0xA7 },
+		},
+		{
+			// Dropping bit 14 makes $6412 $2412, a nametable address: with
+			// horizontal mirroring, the first 1 KiB.
+			name:  "writing at V $6412 with horizontal mirroring stores Nametables $012",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x6412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0xA7,
+			want: func(p *ppu.PPU) {
+				p.Nametables[0x012] = 0xA7
+				p.V = 0x6413
+			},
+		},
+	}
+	for _, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
+	}
+
+	reads := []readTest{
+		{
+			// A read returns the byte the previous read fetched, $56, and
+			// fetches the byte at V, $C3, for the next one.
+			name: "reading returns the buffer and loads the buffer from the nametable byte at V, adding 1 to V",
+			start: ppu.PPU{
+				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Nametables: [2048]byte{0x012: 0xC3},
+			},
+			cart:     fakeCartridge{Mirror: ppu.Horizontal},
+			reg:      7,
+			bits:     0xFF,
+			wantBits: 0x56,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0xC3
+				p.V = 0x2413
+			},
+		},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
+	}
+}
