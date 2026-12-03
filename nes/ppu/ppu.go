@@ -193,10 +193,20 @@ func (p *PPU) write(addr uint16, v byte) {
 // Ctrl bit 2 set by 32, the next row of nametable tiles.
 func (p *PPU) incrementV() {
 	var step uint16 = 1
+	a12Start := p.V
 	if p.Ctrl&ctrlVAddrIncrement != 0 {
 		step = 32
 	}
 	p.V += step
+	p.emitA12(a12Start)
+}
+
+func (p *PPU) emitA12(a12Start uint16) {
+	a12Start &= vA12
+	a12End := p.V & vA12
+	if a12End != a12Start {
+		p.cart.A12(a12End != 0, p.Dots)
+	}
 }
 
 // ReadRegister reads register reg, with the side effects the read has on the
@@ -253,10 +263,7 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 			a12Start := p.V & vA12
 			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
-			a12End := p.V & vA12
-			if a12End != a12Start {
-				p.cart.A12(a12End != 0, p.Dots)
-			}
+			p.emitA12(a12Start)
 		} else {
 			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
 		}
