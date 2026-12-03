@@ -125,16 +125,17 @@ func (p *PPU) Advance(dots int) {
 }
 
 func (p *PPU) nametableIndex(addr uint16) uint16 {
-	if p.cart.Mirroring() == Horizontal {
-		address := addr % nametableAddressSpaceStart
+	address := addr % nametableAddressSpaceStart
+	switch p.cart.Mirroring() {
+	case Horizontal:
 		address %= nametableSlots
 		if address < 2*nametableSize {
 			return address % nametableSize
 		}
 		return (address % nametableSize) + nametableSize
+	case Vertical:
+		address %= 2 * nametableSize
 	}
-	address := addr % nametableAddressSpaceStart
-	address %= 2 * nametableSize
 	return address
 }
 
@@ -156,13 +157,11 @@ func (p *PPU) write(addr uint16, v byte) {
 }
 
 func (p *PPU) incrementV() {
-	vIncrement := 1
-
+	var step uint16 = 1
 	if p.Ctrl&ctrlVAddrIncrement != 0 {
-		vIncrement = 32
+		step = 32
 	}
-
-	p.V += uint16(vIncrement)
+	p.V += step
 }
 
 // ReadRegister reads register reg, with the side effects the read has on the
@@ -175,7 +174,6 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		// NMI. It resets the write latch whether or not vblank was set.
 		p.W = false
 		var status byte
-
 		if p.VBlank {
 			p.VBlank = false
 			status = statusVBlank
