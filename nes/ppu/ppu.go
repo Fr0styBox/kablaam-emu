@@ -71,8 +71,9 @@ const (
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
 type PPU struct {
-	Scanline   int        // the Scanline of the next Dot to run, 0-261
-	Dot        int        // the next Dot to run on Scanline, 0-340
+	Scanline   int // the Scanline of the next Dot to run, 0-261
+	Dot        int // the next Dot to run on Scanline, 0-340
+	Dots       uint64
 	Frame      uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries
 	VBlank     bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
 	Ctrl       byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
@@ -132,6 +133,7 @@ func (p *PPU) Advance(dots int) {
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
 		p.Dot++
+		p.Dots++
 		if p.Dot >= dotsPerScanline {
 			p.Scanline++
 			p.Dot = 0

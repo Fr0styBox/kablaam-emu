@@ -56,6 +56,22 @@ func TestAdvance(t *testing.T) {
 			dots:  341 * 262,
 			want:  func(p *ppu.PPU) { p.Frame = 6 },
 		},
+		{
+			// Starting from 1000, not 0, so setting Dots to the Advance's
+			// count instead of adding it fails.
+			name:  "Advance adds its Dots to Dots",
+			start: ppu.PPU{Scanline: 100, Dot: 10, Frame: 5, Dots: 1000},
+			dots:  3,
+			want:  func(p *ppu.PPU) { p.Dot, p.Dots = 13, 1003 },
+		},
+		{
+			// 89342 is one Frame's 341×262 Dots: a count that resets with the
+			// Frame would end at 0 or 1 instead.
+			name:  "Dots keeps counting across a Frame wrap",
+			start: ppu.PPU{Scanline: 261, Dot: 340, Frame: 5, Dots: 89341},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot, p.Frame, p.Dots = 0, 0, 6, 89342 },
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })

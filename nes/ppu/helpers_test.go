@@ -17,15 +17,18 @@ type advanceTest struct {
 	name  string
 	start ppu.PPU
 	dots  int
-	want  func(p *ppu.PPU) // changes Advance should make to start
+	want  func(p *ppu.PPU) // changes Advance should make to start, besides Dots
 }
 
 // checkAdvance runs tt.start.Advance(tt.dots) and expects the PPU to end as
-// tt.start changed by tt.want, with every other field the same.
+// tt.start changed by tt.want, with every other field the same. Every Advance
+// adds its Dots to the running count, so checkAdvance expects that itself and
+// rows state only their other changes.
 func checkAdvance(t *testing.T, tt advanceTest) {
 	t.Helper()
 
 	want := tt.start
+	want.Dots += uint64(tt.dots)
 	tt.want(&want)
 
 	got := tt.start
