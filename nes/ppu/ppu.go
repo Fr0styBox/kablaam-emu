@@ -33,7 +33,10 @@ const (
 	ctrlNMIEnable = 0x80 // $2000 bit 7: NMI at the start of vblank
 	statusVBlank  = 0x80 // $2002 bit 7: vblank
 
-	nametableSelectClearMask = 0xC00
+	ctrlNametable   = 0x03                             // $2000 bits 0-1: the base nametable
+	tNametableShift = 10                               // where those bits sit in T
+	tNametable      = ctrlNametable << tNametableShift // $0C00: T bits 10-11
+
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
@@ -127,8 +130,7 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case CtrlRegister:
 		p.Ctrl = v
-		p.T &^= nametableSelectClearMask
-		p.T |= (uint16(v&0x3) << 10)
+		p.T = p.T&^tNametable | uint16(v&ctrlNametable)<<tNametableShift
 	case MaskRegister:
 		p.Mask = v
 	}
