@@ -128,3 +128,67 @@ func TestPPUSTATUS(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
 	}
 }
+
+func TestPPUSCROLL(t *testing.T) {
+	writes := []writeTest{
+		{
+			// $7B is %01111_011: coarse X 15 in bits 3-7, fine X 3 in bits
+			// 0-2. T starts with every bit set, so T bit 4 must clear and
+			// bits 5-14 must stay set. X starts at %100, so every bit of X
+			// must change.
+			name:  "first write stores bits 3-7 in T bits 0-4 and bits 0-2 in X, and sets w",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, V: 0x1234, T: 0x7FFF, X: 4, ReadBuffer: 0x56},
+			reg:   5,
+			v:     0x7B,
+			want: func(p *ppu.PPU) {
+				p.T = 0x7FEF
+				p.X = 3
+				p.W = true
+			},
+		},
+		{
+			// $AF is %10101_111: coarse Y %10101 in bits 3-7, fine Y 7 in
+			// bits 0-2. T starts with only bits 0-4 and 10-11 set, which
+			// must stay set. The two fields differ, so swapping them fails.
+			name:  "second write stores bits 0-2 in T bits 12-14 and bits 3-7 in T bits 5-9, and clears w",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x0C1F, X: 4, ReadBuffer: 0x56},
+			reg:   5,
+			v:     0xAF,
+			want: func(p *ppu.PPU) {
+				p.T = 0x7EBF // $0C1F | fine Y 7<<12 | coarse Y %10101<<5
+				p.W = false
+			},
+		},
+		{
+			// $50 is %01010_000: coarse Y %01010, fine Y 0, the bits the
+			// row above leaves clear. T starts with every bit set, so the
+			// fine Y and coarse Y bits written as 0 must clear.
+			name:  "second write clears the T bits it doesn't set",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x7FFF, X: 4, ReadBuffer: 0x56},
+			reg:   5,
+			v:     0x50,
+			want: func(p *ppu.PPU) {
+				p.T = 0x0D5F // $0C1F | coarse Y %01010<<5
+				p.W = false
+			},
+		},
+	}
+	for _, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
+	}
+
+	reads := []readTest{
+		{
+			// $2005 is write-only: what a read returns is open bus, not
+			// checked here. W starts set: unlike a $2002 read, this read
+			// must not reset it.
+			name:  "reading register 5 changes nothing",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x7FFF, X: 4, ReadBuffer: 0x56},
+			reg:   5,
+			want:  func(p *ppu.PPU) {},
+		},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
+	}
+}
