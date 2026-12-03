@@ -37,3 +37,6 @@ go.work.sum
 
 # Fetched test data (go run ./cmd/fetchtestdata)
 testdata/cache/
+
+# Delve debug binaries left by VS Code
+__debug_bin*

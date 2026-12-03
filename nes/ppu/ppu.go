@@ -2,10 +2,10 @@
 // Scanline and Dot time, and the Console drives it 3 Dots per CPU cycle
 // (ADR 0002). The CPU reaches it through eight registers, and its NMI output
 // signals vblank to the CPU. The PPU has its own 14-bit address space: CHR on
-// the cartridge, reached through Cartridge, and the nametables, which the
-// PPU holds itself (ADR 0003). It tells the cartridge each change of A12, the
-// address line that selects the pattern table, for MMC3's Scanline counter
-// (ADR 0005).
+// the cartridge, reached through Cartridge, and the nametables and palette
+// RAM, which the PPU holds itself (ADR 0003). It tells the cartridge each
+// change of A12, the address line that selects the pattern table, for MMC3's
+// Scanline counter (ADR 0005).
 package ppu
 
 // Register numbers one of the PPU's eight registers, 0-7: CtrlRegister is
@@ -50,6 +50,15 @@ const (
 
 	addressSpaceSize = 0x4000 // the address bus is 14 bits, so V bit 14 doesn't reach memory
 
+	// Palette RAM: 32 entries from $3F00, repeated up to $3FFF. An entry's
+	// index holds the half in bit 4, the palette in bits 2-3 and the colour
+	// in bits 0-1.
+	paletteRAMStart  = 0x3F00 // the nametables are below, palette RAM from here
+	paletteColorBits = 0x3F   // an entry holds 6 bits, a colour from the 64 the PPU can draw
+	paletteSize      = 32     // entries; $3F20-$3FFF repeats them
+	colorsPerPalette = 4
+	paletteSprites   = 0x10 // index bit 4: the sprite palettes, $10-$1F
+
 	// $2005 (PPUSCROLL). The first write is X: coarse X goes to T bits 0-4,
 	// where it needs no shift, and fine X to X. The second is Y: coarse Y
 	// goes to T bits 5-9 and fine Y to T bits 12-14.
@@ -87,6 +96,7 @@ type PPU struct {
 	X          byte       // fine X scroll, 0-7, from the first $2005 write
 	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
 	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
+	Palette    [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
 
 	cart Cartridge // set by Connect
 }
@@ -176,23 +186,42 @@ func (p *PPU) nametableIndex(addr uint16) uint16 {
 	return address
 }
 
+// paletteIndex maps addr, a palette address in $3F00-$3FFF, to its entry in
+// Palette. $3F00 is a multiple of the 32 entries, so the low 5 bits are the
+// index. Colour 0 of each sprite palette is transparent and never drawn, so
+// it has no byte of its own: clearing bit 4 sends it to colour 0 of the
+// matching background palette.
+func paletteIndex(addr uint16) uint16 {
+	address := addr % paletteSize
+	if address%colorsPerPalette == 0 {
+		address &^= paletteSprites
+	}
+	return address
+}
+
 // read and write reach the PPU's address space: CHR below $2000, the
-// nametables above it. Palette RAM, from $3F00, isn't here yet.
+// nametables from there, and palette RAM from $3F00. addr must already be
+// in the 14 bits of the address space; the callers drop V's bit 14.
 
 func (p *PPU) read(addr uint16) byte {
-	addr %= addressSpaceSize
-	if addr < nametableAddressSpaceStart {
+	switch {
+	case addr < nametableAddressSpaceStart:
 		return p.cart.ReadCHR(addr)
+	case addr < paletteRAMStart:
+		return p.Nametables[p.nametableIndex(addr)]
+	default:
+		return p.Palette[paletteIndex(addr)]
 	}
-	return p.Nametables[p.nametableIndex(addr)]
 }
 
 func (p *PPU) write(addr uint16, v byte) {
-	addr %= addressSpaceSize
-	if addr < nametableAddressSpaceStart {
+	switch {
+	case addr < nametableAddressSpaceStart:
 		p.cart.WriteCHR(addr, v)
-	} else {
+	case addr < paletteRAMStart:
 		p.Nametables[p.nametableIndex(addr)] = v
+	default:
+		p.Palette[paletteIndex(addr)] = v & paletteColorBits
 	}
 }
 
@@ -237,9 +266,18 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		return status
 	case DataRegister:
 		// The read is buffered: it returns what the previous read fetched,
-		// and fetches the byte at V for the next one.
+		// and fetches the byte at V for the next one. Palette RAM is inside
+		// the PPU, so a palette read returns its entry at once. The fetch
+		// still goes out on the external bus, where the nametable RAM
+		// ignores A12, so the buffer takes the nametable byte at V - $1000.
 		value := p.ReadBuffer
-		p.ReadBuffer = p.read(p.V)
+		addr := p.V % addressSpaceSize
+		if addr >= paletteRAMStart {
+			value = p.read(addr)
+			p.ReadBuffer = p.read(addr &^ vA12)
+		} else {
+			p.ReadBuffer = p.read(addr)
+		}
 		p.incrementV()
 		return value
 	}
@@ -281,7 +319,8 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		}
 		p.W = !p.W
 	case DataRegister:
-		p.write(p.V, v)
+		addr := p.V % addressSpaceSize
+		p.write(addr, v)
 		p.incrementV()
 	}
 }

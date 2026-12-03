@@ -453,6 +453,76 @@ func TestPPUDATA(t *testing.T) {
 				p.V = 0x6413
 			},
 		},
+		{
+			// Palette RAM starts at $3F00, so $3F05 is entry $05. The write
+			// changes $15 to $2A, setting bits 1, 3 and 5 and clearing bits
+			// 0, 2 and 4. It goes to palette RAM only: the nametable byte
+			// under $3F05 stays as it was, which the whole-struct compare
+			// checks.
+			name:  "writing at V $3F05 stores Palette $05 and adds 1 to V",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F05, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x05: 0x15}},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0x2A,
+			want: func(p *ppu.PPU) {
+				p.Palette[0x05] = 0x2A
+				p.V = 0x3F06
+			},
+		},
+		{
+			// Palette RAM is 6 bits wide, so $D5 is stored as $15. Against
+			// the start value $2A, this sets bits 0, 2 and 4 and clears bits
+			// 1, 3 and 5, the opposite of the row above. Entry $1E also needs
+			// index bit 4, so a 4-bit index fails.
+			name:  "writing $D5 at V $3F1E stores $15, only bits 0-5",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1E, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x1E: 0x2A}},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0xD5,
+			want: func(p *ppu.PPU) {
+				p.Palette[0x1E] = 0x15
+				p.V = 0x3F1F
+			},
+		},
+		{
+			// The 32 bytes repeat up to $3FFF, so $3FF7 is entry $17. $17
+			// isn't one of the entries $3F10-$3F1C share with $3F00-$3F0C.
+			name:  "writing at V $3FF7 mirrors $3F17",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3FF7, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x17: 0x03}},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0x2C,
+			want: func(p *ppu.PPU) {
+				p.Palette[0x17] = 0x2C
+				p.V = 0x3FF8
+			},
+		},
+		{
+			// $3F10 is the same byte as $3F00, so the write lands in entry
+			// $00. Entry $10 starts with its own value, which must stay.
+			name:  "writing at V $3F10 stores Palette $00",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F10, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x00: 0x0F, 0x10: 0x21}},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0x31,
+			want: func(p *ppu.PPU) {
+				p.Palette[0x00] = 0x31
+				p.V = 0x3F11
+			},
+		},
+		{
+			// $3F1C is the same byte as $3F0C, so a case for $3F10 alone
+			// fails here.
+			name:  "writing at V $3F1C stores Palette $0C",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1C, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x0C: 0x1A, 0x1C: 0x07}},
+			cart:  fakeCartridge{Mirror: ppu.Horizontal},
+			reg:   7,
+			v:     0x26,
+			want: func(p *ppu.PPU) {
+				p.Palette[0x0C] = 0x26
+				p.V = 0x3F1D
+			},
+		},
 	}
 	for _, tt := range writes {
 		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
@@ -531,6 +601,78 @@ func TestPPUDATA(t *testing.T) {
 			want: func(p *ppu.PPU) {
 				p.ReadBuffer = 0x4B
 				p.V = 0x1235
+			},
+		},
+		{
+			// A palette read isn't buffered: it returns entry $05, $2B, at
+			// once, not the buffer's $56. The buffer still takes a byte, the
+			// nametable byte under the palette: $3F05 - $1000 is $2F05,
+			// which horizontal mirroring puts at Nametables $705. Bits 6-7
+			// are open bus, a Landmark, so only bits 0-5 are checked.
+			name: "reading at V $3F05 returns Palette $05 at once and loads the buffer from the nametable byte at V $2F05, adding 1 to V",
+			start: ppu.PPU{
+				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F05, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Nametables: [2048]byte{0x705: 0xC3},
+				Palette:    [32]byte{0x05: 0x2B},
+			},
+			cart:     fakeCartridge{Mirror: ppu.Horizontal},
+			reg:      7,
+			bits:     0x3F,
+			wantBits: 0x2B,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0xC3
+				p.V = 0x3F06
+			},
+		},
+		{
+			// $3F1C is the same byte as $3F0C, so the read returns entry
+			// $0C's $1B, not entry $1C's $2D. The buffer takes $2F1C,
+			// Nametables $71C.
+			name: "reading at V $3F1C returns Palette $0C",
+			start: ppu.PPU{
+				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1C, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Nametables: [2048]byte{0x71C: 0x9E},
+				Palette:    [32]byte{0x0C: 0x1B, 0x1C: 0x2D},
+			},
+			cart:     fakeCartridge{Mirror: ppu.Horizontal},
+			reg:      7,
+			bits:     0x3F,
+			wantBits: 0x1B,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0x9E
+				p.V = 0x3F1D
+			},
+		},
+		{
+			// The 32 bytes repeat up to $3FFF, so $3FF7 is entry $17. The
+			// buffer takes $2FF7, Nametables $7F7.
+			name: "reading at V $3FF7 returns Palette $17",
+			start: ppu.PPU{
+				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3FF7, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Nametables: [2048]byte{0x7F7: 0x4D},
+				Palette:    [32]byte{0x17: 0x39},
+			},
+			cart:     fakeCartridge{Mirror: ppu.Horizontal},
+			reg:      7,
+			bits:     0x3F,
+			wantBits: 0x39,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0x4D
+				p.V = 0x3FF8
+			},
+		},
+		{
+			// V bit 14 doesn't reach memory, so $4123 is CHR $0123, not
+			// palette RAM: the read is buffered like any CHR read.
+			name:     "reading at V $4123 is buffered, as at $0123",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x4123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:     fakeCartridge{CHR: [0x2000]byte{0x0123: 0xC3}},
+			reg:      7,
+			bits:     0xFF,
+			wantBits: 0x56,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0xC3
+				p.V = 0x4124
 			},
 		},
 	}
