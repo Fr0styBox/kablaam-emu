@@ -3,7 +3,9 @@
 // (ADR 0002). The CPU reaches it through eight registers, and its NMI output
 // signals vblank to the CPU. The PPU has its own 14-bit address space: CHR on
 // the cartridge, reached through Cartridge, and the nametables, which the
-// PPU holds itself (ADR 0003).
+// PPU holds itself (ADR 0003). It tells the cartridge each change of A12, the
+// address line that selects the pattern table, for MMC3's Scanline counter
+// (ADR 0005).
 package ppu
 
 // Register numbers one of the PPU's eight registers, 0-7: CtrlRegister is
@@ -65,7 +67,7 @@ const (
 	tLowByte   = 0xFF
 	tHighShift = 8
 	tHigh      = 0x7F << tHighShift // $7F00: T bits 8-14; the first write clears bit 14, which it can't supply
-	vA12       = 0x1000
+	vA12       = 0x1000             // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
@@ -108,6 +110,11 @@ const (
 // it; the Console adapts the real Mapper to it, and tests use a fake. CHR
 // addresses are $0000-$1FFF. The PPU asks for Mirroring on every nametable
 // access, so a Mapper that changes it at run time is followed at once.
+//
+// A12 reports a change of the A12 line: its new level, and the PPU's Dots
+// when it changed. The PPU calls it only on a change, and knows nothing of
+// what the cartridge does with it; MMC3 counts Scanlines on its rising edges,
+// and other Mappers ignore it (ADR 0005).
 type Cartridge interface {
 	ReadCHR(addr uint16) uint8
 	WriteCHR(addr uint16, v uint8)
@@ -115,8 +122,8 @@ type Cartridge interface {
 	A12(high bool, dot uint64)
 }
 
-// Connect attaches the cartridge the PPU reaches CHR and Mirroring through.
-// Call it before any $2007 access.
+// Connect attaches the cartridge the PPU reaches CHR and Mirroring through,
+// and reports A12 to. Call it before any $2006 or $2007 access.
 func (p *PPU) Connect(cart Cartridge) { p.cart = cart }
 
 // Advance runs the PPU for dots Dots, one at a time, so that every event
@@ -190,7 +197,8 @@ func (p *PPU) write(addr uint16, v byte) {
 }
 
 // incrementV moves V on after a $2007 access: by 1, the next byte, or with
-// Ctrl bit 2 set by 32, the next row of nametable tiles.
+// Ctrl bit 2 set by 32, the next row of nametable tiles. A step can carry
+// into bit 12 or out of it, so it reports A12.
 func (p *PPU) incrementV() {
 	var step uint16 = 1
 	if p.Ctrl&ctrlVAddrIncrement != 0 {
@@ -201,6 +209,9 @@ func (p *PPU) incrementV() {
 	p.reportA12(oldV)
 }
 
+// reportA12 tells the cartridge A12's new level, with Dots, when V moving on
+// from oldV changed bit 12. Only changes are reported (ADR 0005). Rendering
+// doesn't drive A12 yet: while it does, A12 will follow the fetches, not V.
 func (p *PPU) reportA12(oldV uint16) {
 	a12Start := oldV & vA12
 	a12End := p.V & vA12
@@ -258,7 +269,8 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		p.W = !p.W
 	case AddressRegister:
 		// Two writes, high part then low byte, toggling W. Only the second
-		// changes V, so the address takes effect whole.
+		// changes V, so the address takes effect whole, and only the second
+		// can move A12.
 		if p.W {
 			oldV := p.V
 			p.T = p.T&^tLowByte | uint16(v)
