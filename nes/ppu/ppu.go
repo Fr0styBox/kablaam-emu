@@ -193,10 +193,10 @@ func (p *PPU) write(addr uint16, v byte) {
 // Ctrl bit 2 set by 32, the next row of nametable tiles.
 func (p *PPU) incrementV() {
 	var step uint16 = 1
-	oldV := p.V
 	if p.Ctrl&ctrlVAddrIncrement != 0 {
 		step = 32
 	}
+	oldV := p.V
 	p.V += step
 	p.reportA12(oldV)
 }
