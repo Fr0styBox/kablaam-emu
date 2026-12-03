@@ -50,6 +50,10 @@ const (
 
 	addressSpaceSize = 0x4000 // the address bus is 14 bits, so V bit 14 doesn't reach memory
 
+	paletteRamStart   = 0x3F00
+	paletteMask       = 0x3F
+	palettesPerRepeat = 32
+
 	// $2005 (PPUSCROLL). The first write is X: coarse X goes to T bits 0-4,
 	// where it needs no shift, and fine X to X. The second is Y: coarse Y
 	// goes to T bits 5-9 and fine Y to T bits 12-14.
@@ -87,6 +91,7 @@ type PPU struct {
 	X          byte       // fine X scroll, 0-7, from the first $2005 write
 	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
 	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
+	Palette    [32]byte
 
 	cart Cartridge // set by Connect
 }
@@ -176,23 +181,39 @@ func (p *PPU) nametableIndex(addr uint16) uint16 {
 	return address
 }
 
+func (p *PPU) paletteIndex(addr uint16) uint16 {
+	address := (addr % paletteRamStart) % palettesPerRepeat
+	if address%4 == 0 {
+		address &^= 0x10
+	}
+	return address
+}
+
 // read and write reach the PPU's address space: CHR below $2000, the
 // nametables above it. Palette RAM, from $3F00, isn't here yet.
 
 func (p *PPU) read(addr uint16) byte {
 	addr %= addressSpaceSize
-	if addr < nametableAddressSpaceStart {
+	switch {
+	case addr < nametableAddressSpaceStart:
 		return p.cart.ReadCHR(addr)
+	case addr < paletteRamStart:
+		return p.Nametables[p.nametableIndex(addr)]
+	default:
+		return p.Palette[p.paletteIndex(addr)]
 	}
-	return p.Nametables[p.nametableIndex(addr)]
 }
 
 func (p *PPU) write(addr uint16, v byte) {
 	addr %= addressSpaceSize
-	if addr < nametableAddressSpaceStart {
+	switch {
+	case addr < nametableAddressSpaceStart:
 		p.cart.WriteCHR(addr, v)
-	} else {
+	case addr < paletteRamStart:
 		p.Nametables[p.nametableIndex(addr)] = v
+	default:
+		p.Palette[p.paletteIndex(addr)] = v & paletteMask
+
 	}
 }
 
@@ -239,7 +260,12 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		// The read is buffered: it returns what the previous read fetched,
 		// and fetches the byte at V for the next one.
 		value := p.ReadBuffer
-		p.ReadBuffer = p.read(p.V)
+		if p.V >= paletteRamStart {
+			value = p.read(p.V)
+			p.ReadBuffer = p.read(p.V &^ vA12)
+		} else {
+			p.ReadBuffer = p.read(p.V)
+		}
 		p.incrementV()
 		return value
 	}
