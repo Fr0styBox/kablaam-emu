@@ -39,11 +39,23 @@ func checkAdvance(t *testing.T, tt advanceTest) {
 }
 
 // fakeCartridge stands in for the PPU's cartridge: 8 KiB of CHR at
-// $0000-$1FFF, and a fixed nametable layout. It is comparable, so a test can
-// check its whole state after a call.
+// $0000-$1FFF, a fixed nametable layout, and a record of the A12 reports. It
+// is comparable, so a test can check its whole state after a call.
 type fakeCartridge struct {
 	CHR    [0x2000]byte
 	Mirror ppu.Mirroring
+
+	// The A12 reports: how many came, and the arguments of the last one. A
+	// register call reports at most once, so the last is the only one.
+	A12Calls int
+	A12High  bool
+	A12Dot   uint64
+}
+
+func (c *fakeCartridge) A12(high bool, dot uint64) {
+	c.A12Calls++
+	c.A12High = high
+	c.A12Dot = dot
 }
 
 func (c *fakeCartridge) ReadCHR(addr uint16) uint8 {

@@ -211,15 +211,71 @@ func TestPPUADDR(t *testing.T) {
 		},
 		{
 			// $5A is the complement of T's low byte $A5, so every low bit
-			// changes. T's high part $35 must stay, and V ($2BCD) shares
-			// no byte with the result.
+			// changes. T's high part $35 must stay, and V ($3BCD) shares
+			// no byte with the result. V bit 12 is set before and after,
+			// so A12 doesn't change.
 			name:  "second write stores the byte in T's low byte, copies T to V, and clears w",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2BCD, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3BCD, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			reg:   6,
 			v:     0x5A,
 			want: func(p *ppu.PPU) {
 				p.T = 0x355A
 				p.V = 0x355A
+				p.W = false
+			},
+		},
+		{
+			// V goes from $0BCD to $155A: bit 12 rises, so A12 goes high.
+			name:  "second write that sets V bit 12 reports A12 high with Dots",
+			start: ppu.PPU{Dots: 5000, W: true, V: 0x0BCD, T: 0x15A5},
+			reg:   6,
+			v:     0x5A,
+			want: func(p *ppu.PPU) {
+				p.T = 0x155A
+				p.V = 0x155A
+				p.W = false
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dot = 1, true, 5000 },
+		},
+		{
+			// V goes from $1BCD to $055A: bit 12 falls, so A12 goes low. The
+			// fake starts with a high report on record, so a call that
+			// leaves A12High alone still fails.
+			name:  "second write that clears V bit 12 reports A12 low with Dots",
+			start: ppu.PPU{Dots: 7777, W: true, V: 0x1BCD, T: 0x05A5},
+			cart:  fakeCartridge{A12Calls: 3, A12High: true, A12Dot: 1234},
+			reg:   6,
+			v:     0x5A,
+			want: func(p *ppu.PPU) {
+				p.T = 0x055A
+				p.V = 0x055A
+				p.W = false
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dot = 4, false, 7777 },
+		},
+		{
+			// $15 sets T bit 12, but V ($0BCD) keeps bit 12 clear, and A12
+			// follows V, so there is nothing to report until the second
+			// write.
+			name:  "first write that sets T bit 12 reports nothing",
+			start: ppu.PPU{Dots: 1357, V: 0x0BCD, T: 0x05A5},
+			reg:   6,
+			v:     0x15,
+			want: func(p *ppu.PPU) {
+				p.T = 0x15A5
+				p.W = true
+			},
+		},
+		{
+			// V goes from $1BCD to $155A: bit 12 stays set, so there is no
+			// change to report.
+			name:  "second write that leaves V bit 12 high reports nothing",
+			start: ppu.PPU{Dots: 2468, W: true, V: 0x1BCD, T: 0x15A5},
+			reg:   6,
+			v:     0x5A,
+			want: func(p *ppu.PPU) {
+				p.T = 0x155A
+				p.V = 0x155A
 				p.W = false
 			},
 		},
