@@ -51,7 +51,7 @@ const (
 	addressSpaceSize = 0x4000 // the address bus is 14 bits, so V bit 14 doesn't reach memory
 
 	paletteRAMStart  = 0x3F00
-	paletteMask      = 0x3F
+	paletteColorBits = 0x3F
 	paletteSize      = 32
 	colorsPerPalette = 4
 	paletteSprites   = 0x10
@@ -195,7 +195,6 @@ func paletteIndex(addr uint16) uint16 {
 // nametables above it. Palette RAM, from $3F00, isn't here yet.
 
 func (p *PPU) read(addr uint16) byte {
-	addr %= addressSpaceSize
 	switch {
 	case addr < nametableAddressSpaceStart:
 		return p.cart.ReadCHR(addr)
@@ -207,14 +206,13 @@ func (p *PPU) read(addr uint16) byte {
 }
 
 func (p *PPU) write(addr uint16, v byte) {
-	addr %= addressSpaceSize
 	switch {
 	case addr < nametableAddressSpaceStart:
 		p.cart.WriteCHR(addr, v)
 	case addr < paletteRAMStart:
 		p.Nametables[p.nametableIndex(addr)] = v
 	default:
-		p.Palette[paletteIndex(addr)] = v & paletteMask
+		p.Palette[paletteIndex(addr)] = v & paletteColorBits
 	}
 }
 
@@ -261,11 +259,12 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		// The read is buffered: it returns what the previous read fetched,
 		// and fetches the byte at V for the next one.
 		value := p.ReadBuffer
-		if p.V%addressSpaceSize >= paletteRAMStart {
-			value = p.read(p.V)
-			p.ReadBuffer = p.read(p.V &^ vA12)
+		addr := p.V % addressSpaceSize
+		if addr >= paletteRAMStart {
+			value = p.read(addr)
+			p.ReadBuffer = p.read(addr &^ vA12)
 		} else {
-			p.ReadBuffer = p.read(p.V)
+			p.ReadBuffer = p.read(addr)
 		}
 		p.incrementV()
 		return value
@@ -308,7 +307,8 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		}
 		p.W = !p.W
 	case DataRegister:
-		p.write(p.V, v)
+		addr := p.V % addressSpaceSize
+		p.write(addr, v)
 		p.incrementV()
 	}
 }
