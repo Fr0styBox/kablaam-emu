@@ -1,6 +1,7 @@
 package ppu_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/internal/testdiff"
@@ -34,29 +35,78 @@ func checkAdvance(t *testing.T, tt advanceTest) {
 	}
 }
 
-// writeTest is one table row for a register write: a starting PPU, one
-// WriteRegister, and the expected result.
-type writeTest struct {
-	name  string
-	start ppu.PPU
-	reg   ppu.Register // register number, 0-7
-	v     byte         // the byte written
-	want  func(p *ppu.PPU)
+// fakeCartridge stands in for the PPU's cartridge: 8 KiB of CHR at
+// $0000-$1FFF, and a fixed nametable layout. It is comparable, so a test can
+// check its whole state after a call.
+type fakeCartridge struct {
+	CHR    [0x2000]byte
+	Mirror ppu.Mirroring
 }
 
-// checkWrite runs tt.start.WriteRegister(tt.reg, tt.v) and expects the PPU to
-// end as tt.start changed by tt.want, with every other field the same.
+func (c *fakeCartridge) ReadCHR(addr uint16) uint8 {
+	checkCHRAddr(addr)
+	return c.CHR[addr]
+}
+
+func (c *fakeCartridge) WriteCHR(addr uint16, v uint8) {
+	checkCHRAddr(addr)
+	c.CHR[addr] = v
+}
+
+func (c *fakeCartridge) Mirroring() ppu.Mirroring { return c.Mirror }
+
+// checkCHRAddr panics, naming the address, when the PPU asks the cartridge
+// for one outside the pattern tables. The fake has no *testing.T to report
+// through, and the panic still fails the test.
+func checkCHRAddr(addr uint16) {
+	if addr > 0x1FFF {
+		panic(fmt.Sprintf("fakeCartridge: CHR address $%04X is outside $0000-$1FFF", addr))
+	}
+}
+
+// checkCart expects the cartridge got to equal start changed by wantCart, or
+// unchanged when wantCart is nil.
+func checkCart(t *testing.T, got, start fakeCartridge, wantCart func(c *fakeCartridge)) {
+	t.Helper()
+
+	want := start
+	if wantCart != nil {
+		wantCart(&want)
+	}
+	if got != want {
+		t.Errorf("cartridge mismatch:\n%s", diff(got, want))
+	}
+}
+
+// writeTest is one table row for a register write: a starting PPU and
+// cartridge, one WriteRegister, and the expected result.
+type writeTest struct {
+	name     string
+	start    ppu.PPU
+	cart     fakeCartridge // the cartridge connected to start
+	reg      ppu.Register  // register number, 0-7
+	v        byte          // the byte written
+	want     func(p *ppu.PPU)
+	wantCart func(c *fakeCartridge) // changes to cart; nil for none
+}
+
+// checkWrite runs tt.start.WriteRegister(tt.reg, tt.v) with tt.cart connected
+// and expects the PPU to end as tt.start changed by tt.want, and the cartridge
+// as tt.cart changed by tt.wantCart, with every other field the same.
 func checkWrite(t *testing.T, tt writeTest) {
 	t.Helper()
 
-	want := tt.start
+	cart := tt.cart
+	got := tt.start
+	got.Connect(&cart)
+	want := got // connected to the same cartridge, so the wiring compares equal
 	tt.want(&want)
 
-	got := tt.start
 	got.WriteRegister(tt.reg, tt.v)
 	if got != want {
 		t.Errorf("WriteRegister(%d, $%02X) mismatch:\n%s", tt.reg, tt.v, diff(got, want))
 	}
+	checkCart(t, cart, tt.cart, tt.wantCart)
 }
 
 // nmiTest is one table row for the NMI output: a starting PPU, the calls to
@@ -81,30 +131,36 @@ func checkNMI(t *testing.T, tt nmiTest) {
 	}
 }
 
-// readTest is one table row for a register read: a starting PPU, one
-// ReadRegister, the expected returned byte and the expected result.
+// readTest is one table row for a register read: a starting PPU and
+// cartridge, one ReadRegister, the expected returned byte and the expected
+// result.
 //
 // Only the returned bits set in bits are checked, so a row pins the bits its
 // Unit defines and leaves the rest (open bus, say) free. bits 0 checks none.
 type readTest struct {
 	name     string
 	start    ppu.PPU
-	reg      ppu.Register // register number, 0-7
-	bits     byte         // which bits of the returned byte to check
-	wantBits byte         // their expected values; bits outside bits must be 0
+	cart     fakeCartridge // the cartridge connected to start
+	reg      ppu.Register  // register number, 0-7
+	bits     byte          // which bits of the returned byte to check
+	wantBits byte          // their expected values; bits outside bits must be 0
 	want     func(p *ppu.PPU)
+	wantCart func(c *fakeCartridge) // changes to cart; nil for none
 }
 
-// checkRead runs tt.start.ReadRegister(tt.reg) and expects the checked bits of
-// the result to equal tt.wantBits, and the PPU to end as tt.start changed by
-// tt.want, with every other field the same.
+// checkRead runs tt.start.ReadRegister(tt.reg) with tt.cart connected and
+// expects the checked bits of the result to equal tt.wantBits, the PPU to end
+// as tt.start changed by tt.want, and the cartridge as tt.cart changed by
+// tt.wantCart, with every other field the same.
 func checkRead(t *testing.T, tt readTest) {
 	t.Helper()
 
-	want := tt.start
+	cart := tt.cart
+	got := tt.start
+	got.Connect(&cart)
+	want := got // connected to the same cartridge, so the wiring compares equal
 	tt.want(&want)
 
-	got := tt.start
 	v := got.ReadRegister(tt.reg)
 	if v&tt.bits != tt.wantBits {
 		t.Errorf("ReadRegister(%d) = $%02X; bits $%02X are $%02X, want $%02X",
@@ -113,4 +169,5 @@ func checkRead(t *testing.T, tt readTest) {
 	if got != want {
 		t.Errorf("ReadRegister(%d) mismatch:\n%s", tt.reg, diff(got, want))
 	}
+	checkCart(t, cart, tt.cart, tt.wantCart)
 }

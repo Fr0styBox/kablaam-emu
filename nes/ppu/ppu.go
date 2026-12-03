@@ -1,7 +1,9 @@
 // Package ppu emulates the NES's 2C02 picture processing unit. It keeps exact
 // Scanline and Dot time, and the Console drives it 3 Dots per CPU cycle
 // (ADR 0002). The CPU reaches it through eight registers, and its NMI output
-// signals vblank to the CPU.
+// signals vblank to the CPU. The PPU has its own 14-bit address space: CHR on
+// the cartridge, reached through Cartridge, and the nametables, which the
+// PPU holds itself (ADR 0003).
 package ppu
 
 // Register numbers one of the PPU's eight registers, 0-7: CtrlRegister is
@@ -30,22 +32,89 @@ const (
 	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
 
 	// Register bits.
-	statusVBlank  = 0x80 // $2002 bit 7: vblank
-	ctrlNMIEnable = 0x80 // $2000 bit 7: NMI at the start of vblank
+	ctrlVAddrIncrement = 0x4  // $2000 bit 2: a $2007 access adds 32 to V, not 1
+	ctrlNMIEnable      = 0x80 // $2000 bit 7: NMI at the start of vblank
+	statusVBlank       = 0x80 // $2002 bit 7: vblank
+
+	// The PPU's address space. A mask on a written byte is named for its
+	// register (ctrl, scroll, addr), a mask on T for the field it fills in
+	// T, with the shift between them.
+	ctrlNametable              = 0x03                             // $2000 bits 0-1: the base nametable
+	tNametableShift            = 10                               // where those bits sit in T
+	tNametable                 = ctrlNametable << tNametableShift // $0C00: T bits 10-11
+	nametableAddressSpaceStart = 0x2000                           // CHR is below, the nametables from here
+	nametableSize              = 0x400                            // one nametable slot, 1 KiB
+	nametableSlots             = nametableSize * 4                // $1000: the slots at $2000-$2FFF, which $3000-$3EFF repeats
+
+	addressSpaceSize = 0x4000 // the address bus is 14 bits, so V bit 14 doesn't reach memory
+
+	// $2005 (PPUSCROLL). The first write is X: coarse X goes to T bits 0-4,
+	// where it needs no shift, and fine X to X. The second is Y: coarse Y
+	// goes to T bits 5-9 and fine Y to T bits 12-14.
+	scrollCoarse      = 0x1F // the coarse scroll, in tiles, once shifted down
+	scrollCoarseShift = 3    // bits 3-7 hold the coarse scroll
+	scrollFine        = 0x07 // bits 0-2: the fine scroll, in pixels
+	tCoarseYShift     = 5
+	tCoarseY          = scrollCoarse << tCoarseYShift // $03E0: T bits 5-9
+	tFineYShift       = 12
+	tFineY            = scrollFine << tFineYShift // $7000: T bits 12-14
+
+	// $2006 (PPUADDR). The first write is the high part, the second the low
+	// byte.
+	addrHigh   = 0x3F // bits 0-5 of the first write: an address's high 6 bits
+	tLowByte   = 0xFF
+	tHighShift = 8
+	tHigh      = 0x7F << tHighShift // $7F00: T bits 8-14; the first write clears bit 14, which it can't supply
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
 type PPU struct {
-	Scanline int    // the Scanline of the next Dot to run, 0-261
-	Dot      int    // the next Dot to run on Scanline, 0-340
-	Frame    uint64 // Frames completed; the Test-ROM harness watches it for Frame boundaries
-	VBlank   bool   // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
-	Ctrl     byte   // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
-	Mask     byte   // the last byte written to $2001 (PPUMASK)
-	W        bool   // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
+	Scanline   int        // the Scanline of the next Dot to run, 0-261
+	Dot        int        // the next Dot to run on Scanline, 0-340
+	Frame      uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries
+	VBlank     bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
+	Ctrl       byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
+	Mask       byte       // the last byte written to $2001 (PPUMASK)
+	W          bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
+	V          uint16     // the current VRAM address, 15 bits: where the next $2007 access goes
+	T          uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, and the second $2006 write copies it to V
+	X          byte       // fine X scroll, 0-7, from the first $2005 write
+	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
+	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
+
+	cart Cartridge // set by Connect
 }
+
+// Mirroring is how the cartridge wires the PPU's 2 KiB of nametable memory
+// into its four nametable slots, $2000, $2400, $2800 and $2C00. It is the
+// PPU's own type, since the PPU can't name the cartridge package's (ADR 0003).
+type Mirroring int
+
+const (
+	// Horizontal shares one nametable between $2000 and $2400 and the
+	// other between $2800 and $2C00. It is the zero value, matching iNES
+	// flag 6 bit 0 = 0.
+	Horizontal Mirroring = iota
+	// Vertical shares one nametable between $2000 and $2800 and the
+	// other between $2400 and $2C00.
+	Vertical
+)
+
+// Cartridge is the PPU's view of the cartridge (ADR 0003). The PPU declares
+// it; the Console adapts the real Mapper to it, and tests use a fake. CHR
+// addresses are $0000-$1FFF. The PPU asks for Mirroring on every nametable
+// access, so a Mapper that changes it at run time is followed at once.
+type Cartridge interface {
+	ReadCHR(addr uint16) uint8
+	WriteCHR(addr uint16, v uint8)
+	Mirroring() Mirroring
+}
+
+// Connect attaches the cartridge the PPU reaches CHR and Mirroring through.
+// Call it before any $2007 access.
+func (p *PPU) Connect(cart Cartridge) { p.cart = cart }
 
 // Advance runs the PPU for dots Dots, one at a time, so that every event
 // fires on its own Dot even when one call spans many, as an OAM DMA stall
@@ -74,6 +143,58 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
+// nametableIndex maps addr, a nametable address in $2000-$3EFF, to its byte
+// in Nametables. $3000-$3EFF repeats $2000-$2EFF, and the cartridge's
+// Mirroring decides which slots share each 1 KiB. A Mirroring with no case
+// here gives an index out of range, so a missing layout fails at once.
+func (p *PPU) nametableIndex(addr uint16) uint16 {
+	address := addr % nametableAddressSpaceStart
+	switch p.cart.Mirroring() {
+	case Horizontal:
+		// $2000 and $2400 are the first 1 KiB, $2800 and $2C00 the second.
+		address %= nametableSlots
+		if address < 2*nametableSize {
+			return address % nametableSize
+		}
+		return (address % nametableSize) + nametableSize
+	case Vertical:
+		// $2000 and $2800 are the first 1 KiB, $2400 and $2C00 the second,
+		// so the layout repeats every 2 KiB.
+		address %= 2 * nametableSize
+	}
+	return address
+}
+
+// read and write reach the PPU's address space: CHR below $2000, the
+// nametables above it. Palette RAM, from $3F00, isn't here yet.
+
+func (p *PPU) read(addr uint16) byte {
+	addr %= addressSpaceSize
+	if addr < nametableAddressSpaceStart {
+		return p.cart.ReadCHR(addr)
+	}
+	return p.Nametables[p.nametableIndex(addr)]
+}
+
+func (p *PPU) write(addr uint16, v byte) {
+	addr %= addressSpaceSize
+	if addr < nametableAddressSpaceStart {
+		p.cart.WriteCHR(addr, v)
+	} else {
+		p.Nametables[p.nametableIndex(addr)] = v
+	}
+}
+
+// incrementV moves V on after a $2007 access: by 1, the next byte, or with
+// Ctrl bit 2 set by 32, the next row of nametable tiles.
+func (p *PPU) incrementV() {
+	var step uint16 = 1
+	if p.Ctrl&ctrlVAddrIncrement != 0 {
+		step = 32
+	}
+	p.V += step
+}
+
 // ReadRegister reads register reg, with the side effects the read has on the
 // hardware. Write-only registers, and the bits a read doesn't define yet (the
 // open-bus bits, a Landmark), read as 0.
@@ -89,6 +210,13 @@ func (p *PPU) ReadRegister(reg Register) byte {
 			status = statusVBlank
 		}
 		return status
+	case DataRegister:
+		// The read is buffered: it returns what the previous read fetched,
+		// and fetches the byte at V for the next one.
+		value := p.ReadBuffer
+		p.ReadBuffer = p.read(p.V)
+		p.incrementV()
+		return value
 	}
 	return 0
 }
@@ -98,9 +226,35 @@ func (p *PPU) ReadRegister(reg Register) byte {
 func (p *PPU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case CtrlRegister:
+		// Bits 0-1 also select the base nametable, which T keeps.
 		p.Ctrl = v
+		p.T = p.T&^tNametable | uint16(v&ctrlNametable)<<tNametableShift
 	case MaskRegister:
 		p.Mask = v
+	case ScrollRegister:
+		// Two writes, X then Y, toggling W.
+		if p.W {
+			coarseY := uint16(v>>scrollCoarseShift) << tCoarseYShift
+			fineY := uint16(v&scrollFine) << tFineYShift
+			p.T = p.T&^(tCoarseY|tFineY) | coarseY | fineY
+		} else {
+			p.T = p.T&^scrollCoarse | uint16(v>>scrollCoarseShift)
+			p.X = v & scrollFine
+		}
+		p.W = !p.W
+	case AddressRegister:
+		// Two writes, high part then low byte, toggling W. Only the second
+		// changes V, so the address takes effect whole.
+		if p.W {
+			p.T = p.T&^tLowByte | uint16(v)
+			p.V = p.T
+		} else {
+			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
+		}
+		p.W = !p.W
+	case DataRegister:
+		p.write(p.V, v)
+		p.incrementV()
 	}
 }
 
