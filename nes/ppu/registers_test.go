@@ -661,6 +661,20 @@ func TestPPUDATA(t *testing.T) {
 				p.V = 0x3FF8
 			},
 		},
+		{
+			// V bit 14 doesn't reach memory, so $4123 is CHR $0123, not
+			// palette RAM: the read is buffered like any CHR read.
+			name:     "reading at V $4123 is buffered, as at $0123",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x4123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:     fakeCartridge{CHR: [0x2000]byte{0x0123: 0xC3}},
+			reg:      7,
+			bits:     0xFF,
+			wantBits: 0x56,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0xC3
+				p.V = 0x4124
+			},
+		},
 	}
 	for _, tt := range reads {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
