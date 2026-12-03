@@ -65,7 +65,7 @@ const (
 	tLowByte   = 0xFF
 	tHighShift = 8
 	tHigh      = 0x7F << tHighShift // $7F00: T bits 8-14; the first write clears bit 14, which it can't supply
-	bit12      = 0x1000
+	vA12       = 0x1000
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
@@ -250,15 +250,12 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		// Two writes, high part then low byte, toggling W. Only the second
 		// changes V, so the address takes effect whole.
 		if p.W {
-			a12Start := p.V & bit12
+			a12Start := p.V & vA12
 			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
-			a12End := p.V & bit12
-			if a12End != 0 && a12Start == 0 {
-				p.cart.A12(true, p.Dots)
-			}
-			if a12End == 0 && a12Start != 0 {
-				p.cart.A12(false, p.Dots)
+			a12End := p.V & vA12
+			if a12End != a12Start {
+				p.cart.A12(a12End != 0, p.Dots)
 			}
 		} else {
 			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
