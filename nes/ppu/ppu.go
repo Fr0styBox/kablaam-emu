@@ -45,10 +45,10 @@ const (
 	tFineYShift       = 12
 	tFineY            = scrollFine << tFineYShift
 
-	addrHighByte   = 0x3F
-	addrLowByte    = 0xFF
-	tHighByteShift = 8
-	tHighByte      = 0x7F << tHighByteShift
+	addrHigh   = 0x3F
+	tLowByte   = 0xFF
+	tHighShift = 8
+	tHigh      = 0x7F << tHighShift
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
@@ -150,21 +150,19 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 			coarseY := uint16(v>>scrollCoarseShift) << tCoarseYShift
 			fineY := uint16(v&scrollFine) << tFineYShift
 			p.T = p.T&^(tCoarseY|tFineY) | coarseY | fineY
-			p.W = false
 		} else {
 			p.T = p.T&^scrollCoarse | uint16(v>>scrollCoarseShift)
 			p.X = v & scrollFine
-			p.W = true
 		}
+		p.W = !p.W
 	case AddressRegister:
 		if p.W {
-			p.T = p.T&^addrLowByte | uint16(v)
+			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
-			p.W = false
 		} else {
-			p.T = p.T&^tHighByte | uint16(v&addrHighByte)<<tHighByteShift
-			p.W = true
+			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
 		}
+		p.W = !p.W
 	}
 }
 
