@@ -12,6 +12,7 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 ## Writing the Test list
 
 - **Every row can fail.** Pick inputs a plausible wrong implementation gets wrong. For a "leaves X unchanged" row, start X at a value that updating it would change.
+- **Cover every bit of a multi-bit field.** Across a field's rows, each bit is written as 1 in some row (so a mask that drops it fails) and cleared from 1 to 0 in some row (so a missing clear fails). One row can't do both for every bit, so split it in two when needed, but don't enumerate combinations. Two fields filled from one write get different values, so swapping them fails. Two rows of one mechanism use different values, so a hard-coded result fails.
 - **Scope from the plan.** Before calling any behavior out of scope or a Landmark, grep `docs/plan/milestones.md` for the test ROMs that cover it; a later milestone's Gate is still a Gate.
 - **Name what SingleStepTests alone covers.** Under each instruction, list the modes no hand-written row reaches: `Other modes ($16 $0E): SingleStepTests only.`
 - **New exported CPU field:** add a `TestUnknownOpcode` row with that field non-zero, so the error path's state restore covers it.
