@@ -400,6 +400,33 @@ func TestPPUDATA(t *testing.T) {
 				p.V = 0x2413
 			},
 		},
+		{
+			name:     "reading at V $0123 loads the buffer from CHR $0123",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			cart:     fakeCartridge{CHR: [0x2000]byte{0x0123: 0xC3}},
+			reg:      7,
+			bits:     0xFF,
+			wantBits: 0x56,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0xC3
+				p.V = 0x0124
+			},
+		},
+		{
+			name: "reading with Ctrl bit 2 set adds 32 to V",
+			start: ppu.PPU{
+				Ctrl: 0x16, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Nametables: [2048]byte{0x012: 0xC3},
+			},
+			cart:     fakeCartridge{Mirror: ppu.Horizontal},
+			reg:      7,
+			bits:     0xFF,
+			wantBits: 0x56,
+			want: func(p *ppu.PPU) {
+				p.ReadBuffer = 0xC3
+				p.V = 0x2432
+			},
+		},
 	}
 	for _, tt := range reads {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
