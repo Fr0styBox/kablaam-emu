@@ -39,7 +39,6 @@ const (
 	tNametable                 = ctrlNametable << tNametableShift // $0C00: T bits 10-11
 	nametableAddressSpaceStart = 0x2000
 	nametableSize              = 0x400
-	tilemapSize                = nametableSize * 2
 	nametableSlots             = nametableSize * 4
 
 	addressSpaceSize = 0x4000
@@ -125,39 +124,34 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
-func (p *PPU) nametableAddressing(addr uint16) uint16 {
+func (p *PPU) nametableIndex(addr uint16) uint16 {
 	if p.cart.Mirroring() == Horizontal {
 		address := addr % nametableAddressSpaceStart
 		address %= nametableSlots
-		if address < tilemapSize {
+		if address < 2*nametableSize {
 			return address % nametableSize
-		} else {
-			return (address % nametableSize) + nametableSize
 		}
+		return (address % nametableSize) + nametableSize
 	}
 	address := addr % nametableAddressSpaceStart
-	address %= tilemapSize
+	address %= 2 * nametableSize
 	return address
-
 }
 
-func (p *PPU) read(workingAddress uint16) byte {
-	var value byte
-	workingAddress %= addressSpaceSize
-	if workingAddress < nametableAddressSpaceStart {
-		value = p.cart.ReadCHR(workingAddress)
-	} else {
-		value = p.Nametables[p.nametableAddressing(workingAddress)]
+func (p *PPU) read(addr uint16) byte {
+	addr %= addressSpaceSize
+	if addr < nametableAddressSpaceStart {
+		return p.cart.ReadCHR(addr)
 	}
-	return value
+	return p.Nametables[p.nametableIndex(addr)]
 }
 
-func (p *PPU) write(workingAddress uint16, v byte) {
-	workingAddress %= addressSpaceSize
-	if workingAddress < nametableAddressSpaceStart {
-		p.cart.WriteCHR(workingAddress, v)
+func (p *PPU) write(addr uint16, v byte) {
+	addr %= addressSpaceSize
+	if addr < nametableAddressSpaceStart {
+		p.cart.WriteCHR(addr, v)
 	} else {
-		p.Nametables[p.nametableAddressing(workingAddress)] = v
+		p.Nametables[p.nametableIndex(addr)] = v
 	}
 }
 
