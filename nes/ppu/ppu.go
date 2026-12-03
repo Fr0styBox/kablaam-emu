@@ -193,16 +193,16 @@ func (p *PPU) write(addr uint16, v byte) {
 // Ctrl bit 2 set by 32, the next row of nametable tiles.
 func (p *PPU) incrementV() {
 	var step uint16 = 1
-	a12Start := p.V
+	oldV := p.V
 	if p.Ctrl&ctrlVAddrIncrement != 0 {
 		step = 32
 	}
 	p.V += step
-	p.emitA12(a12Start)
+	p.reportA12(oldV)
 }
 
-func (p *PPU) emitA12(a12Start uint16) {
-	a12Start &= vA12
+func (p *PPU) reportA12(oldV uint16) {
+	a12Start := oldV & vA12
 	a12End := p.V & vA12
 	if a12End != a12Start {
 		p.cart.A12(a12End != 0, p.Dots)
@@ -260,10 +260,10 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		// Two writes, high part then low byte, toggling W. Only the second
 		// changes V, so the address takes effect whole.
 		if p.W {
-			a12Start := p.V & vA12
+			oldV := p.V
 			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
-			p.emitA12(a12Start)
+			p.reportA12(oldV)
 		} else {
 			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
 		}
