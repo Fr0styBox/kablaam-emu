@@ -129,6 +129,37 @@ func TestPPUSTATUS(t *testing.T) {
 	}
 }
 
+func TestOAMADDR(t *testing.T) {
+	writes := []writeTest{
+		{
+			// OAMAddress starts at $A5 and $5A is its complement, so every
+			// bit must change.
+			name:  "writing register 3 stores the byte in OAMAddress",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x5678, OAMAddress: 0xA5},
+			reg:   3,
+			v:     0x5A,
+			want:  func(p *ppu.PPU) { p.OAMAddress = 0x5A },
+		},
+	}
+	for _, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
+	}
+
+	reads := []readTest{
+		{
+			// $2003 is write-only: what a read returns is open bus, not
+			// checked here.
+			name:  "reading register 3 changes nothing",
+			start: ppu.PPU{Ctrl: 0x80, Mask: 0x34, VBlank: true, W: true, OAMAddress: 0xA5},
+			reg:   3,
+			want:  func(p *ppu.PPU) {},
+		},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
+	}
+}
+
 func TestPPUSCROLL(t *testing.T) {
 	writes := []writeTest{
 		{

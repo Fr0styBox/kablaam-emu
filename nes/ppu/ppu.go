@@ -97,6 +97,7 @@ type PPU struct {
 	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
 	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
 	Palette    [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
+	OAMAddress byte
 
 	cart Cartridge // set by Connect
 }
@@ -294,6 +295,8 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		p.T = p.T&^tNametable | uint16(v&ctrlNametable)<<tNametableShift
 	case MaskRegister:
 		p.Mask = v
+	case OAMAddressRegister:
+		p.OAMAddress = v
 	case ScrollRegister:
 		// Two writes, X then Y, toggling W.
 		if p.W {
