@@ -176,6 +176,11 @@ func TestUntick(t *testing.T) {
 			prefixes: []string{"immediate loads"},
 			wantErr:  "-test",
 		},
+		{
+			name:    "no prefixes is refused",
+			section: "TestLDA",
+			wantErr: "no rows to untick",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -84,6 +84,9 @@ func untick(body, section string, prefixes []string) (string, error) {
 	if section == "" {
 		return body, errors.New("-untick needs -test, the heading the rows sit under")
 	}
+	if len(prefixes) == 0 {
+		return body, errors.New("no rows to untick; pass their prefixes after the flags")
+	}
 	items := parse(body)
 	lines := strings.Split(body, "\n")
 	for _, p := range prefixes {
