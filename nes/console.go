@@ -20,8 +20,6 @@ const (
 
 	numberOfPPURegisters = 0x08
 
-	ppuCtrlNMIFlag = 0x80
-
 	dotsPerCPUCycle = 3
 )
 
@@ -94,17 +92,14 @@ func (c *Console) Connect(cart cartridge.Mapper) {
 // total. On the CPU's error it returns 0 and
 // leaves Cycles as it was, as the CPU leaves itself.
 func (c *Console) Step() (int, error) {
-	vblankBefore := c.PPU.VBlank
-	nmiBefore := c.PPU.Ctrl & ppuCtrlNMIFlag
+	nmiBefore := c.PPU.NMI()
 	cycles, err := c.CPU.Step()
 	if err != nil {
 		return 0, err
 	}
 	c.Cycles += uint64(cycles)
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
-	vblankAfter := c.PPU.VBlank
-	nmiAfter := c.PPU.Ctrl & ppuCtrlNMIFlag
-	if (vblankBefore != vblankAfter && vblankAfter && nmiAfter != 0) || (vblankBefore && vblankAfter && nmiBefore == 0 && nmiAfter != 0) {
+	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
 	}
 	return cycles, nil
