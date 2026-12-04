@@ -59,6 +59,9 @@ const (
 	colorsPerPalette = 4
 	paletteSprites   = 0x10 // index bit 4: the sprite palettes, $10-$1F
 
+	oamAttributeMask = 0xE3
+	bytesPerSprite   = 4
+
 	// $2005 (PPUSCROLL). The first write is X: coarse X goes to T bits 0-4,
 	// where it needs no shift, and fine X to X. The second is Y: coarse Y
 	// goes to T bits 5-9 and fine Y to T bits 12-14.
@@ -77,6 +80,13 @@ const (
 	tHighShift = 8
 	tHigh      = 0x7F << tHighShift // $7F00: T bits 8-14; the first write clears bit 14, which it can't supply
 	vA12       = 0x1000             // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
+)
+
+const (
+	spriteYPosByte byte = iota
+	spriteTileIndexByte
+	spriteAttributeByte
+	spriteXPosByte
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
@@ -98,6 +108,7 @@ type PPU struct {
 	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
 	Palette    [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
 	OAMAddress byte
+	OAM        [256]byte
 
 	cart Cartridge // set by Connect
 }
@@ -265,6 +276,8 @@ func (p *PPU) ReadRegister(reg Register) byte {
 			status = statusVBlank
 		}
 		return status
+	case OAMDataRegister:
+		return p.OAM[p.OAMAddress]
 	case DataRegister:
 		// The read is buffered: it returns what the previous read fetched,
 		// and fetches the byte at V for the next one. Palette RAM is inside
@@ -297,6 +310,12 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		p.Mask = v
 	case OAMAddressRegister:
 		p.OAMAddress = v
+	case OAMDataRegister:
+		if p.OAMAddress%bytesPerSprite == spriteAttributeByte {
+			v &= oamAttributeMask
+		}
+		p.OAM[p.OAMAddress] = v
+		p.OAMAddress++
 	case ScrollRegister:
 		// Two writes, X then Y, toggling W.
 		if p.W {

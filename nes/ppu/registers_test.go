@@ -160,6 +160,65 @@ func TestOAMADDR(t *testing.T) {
 	}
 }
 
+func TestOAMDATA(t *testing.T) {
+	writes := []writeTest{
+		{
+			// $43 is byte 3 of sprite 16, its X position, so all 8 bits are
+			// stored. OAM $43 starts at $5A, the complement of $A5, so every
+			// bit must change.
+			name:  "writing at OAMAddress $43 stores the byte in OAM $43 and adds 1 to OAMAddress",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x5678, OAMAddress: 0x43, OAM: [256]byte{0x43: 0x5A}},
+			reg:   4,
+			v:     0xA5,
+			want: func(p *ppu.PPU) {
+				p.OAM[0x43] = 0xA5
+				p.OAMAddress = 0x44
+			},
+		},
+		{
+			// $42 is byte 2 of sprite 16, its attributes. Bits 2-4 of an
+			// attribute byte don't exist in OAM, so they are never stored.
+			// $42 rather than $02, so a check for one fixed address fails.
+			name:  "writing $FF at OAMAddress $42, an attribute byte, stores $E3",
+			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x5678, OAMAddress: 0x42},
+			reg:   4,
+			v:     0xFF,
+			want: func(p *ppu.PPU) {
+				p.OAM[0x42] = 0xE3
+				p.OAMAddress = 0x43
+			},
+		},
+	}
+	for _, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
+	}
+
+	reads := []readTest{
+		{
+			// Unlike a write, a read leaves OAMAddress where it is.
+			name:     "reading at OAMAddress $87 returns OAM $87 and leaves OAMAddress alone",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x5678, OAMAddress: 0x87, OAM: [256]byte{0x87: 0xC9}},
+			reg:      4,
+			bits:     0xFF,
+			wantBits: 0xC9,
+			want:     func(p *ppu.PPU) {},
+		},
+		{
+			// A second address and value, so a read that returns a fixed
+			// byte or a fixed address's byte fails one of the two rows.
+			name:     "reading at OAMAddress $1E returns OAM $1E",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x1234, T: 0x5678, OAMAddress: 0x1E, OAM: [256]byte{0x1E: 0x36, 0x87: 0xC9}},
+			reg:      4,
+			bits:     0xFF,
+			wantBits: 0x36,
+			want:     func(p *ppu.PPU) {},
+		},
+	}
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, tt) })
+	}
+}
+
 func TestPPUSCROLL(t *testing.T) {
 	writes := []writeTest{
 		{
