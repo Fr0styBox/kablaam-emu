@@ -20,8 +20,9 @@
 // The package is the one whose tests define the func. If several do, it is the
 // one whose _test.go files differ from origin/main (committed, in the working
 // tree, or untracked), provided exactly one does; otherwise tick lists the
-// candidates. -pkg ./nes/cpu names the package instead and always wins. -no-verify skips the run, for a row ticked after the fact, such as
-// a SingleStepTests row after the full suite.
+// candidates. -pkg ./nes/cpu names the package instead and always wins.
+// -no-verify skips the run, for a row ticked after the fact, such as a
+// SingleStepTests row after the full suite.
 package main
 
 import (
@@ -168,4 +169,33 @@ func gh(stdin *strings.Reader, args ...string) (string, error) {
 		return "", fmt.Errorf("gh %s: %v: %s", strings.Join(args[:2], " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
+}
+
+// gitChangedFiles lists the files, relative to the repo root, that differ from
+// origin/main as last fetched: committed on this branch, changed in the
+// working tree, or new and untracked. It runs git in dir, which is the module
+// root; that is the repo root too, so the paths and package dirs agree.
+func gitChangedFiles(dir string) ([]string, error) {
+	var files []string
+	for _, args := range [][]string{
+		{"diff", "--name-only", "origin/main...HEAD"},
+		{"diff", "--name-only", "HEAD"},
+		{"ls-files", "--others", "--exclude-standard"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		}
+		// One path a line: a path may hold spaces, so don't split on them.
+		for line := range strings.Lines(string(out)) {
+			if f := strings.TrimRight(line, "\r\n"); f != "" {
+				files = append(files, f)
+			}
+		}
+	}
+	return files, nil
 }

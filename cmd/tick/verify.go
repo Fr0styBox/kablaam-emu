@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os/exec"
 	"path"
 	"regexp"
 	"slices"
@@ -121,29 +120,6 @@ func joinDirs(dirs []string) string {
 		return strings.Join(dirs, "")
 	}
 	return strings.Join(dirs[:len(dirs)-1], ", ") + " and " + dirs[len(dirs)-1]
-}
-
-// gitChangedFiles lists the files, relative to the repo root, that differ from
-// origin/main: committed on this branch, changed in the working tree, or new
-// and untracked. It runs git in dir.
-func gitChangedFiles(dir string) ([]string, error) {
-	var files []string
-	for _, args := range [][]string{
-		{"diff", "--name-only", "origin/main...HEAD"},
-		{"diff", "--name-only", "HEAD"},
-		{"ls-files", "--others", "--exclude-standard"},
-	} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		out, err := cmd.Output()
-		if err != nil {
-			return nil, fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
-		}
-		files = append(files, strings.Fields(string(out))...)
-	}
-	return files, nil
 }
 
 // testEvent is the part of a go test -json line that verify reads.
