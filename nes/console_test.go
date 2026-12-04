@@ -624,6 +624,29 @@ func TestPeek(t *testing.T) {
 			want: 0x00,
 		},
 		{
+			// A $2002 read through the bus returns $80 and clears vblank and
+			// W. Peek must do neither: both start set, and the Console is
+			// checked unchanged.
+			name:  "returns 0 for $2002 and leaves vblank and W set",
+			start: nes.Console{PPU: ppu.PPU{VBlank: true, W: true}},
+			cart:  map[uint16]uint8{0x2002: 0xFF},
+			addr:  0x2002,
+			want:  0x00,
+		},
+		{
+			// A $2007 read through the bus returns the buffer ($11), refills
+			// it from V ($66 in the nametable) and moves V on. Peek must do
+			// none of these.
+			name: "returns 0 for $2007 and leaves V and the read buffer unchanged",
+			start: nes.Console{PPU: ppu.PPU{
+				V:          0x2005,
+				ReadBuffer: 0x11,
+				Nametables: [2048]byte{0x0005: 0x66},
+			}},
+			addr: 0x2007,
+			want: 0x00,
+		},
+		{
 			// Every row checks that the Console is unchanged; this one starts
 			// from non-zero registers, RAM and Cycles, so a Peek that resets
 			// or steps anything shows up.
