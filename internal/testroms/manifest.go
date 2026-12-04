@@ -28,10 +28,6 @@ const (
 	JudgeZeroPage
 )
 
-// CyclesPerFrame is how many CPU cycles the judges count as one frame, until
-// the PPU milestone adds a frame counter: an NTSC frame is 29,780.5 cycles.
-const CyclesPerFrame = 29781
-
 // DefaultFrames is the frame budget of an entry that sets none: about 10 s
 // emulated.
 const DefaultFrames = 600
@@ -139,6 +135,7 @@ var Manifest = []Entry{
 		Kind:  Gate,
 		Judge: JudgeGoldenLog,
 		Log:   nestestLog,
+		PPU:   true,
 		Lines: nestestOfficialLines,
 	},
 	{
@@ -149,6 +146,7 @@ var Manifest = []Entry{
 		Kind:  Landmark,
 		Judge: JudgeGoldenLog,
 		Log:   nestestLog,
+		PPU:   true,
 	},
 
 	blargg6000("blargg/cpu_reset/ram_after_reset", Gate,
@@ -182,17 +180,16 @@ var Manifest = []Entry{
 	blargg6000("blargg/instr_test/11-stack", Landmark,
 		blargg("instr_test-v5/rom_singles/11-stack.nes", "c534191fe3ea4c8940944fda98dd58eb42710268d453f97e8e2c4ae7f15f9cdb")),
 
-	// Milestone 3's Gates, entered as Landmarks until they pass (see
-	// "Gates and Landmarks" in docs/agents/test-rom-harness.md).
-	ppu2005("blargg/ppu_tests_2005/palette_ram", Landmark,
+	// Milestone 3's Gates.
+	ppu2005("blargg/ppu_tests_2005/palette_ram", Gate,
 		blargg("blargg_ppu_tests_2005.09.15b/palette_ram.nes", "11c1de16c67795b247169819a34b9d4dd46165478d6de19d7cd6e7311e906a80")),
-	ppu2005("blargg/ppu_tests_2005/vram_access", Landmark,
+	ppu2005("blargg/ppu_tests_2005/vram_access", Gate,
 		blargg("blargg_ppu_tests_2005.09.15b/vram_access.nes", "a0cde2a3c98d9f62afcba62d4e8f4f4228574ff96ce96fbfdc777e1393c16ee6")),
-	ppu2005("blargg/ppu_tests_2005/sprite_ram", Landmark,
+	ppu2005("blargg/ppu_tests_2005/sprite_ram", Gate,
 		blargg("blargg_ppu_tests_2005.09.15b/sprite_ram.nes", "81275795ea64dfe22f05e35ef3316e6cf84eba40fc9538fc637a08bf263a3110")),
-	blargg6000("blargg/ppu_vbl_nmi/01-vbl_basics", Landmark,
+	blargg6000("blargg/ppu_vbl_nmi/01-vbl_basics", Gate,
 		blargg("ppu_vbl_nmi/rom_singles/01-vbl_basics.nes", "06aea5af4edab4e3141c939cd5ac9936f8758203b25dcaf84ae1a09db49e024a")),
-	blargg6000("blargg/oam_read", Landmark,
+	blargg6000("blargg/oam_read", Gate,
 		blargg("oam_read/oam_read.nes", "f298973dabeb61ca35007445f7a615f77e87703c958c870986af83b1aabde926")),
 
 	// Landmarks: PPU timing past milestone 3's Gates.

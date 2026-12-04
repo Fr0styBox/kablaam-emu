@@ -41,7 +41,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 ### Golden log (nestest)
 
 - Set `CPU.PC = 0xC000` (automation mode) and run.
-- Before each instruction, compare PC, A, X, Y, P, SP and CYC with the matching `nestest.log` line. The PPU scanline/dot columns are compared only when the entry's PPU flag is on, which happens once the PPU milestone lands. Opcode bytes and disassembly text are ignored.
+- Before each instruction, compare PC, A, X, Y, P, SP and CYC with the matching `nestest.log` line. The PPU scanline/dot columns are compared too when the entry's PPU flag is on, as it is for nestest. Opcode bytes and disassembly text are ignored.
 - Stop at the first mismatch and show the expected and actual lines side by side.
 - Lines 1–5003 are the Gate. Lines 5004 and later are a separate Landmark subtest (unofficial opcodes).
 - Then assert `$02 == $03 == $00`.
@@ -53,7 +53,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 - `$81`: run about 6 more frames (at least 100 ms), call `Console.Reset()`, and continue.
 - `$00` is a pass. Any other code is a fail, reported with the code and the null-terminated text at $6004.
 - Each entry has a **frame budget** (default 600 frames, about 10 s emulated; overridable per entry). Running past it is a fail that reports the $6004 text so far.
-- Until the PPU milestone adds the frame counter, a frame is 29,781 CPU cycles, measured on the `Console`'s cycle total. blargg's shell runs without a PPU: when `$2002` never sets bit 7, `init_wait_vbl` marks the PPU absent and skips the vblank waits.
+- Frames are counted on the PPU's frame counter (`Console.PPU.Frame`), from the frame the `Console` is in when the judge starts. The budget runs out as frame *start + budget* begins. Every judge that runs by frames counts them this way.
 
 ### Zero-page (blargg 2005 PPU ROMs)
 
