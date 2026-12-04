@@ -4,8 +4,11 @@
 package nes
 
 import (
+	"fmt"
+
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // The CPU's memory map, as boundaries checked in order: each range runs up to
@@ -13,12 +16,19 @@ import (
 const (
 	ramMask = 0x7FF // 2 KiB of work RAM, mirrored four times through $1FFF
 
-	ioStart   = 0x2000 // PPU registers, then APU and I/O, up to $401F
+	ppuStart  = 0x2000 // the PPU's 8 registers, mirrored through $3FFF
+	apuStart  = 0x4000 // APU and I/O registers, stubbed until the APU, up to $401F
 	cartStart = 0x4020 // the cartridge's space, up to $FFFF
+
+	numberOfPPURegisters = 8 // the PPU's registers repeat every 8 bytes
+
+	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
+	// (ADR 0002).
+	dotsPerCPUCycle = 3
 )
 
-// Console is the NES: the CPU, its work RAM and the cartridge plugged into
-// it. The exported fields are state, so Tooling can save and inspect them;
+// Console is the NES: the CPU, the PPU, the CPU's work RAM and the
+// cartridge plugged into them. The exported fields are state, so Tooling can save and inspect them;
 // the unexported fields are wiring that Connect rebuilds (ADR 0003).
 //
 // Connect hands the CPU a bus that points back at this Console, so a copy of
@@ -26,10 +36,35 @@ const (
 // copy is connected itself.
 type Console struct {
 	CPU    cpu.CPU
+	PPU    ppu.PPU
 	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
 	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
 	cart cartridge.Mapper
+}
+
+// ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
+// The two can't match directly: the PPU declares its own Mirroring type, since
+// it can't import the cartridge package's (ADR 0003, Consequences).
+type ppuCart struct {
+	cartridge.Mapper // embedded: ReadCHR, WriteCHR and A12 come along as they are
+}
+
+// Mirroring converts the cartridge's Mirroring to the PPU's own type. Each
+// mode is named rather than its number converted, so a mode added to one
+// package and not the other panics here instead of picking the wrong layout.
+// Only the Core's own Mappers produce these values, so no ROM can reach the
+// panic.
+func (c ppuCart) Mirroring() ppu.Mirroring {
+	m := c.Mapper.Mirroring()
+	switch m {
+	case cartridge.Horizontal:
+		return ppu.Horizontal
+	case cartridge.Vertical:
+		return ppu.Vertical
+	default:
+		panic(fmt.Sprintf("nes: no PPU Mirroring for cartridge.Mirroring %d", m))
+	}
 }
 
 // cpuBus is the cpu.Bus the Console gives its CPU. It is a separate type so
@@ -39,13 +74,15 @@ type cpuBus struct {
 	c *Console
 }
 
-// Read returns the byte the CPU sees at addr. $2000-$401F reads 0 until the
-// PPU and APU exist, so a test ROM's shell finds no PPU and skips its vblank
-// waits.
+// Read returns the byte the CPU sees at addr. $2000-$3FFF reads the PPU's
+// registers, with the side effects the hardware's reads have. $4000-$401F
+// reads 0 until the APU exists.
 func (b cpuBus) Read(addr uint16) uint8 {
 	switch {
-	case addr < ioStart:
+	case addr < ppuStart:
 		return b.c.RAM[addr&ramMask]
+	case addr < apuStart:
+		return b.c.PPU.ReadRegister(ppu.Register(addr % numberOfPPURegisters))
 	case addr < cartStart:
 		return 0
 	default:
@@ -55,47 +92,64 @@ func (b cpuBus) Read(addr uint16) uint8 {
 }
 
 // Write stores v where the CPU's memory map puts addr. Writes to
-// $2000-$401F are dropped until the PPU and APU exist.
+// $4000-$401F are dropped until the APU exists.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
-	case addr < ioStart:
+	case addr < ppuStart:
 		b.c.RAM[addr&ramMask] = v
+	case addr < apuStart:
+		b.c.PPU.WriteRegister(ppu.Register(addr%numberOfPPURegisters), v)
 	case addr < cartStart:
-		// The stubbed PPU and APU registers: nothing to write to yet.
+		// The stubbed APU registers: nothing to write to yet.
 	default:
 		b.c.cart.WritePRG(addr, v)
 	}
 }
 
-// Connect plugs cart into the Console and gives the CPU its bus. New calls
-// it; call it yourself on a Console built as a struct literal, before Step or
-// Peek, and again after loading a Save state, since the cartridge and the bus
-// are wiring, not state.
+// Connect plugs cart into the Console, gives the CPU its bus and gives the PPU
+// the cartridge, through ppuCart. New calls it; call it yourself on a Console
+// built as a struct literal, before Step or Peek, and again after loading a
+// Save state, since the cartridge, the bus and the adapter are wiring, not
+// state.
 func (c *Console) Connect(cart cartridge.Mapper) {
 	c.cart = cart
 	c.CPU.Connect(cpuBus{c})
+	c.PPU.Connect(ppuCart{cart})
 }
 
 // Step runs one CPU instruction, or a pending reset or interrupt instead, and
-// adds its cycles to Cycles. It returns the instruction's cycles, not the
-// total. On the CPU's error it returns 0 and
-// leaves Cycles as it was, as the CPU leaves itself.
+// adds its cycles to Cycles. Then the PPU catches up, 3 Dots per cycle, so
+// the instruction's register accesses all happen before those Dots run
+// (ADR 0002). It returns the instruction's cycles, not the total. On the CPU's
+// error it returns 0 and leaves Cycles and the PPU as they were, as the CPU
+// leaves itself.
+//
+// CPU.NMI is a latch, so Step sets it only on the rising edge of the PPU's NMI
+// output: low before the instruction and high after the catch-up. The output
+// is sampled before the instruction as well as after the Dots, because a
+// $2000 write that enables NMI during vblank raises it too.
 func (c *Console) Step() (int, error) {
+	nmiBefore := c.PPU.NMI()
 	cycles, err := c.CPU.Step()
 	if err != nil {
 		return 0, err
 	}
 	c.Cycles += uint64(cycles)
+	c.PPU.Advance(cycles * dotsPerCPUCycle)
+	if !nmiBefore && c.PPU.NMI() {
+		c.CPU.NMI = true
+	}
 	return cycles, nil
 }
 
 // Peek returns the byte at addr without side effects, for Tooling and the
 // test-ROM harness. It decodes addresses as Read does, but keeps its own
-// copy: once the PPU exists, reading $2002 through the bus clears vblank, and
-// Peek must not.
+// copy: reading $2002 through the bus clears vblank and $2007 moves V on, and
+// Peek must do neither. So $2000-$401F peeks as 0; Tooling reads the PPU's
+// state from Console.PPU instead.
 func (c *Console) Peek(addr uint16) uint8 {
 	switch {
-	case addr < ioStart:
+	case addr < ppuStart:
 		return c.RAM[addr&ramMask]
 	case addr < cartStart:
 		return 0
@@ -106,8 +160,8 @@ func (c *Console) Peek(addr uint16) uint8 {
 
 // New powers on a Console with cart plugged in. Power-on is deterministic: RAM
 // and the registers start at zero, as the zero Console has them, and then the
-// reset sequence runs, leaving PC at the reset vector, SP $FD, P $24 and
-// Cycles 7, as nestest's first line has.
+// reset sequence runs, leaving PC at the reset vector, SP $FD, P $24,
+// Cycles 7 and the PPU at Scanline 0 Dot 21, as nestest's first line has.
 //
 // It returns a pointer because the CPU's bus points back at this Console; a
 // copy of it would leave the CPU working on the original.
@@ -118,10 +172,12 @@ func New(cart cartridge.Mapper) *Console {
 	return &c
 }
 
-// Reset presses the reset button: the CPU's reset sequence runs now, and its
-// 7 cycles are added to Cycles. It is a soft reset, so A, X, Y, RAM and the
-// cartridge's PRG-RAM are kept; only PC, SP and the I and U flags change. The $6000 judge
-// calls it when a test ROM asks for a reset.
+// Reset presses the reset button: the CPU's reset sequence runs now, its 7
+// cycles are added to Cycles, and the PPU runs the 21 Dots they take. It is a
+// soft reset, so A, X, Y, RAM and the cartridge's PRG-RAM are kept; only PC,
+// SP and the I and U flags change. The PPU's registers are kept too: what the
+// hardware's reset does to them is deferred (docs/plan/milestones.md). The
+// $6000 judge calls it when a test ROM asks for a reset.
 //
 // A reset sequence reads no opcode, so Step can't return an error here.
 func (c *Console) Reset() {

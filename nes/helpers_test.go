@@ -3,6 +3,7 @@ package nes_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,18 +16,28 @@ import (
 // fakeCart is a cartridge with a flat 64 KiB PRG space, indexed by full CPU
 // address, so a byte placed at $8000 is the byte the Console must read at
 // $8000, and a write that reaches the cartridge shows up in prg at the address
-// the CPU used. The PPU side is unused here.
+// the CPU used. Its PPU side is 8 KiB of CHR, indexed by PPU address the same
+// way, a Mirroring the test chooses, and a record of the A12 reports it gets.
 type fakeCart struct {
-	prg [0x10000]uint8
+	prg       [0x10000]uint8
+	chr       [0x2000]uint8
+	mirroring cartridge.Mirroring
+	a12       []a12Report
+}
+
+// a12Report is one call of the cartridge's A12 method.
+type a12Report struct {
+	high bool
+	dots uint64
 }
 
 func (c *fakeCart) ReadPRG(addr uint16) uint8     { return c.prg[addr] }
 func (c *fakeCart) WritePRG(addr uint16, v uint8) { c.prg[addr] = v }
 
-func (c *fakeCart) ReadCHR(addr uint16) uint8      { return 0 }
-func (c *fakeCart) WriteCHR(addr uint16, v uint8)  {}
-func (c *fakeCart) Mirroring() cartridge.Mirroring { return cartridge.Horizontal }
-func (c *fakeCart) A12(high bool, dots uint64)     {}
+func (c *fakeCart) ReadCHR(addr uint16) uint8      { return c.chr[addr] }
+func (c *fakeCart) WriteCHR(addr uint16, v uint8)  { c.chr[addr] = v }
+func (c *fakeCart) Mirroring() cartridge.Mirroring { return c.mirroring }
+func (c *fakeCart) A12(high bool, dots uint64)     { c.a12 = append(c.a12, a12Report{high, dots}) }
 
 // consoleStepTest is one table row for a Console test: a starting Console and
 // cartridge, one Step, and the expected result.
@@ -39,16 +50,21 @@ type consoleStepTest struct {
 	cycles   int
 	wantErr  *cpu.UnknownOpcodeError // the error Step should return; nil means none
 	wantCart map[uint16]uint8        // bytes Step should write to the cartridge; every other byte must stay the same
+
+	chr       map[uint16]uint8    // CHR bytes to place in the cartridge
+	mirroring cartridge.Mirroring // the cartridge's Mirroring
+	wantCHR   map[uint16]uint8    // CHR bytes Step should write; every other byte must stay the same
+	wantA12   []a12Report         // the A12 reports Step should make, in order
 }
 
 // checkConsoleStep sets up tt's cartridge, connects tt.start to it, runs one
 // Step and expects the Console to end as tt.start changed by tt.want, after
 // tt.cycles cycles, and the cartridge to end as it started changed by
-// tt.wantCart.
+// tt.wantCart and tt.wantCHR, having had the A12 reports in tt.wantA12.
 func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 	t.Helper()
 
-	cart := &fakeCart{}
+	cart := &fakeCart{mirroring: tt.mirroring}
 	for addr, v := range tt.cart {
 		cart.prg[addr] = v
 	}
@@ -56,6 +72,13 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 	wantPRG := cart.prg
 	for addr, v := range tt.wantCart {
 		wantPRG[addr] = v
+	}
+	for addr, v := range tt.chr {
+		cart.chr[addr] = v
+	}
+	wantCHR := cart.chr
+	for addr, v := range tt.wantCHR {
+		wantCHR[addr] = v
 	}
 
 	got := tt.start
@@ -89,10 +112,16 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 	if cart.prg != wantPRG {
 		t.Errorf("cartridge PRG mismatch:\n%s", memDiff(cart.prg[:], wantPRG[:]))
 	}
+	if cart.chr != wantCHR {
+		t.Errorf("cartridge CHR mismatch:\n%s", memDiff(cart.chr[:], wantCHR[:]))
+	}
+	if !slices.Equal(cart.a12, tt.wantA12) {
+		t.Errorf("A12 reports = %+v, want %+v", cart.a12, tt.wantA12)
+	}
 }
 
 // consoleDiff lists the differences between two Consoles: the CPU's
-// registers, the RAM bytes and the cycle total. If it lists nothing, the
+// registers, the RAM bytes, the cycle total and the PPU. If it lists nothing, the
 // Consoles differ only in unexported wiring.
 func consoleDiff(got, want nes.Console) string {
 	d := stateDiff(got, want)
@@ -112,6 +141,9 @@ func stateDiff(got, want nes.Console) string {
 	}
 	if d := memDiff(got.RAM[:], want.RAM[:]); d != "" {
 		fmt.Fprintf(&b, " RAM:\n%s", d)
+	}
+	if d := testdiff.Fields(got.PPU, want.PPU); d != "" {
+		fmt.Fprintf(&b, " PPU:\n%s", d)
 	}
 	if got.Cycles != want.Cycles {
 		fmt.Fprintf(&b, " Cycles: got %d, want %d\n", got.Cycles, want.Cycles)
