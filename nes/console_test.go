@@ -519,6 +519,87 @@ func TestOAMDMA(t *testing.T) {
 			},
 			cycles: 4 + 513,
 		},
+		{
+			// The page's first and last bytes land at OAM's first and last,
+			// so a copy that stops short or starts late misses one. OAMAddress
+			// starts at 0 and 256 writes bring it back round to 0.
+			name: "copies page $02 of RAM into OAM",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				RAM: [0x800]uint8{0x0200: 0x11, 0x02FF: 0x22},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x00] = 0x11
+				c.PPU.OAM[0xFF] = 0x22
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// The source page is in the cartridge's space. RAM holds other
+			// bytes at $C000 & $07FF and $C0FF & $07FF, so a copy that reads
+			// RAM through the mirror mask instead of the bus copies those.
+			name: "copies a cartridge page through the bus",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0xC0, PC: 0x8000},
+				RAM: [0x800]uint8{0x0000: 0x99, 0x00FF: 0x98},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x33, 0xC0FF: 0x44},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x00] = 0x33
+				c.PPU.OAM[0xFF] = 0x44
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// OAMAddress starts at $FD, so the page's byte $00 lands at
+			// OAM[$FD], byte $03 wraps round to OAM[$00] and byte $FF lands
+			// at OAM[$FC]. A copy that starts at OAM[$00] puts all three
+			// elsewhere. 256 writes bring OAMAddress back to $FD, so one that
+			// resets it to 0 fails too. None of the three is an attribute
+			// byte.
+			name: "starts at OAMAddress and wraps past $FF, leaving OAMAddress where it started",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				PPU: ppu.PPU{OAMAddress: 0xFD},
+				RAM: [0x800]uint8{0x0200: 0x51, 0x0203: 0x52, 0x02FF: 0x53},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0xFD] = 0x51
+				c.PPU.OAM[0x00] = 0x52
+				c.PPU.OAM[0xFC] = 0x53
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// Byte $02 of a sprite is its attribute byte, which has no
+			// memory for bits 2-4: $FF arrives as $E3, as a $2004 write
+			// stores it. A copy straight into OAM keeps $FF.
+			name: "attribute bytes lose bits 2-4, as through $2004",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				RAM: [0x800]uint8{0x0202: 0xFF},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x02] = 0xE3
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -100,6 +100,16 @@ func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
 	case addr == oamDMARegister:
 		b.c.shouldStall = true
+		for i := range 256 {
+			tempAddr := uint16(v)<<8 | uint16(i)
+			var data uint8
+			if v >= cartStart>>8 {
+				data = b.c.cart.ReadPRG(tempAddr)
+			} else {
+				data = b.c.RAM[tempAddr]
+			}
+			b.c.PPU.WriteRegister(ppu.OAMDataRegister, data)
+		}
 	case addr < ppuStart:
 		b.c.RAM[addr&ramMask] = v
 	case addr < apuStart:
