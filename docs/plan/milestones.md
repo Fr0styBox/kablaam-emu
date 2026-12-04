@@ -122,6 +122,12 @@ PRG and CHR banking, mirroring, PRG-RAM protect, the Scanline IRQ counter: the A
 - **Tooling**: Save states, scheduled after this milestone's Gate; no Gate needs them, and record mode refuses them.
 - **Decide first**: [Save state format and versioning](https://github.com/seanscott00/kablaam-emu/issues/65) (#65).
 
+## After the Destination
+
+Work for once the five Target games are playable. Nothing here is scheduled; each entry links notes to check at its kickoff.
+
+- **NES Radar**: run [NES Radar](https://github.com/k6lcm/nes-radar), a live air-traffic scope fed by a nesp32 on controller port 2. Needs CNROM, a port device on the `Console` that sees controller-port accesses at their exact CPU cycle, and a software nesp32 as Tooling. Its ROM joins the manifest as a Landmark. Notes: [`nes-radar.md`](nes-radar.md).
+
 ## Deferred
 
 Behaviour no milestone builds, because no Gate or Target game needs it and no test ROM checks it. Each entry says what would bring it into a milestone.
