@@ -96,9 +96,10 @@ func TestStatus6000ResetsWhenAsked(t *testing.T) {
 		t.Fatalf("Status6000 error: %v", err)
 	}
 	// blargg asks for at least 100 ms before the reset: 178,977.3 cycles at
-	// 1,789,773 Hz. The ROM passes a few instructions after it.
-	if lo, hi := uint64(178_978), uint64(7*testroms.CyclesPerFrame); c.Cycles < lo || c.Cycles >= hi {
-		t.Errorf("Cycles = %d, want the reset between %d and %d", c.Cycles, lo, hi)
+	// 1,789,773 Hz, just over 6 Frames. The ROM passes a few instructions
+	// after it.
+	if lo := uint64(178_978); c.Cycles < lo || c.PPU.Frame >= 7 {
+		t.Errorf("Cycles = %d, Frame = %d; want the reset after %d cycles, before Frame 7", c.Cycles, c.PPU.Frame, lo)
 	}
 }
 
@@ -167,10 +168,17 @@ func TestStatus6000FailsPastFrameBudget(t *testing.T) {
 	if want := (testroms.BudgetError{Frames: 3, Text: "still running"}); *budget != want {
 		t.Errorf("BudgetError = %+v, want %+v", *budget, want)
 	}
-	// The budget is counted from power-on's 7 cycles, and the last
-	// instruction may run a few cycles past it.
-	if limit := uint64(7 + 3*testroms.CyclesPerFrame); c.Cycles < limit || c.Cycles > limit+7 {
-		t.Errorf("Cycles = %d, want just past %d", c.Cycles, limit)
+	checkStoppedAtFrame(t, c, 3)
+}
+
+// checkStoppedAtFrame checks that a judge stopped c as Frame frame began:
+// the PPU's Frame counter reads frame, and it is on Scanline 0 no further in
+// than one instruction can run past the boundary (7 cycles, 21 Dots).
+func checkStoppedAtFrame(t *testing.T, c *nes.Console, frame uint64) {
+	t.Helper()
+	if c.PPU.Frame != frame || c.PPU.Scanline != 0 || c.PPU.Dot > 21 {
+		t.Errorf("PPU at Frame %d Scanline %d Dot %d, want Frame %d Scanline 0 Dot 0-21",
+			c.PPU.Frame, c.PPU.Scanline, c.PPU.Dot, frame)
 	}
 }
 

@@ -64,11 +64,22 @@ func TestZeroPageRunsWholeBudget(t *testing.T) {
 	if err := testroms.ZeroPage(c, resultAddr, 3); err != nil {
 		t.Fatalf("ZeroPage error: %v", err)
 	}
-	// The budget is counted from power-on's 7 cycles, and the last
-	// instruction may run a few cycles past it.
-	if limit := uint64(7 + 3*testroms.CyclesPerFrame); c.Cycles < limit || c.Cycles > limit+7 {
-		t.Errorf("Cycles = %d, want just past %d", c.Cycles, limit)
+	checkStoppedAtFrame(t, c, 3)
+}
+
+func TestZeroPageCountsFramesFromNow(t *testing.T) {
+	// A Console that has already run 2 Frames runs 3 more, to Frame 5.
+	c := bootROM(store(resultAddr, 1))
+	for c.PPU.Frame < 2 {
+		if _, err := c.Step(); err != nil {
+			t.Fatal(err)
+		}
 	}
+
+	if err := testroms.ZeroPage(c, resultAddr, 3); err != nil {
+		t.Fatalf("ZeroPage error: %v", err)
+	}
+	checkStoppedAtFrame(t, c, 5)
 }
 
 func TestZeroPageStopsOnUnknownOpcode(t *testing.T) {
