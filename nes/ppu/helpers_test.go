@@ -49,13 +49,13 @@ type fakeCartridge struct {
 	// register call reports at most once, so the last is the only one.
 	A12Calls int
 	A12High  bool
-	A12Dot   uint64
+	A12Dots  uint64
 }
 
 func (c *fakeCartridge) A12(high bool, dots uint64) {
 	c.A12Calls++
 	c.A12High = high
-	c.A12Dot = dots
+	c.A12Dots = dots
 }
 
 func (c *fakeCartridge) ReadCHR(addr uint16) uint8 {

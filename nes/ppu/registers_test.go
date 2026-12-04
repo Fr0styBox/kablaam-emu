@@ -325,7 +325,7 @@ func TestPPUADDR(t *testing.T) {
 				p.V = 0x155A
 				p.W = false
 			},
-			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dot = 1, true, 5000 },
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 1, true, 5000 },
 		},
 		{
 			// V goes from $1BCD to $055A: bit 12 falls, so A12 goes low. The
@@ -333,7 +333,7 @@ func TestPPUADDR(t *testing.T) {
 			// leaves A12High alone still fails.
 			name:  "second write that clears V bit 12 reports A12 low with Dots",
 			start: ppu.PPU{Dots: 7777, W: true, V: 0x1BCD, T: 0x05A5},
-			cart:  fakeCartridge{A12Calls: 3, A12High: true, A12Dot: 1234},
+			cart:  fakeCartridge{A12Calls: 3, A12High: true, A12Dots: 1234},
 			reg:   6,
 			v:     0x5A,
 			want: func(p *ppu.PPU) {
@@ -341,7 +341,7 @@ func TestPPUADDR(t *testing.T) {
 				p.V = 0x055A
 				p.W = false
 			},
-			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dot = 4, false, 7777 },
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 4, false, 7777 },
 		},
 		{
 			// $15 sets T bit 12, but V ($0BCD) keeps bit 12 clear, and A12
@@ -420,7 +420,7 @@ func TestPPUDATA(t *testing.T) {
 			reg:      7,
 			v:        0x9A,
 			want:     func(p *ppu.PPU) { p.V = 0x1000 },
-			wantCart: func(c *fakeCartridge) { c.CHR[0x0FFF], c.A12Calls, c.A12High, c.A12Dot = 0x9A, 1, true, 4242 },
+			wantCart: func(c *fakeCartridge) { c.CHR[0x0FFF], c.A12Calls, c.A12High, c.A12Dots = 0x9A, 1, true, 4242 },
 		},
 		{
 			// Ctrl bit 2 makes the step 32: V goes from $0FF0 to $1010, and
@@ -430,7 +430,7 @@ func TestPPUDATA(t *testing.T) {
 			reg:      7,
 			v:        0x3C,
 			want:     func(p *ppu.PPU) { p.V = 0x1010 },
-			wantCart: func(c *fakeCartridge) { c.CHR[0x0FF0], c.A12Calls, c.A12High, c.A12Dot = 0x3C, 1, true, 6060 },
+			wantCart: func(c *fakeCartridge) { c.CHR[0x0FF0], c.A12Calls, c.A12High, c.A12Dots = 0x3C, 1, true, 6060 },
 		},
 		{
 			// Horizontal mirroring shares $2000 and $2400: both are the
@@ -669,7 +669,7 @@ func TestPPUDATA(t *testing.T) {
 			// high report on record, as A12 would be at V $1FFF.
 			name:     "reading at V $1FFF reports A12 low as V steps to $2000",
 			start:    ppu.PPU{Dots: 9090, V: 0x1FFF, ReadBuffer: 0x56},
-			cart:     fakeCartridge{CHR: [0x2000]byte{0x1FFF: 0xE1}, A12Calls: 2, A12High: true, A12Dot: 8080},
+			cart:     fakeCartridge{CHR: [0x2000]byte{0x1FFF: 0xE1}, A12Calls: 2, A12High: true, A12Dots: 8080},
 			reg:      7,
 			bits:     0xFF,
 			wantBits: 0x56,
@@ -677,7 +677,7 @@ func TestPPUDATA(t *testing.T) {
 				p.ReadBuffer = 0xE1
 				p.V = 0x2000
 			},
-			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dot = 3, false, 9090 },
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 3, false, 9090 },
 		},
 		{
 			// V goes from $1234 to $1235: bit 12 stays set, so there is no
