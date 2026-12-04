@@ -22,7 +22,7 @@ func (c *flatCart) WritePRG(addr uint16, v uint8)  { c.prg[addr] = v }
 func (c *flatCart) ReadCHR(addr uint16) uint8      { return 0 }
 func (c *flatCart) WriteCHR(addr uint16, v uint8)  {}
 func (c *flatCart) Mirroring() cartridge.Mirroring { return cartridge.Horizontal }
-func (c *flatCart) A12(high bool, dot uint64)      {}
+func (c *flatCart) A12(high bool, dots uint64)     {}
 
 // program is a tiny stand-in for nestest at $C000, where the golden-log judge
 // starts. The CPU tests already cover these instructions.

@@ -52,10 +52,10 @@ type fakeCartridge struct {
 	A12Dot   uint64
 }
 
-func (c *fakeCartridge) A12(high bool, dot uint64) {
+func (c *fakeCartridge) A12(high bool, dots uint64) {
 	c.A12Calls++
 	c.A12High = high
-	c.A12Dot = dot
+	c.A12Dot = dots
 }
 
 func (c *fakeCartridge) ReadCHR(addr uint16) uint8 {

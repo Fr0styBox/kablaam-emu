@@ -79,6 +79,4 @@ func (n *NROM) WriteCHR(addr uint16, v uint8) {
 	}
 }
 
-func (n *NROM) A12(high bool, dots uint64) {
-
-}
+func (n *NROM) A12(high bool, dots uint64) {}
