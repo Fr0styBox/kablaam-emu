@@ -52,6 +52,26 @@ func TestConsoleStep(t *testing.T) {
 			cycles: 2,
 		},
 		{
+			// The next Dot to run, Scanline 241 Dot 1, sets vblank. Reading
+			// $2002 before the catch-up finds it clear, and the catch-up then
+			// sets it. Catching up first would read $80 and clear vblank.
+			name: "catches the PPU up after the instruction",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0xFF, PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 241, Dot: 1},
+			},
+			program: []uint8{0xAD, 0x02, 0x20}, // LDA $2002
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x00
+				c.CPU.P = cpu.FlagZ
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.VBlank = true
+				c.PPU.Dot, c.PPU.Dots = 13, 12
+			},
+			cycles: 4,
+		},
+		{
 			// $02 is an unofficial opcode the CPU doesn't implement. The CPU
 			// leaves itself unchanged, so the whole Console should too.
 			name:    "returns the CPU's error for an unknown opcode and leaves Cycles unchanged",
@@ -225,6 +245,107 @@ func TestPPURegisters(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
+func TestNMI(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// NOP's 6 Dots run Scanline 241 Dot 1, which sets vblank, and Ctrl
+			// bit 7 enables NMI, so the PPU's NMI output rises during the
+			// catch-up.
+			name: "sets CPU.NMI when vblank starts with NMI enabled",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 241, Ctrl: 0x80},
+			},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.CPU.NMI = true
+				c.Cycles = 2
+				c.PPU.VBlank = true
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+			},
+			cycles: 2,
+		},
+		{
+			// The same vblank start, but Ctrl bit 7 is clear (the other bits
+			// are set, so a check of the wrong bit fails), so the NMI output
+			// stays low.
+			name: "leaves CPU.NMI clear when vblank starts with NMI disabled",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 241, Ctrl: 0x7F},
+			},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2
+				c.PPU.VBlank = true
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+			},
+			cycles: 2,
+		},
+		{
+			// Vblank is already set and NMI disabled, so the output is low
+			// until the STA sets Ctrl bit 7. Scanline 250 is mid-vblank, so
+			// the 12 Dots change no PPU flag: only the write raises it.
+			name: "sets CPU.NMI when a $2000 write enables NMI during vblank",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x80, PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 250, VBlank: true},
+			},
+			program: []uint8{0x8D, 0x00, 0x20}, // STA $2000
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.CPU.NMI = true
+				c.Cycles = 4
+				c.PPU.Ctrl = 0x80
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// The output is already high when Step begins: vblank set, NMI
+			// enabled, and CPU.NMI clear as the CPU leaves it after taking
+			// the interrupt. Mid-vblank, nothing changes, so there's no edge.
+			name: "doesn't set CPU.NMI while the output stays high",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 250, VBlank: true, Ctrl: 0x80},
+			},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+			},
+			cycles: 2,
+		},
+		{
+			// NOP's 6 Dots run Scanline 261 Dot 1, which clears vblank, with
+			// NMI enabled throughout: the output falls, which is not an edge
+			// that sets NMI.
+			name: "doesn't set CPU.NMI when vblank ends with NMI enabled",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 261, VBlank: true, Ctrl: 0x80},
+			},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2
+				c.PPU.VBlank = false
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+			},
+			cycles: 2,
 		},
 	}
 	for _, tt := range tests {
