@@ -156,8 +156,9 @@ var Manifest = []Entry{
 
 	// instr_test-v5's singles mix unofficial opcodes into their official
 	// ones, so they are Landmarks until the CPU has the unofficial opcodes.
-	// The hashes were computed once, when they were added here.
-	blargg6000("blargg/instr_test/01-basics", Landmark,
+	// 01, 10 and 11 need none and pass, so they are Gates that pin the
+	// behavior. The hashes were computed once, when they were added here.
+	blargg6000("blargg/instr_test/01-basics", Gate,
 		blargg("instr_test-v5/rom_singles/01-basics.nes", "4dd1cdd406bc3f747972e7da314ce8ca89321eb7a836c1ced569ee54ae44a384")),
 	blargg6000("blargg/instr_test/02-implied", Landmark,
 		blargg("instr_test-v5/rom_singles/02-implied.nes", "1c4d4fa130cf6feebc072543a5cd3627ae71063b56b08642bf43e9a6c6f44996")),
@@ -175,9 +176,9 @@ var Manifest = []Entry{
 		blargg("instr_test-v5/rom_singles/08-ind_x.nes", "2ec6f5d4a8caee5d8295cebe563f203c26ea9bc05f1dbc967feb88f5dc4f261f")),
 	blargg6000("blargg/instr_test/09-ind_y", Landmark,
 		blargg("instr_test-v5/rom_singles/09-ind_y.nes", "0fbc8b228d5daa83a4a083bf87ae3a61b5247ebdd91a6b91c8cf8c42784804ac")),
-	blargg6000("blargg/instr_test/10-branches", Landmark,
+	blargg6000("blargg/instr_test/10-branches", Gate,
 		blargg("instr_test-v5/rom_singles/10-branches.nes", "63ab768e88931db6f7dfcfafe43d5e29ebc3dcb80da8fc7fcda8c930f34aef54")),
-	blargg6000("blargg/instr_test/11-stack", Landmark,
+	blargg6000("blargg/instr_test/11-stack", Gate,
 		blargg("instr_test-v5/rom_singles/11-stack.nes", "c534191fe3ea4c8940944fda98dd58eb42710268d453f97e8e2c4ae7f15f9cdb")),
 
 	// Milestone 3's Gates.
@@ -191,12 +192,13 @@ var Manifest = []Entry{
 		blargg("ppu_vbl_nmi/rom_singles/01-vbl_basics.nes", "06aea5af4edab4e3141c939cd5ac9936f8758203b25dcaf84ae1a09db49e024a")),
 	blargg6000("blargg/oam_read", Gate,
 		blargg("oam_read/oam_read.nes", "f298973dabeb61ca35007445f7a615f77e87703c958c870986af83b1aabde926")),
+	// Planned as a Landmark, promoted once it passed.
+	blargg6000("blargg/ppu_vbl_nmi/03-vbl_clear_time", Gate,
+		blargg("ppu_vbl_nmi/rom_singles/03-vbl_clear_time.nes", "787fdaa4dd6c5b6df5f4308fb6d55b57e2c2f69bd5ecdf8ad5c69735db4fcc72")),
 
 	// Landmarks: PPU timing past milestone 3's Gates.
 	blargg6000("blargg/ppu_vbl_nmi/02-vbl_set_time", Landmark,
 		blargg("ppu_vbl_nmi/rom_singles/02-vbl_set_time.nes", "dd98856130078844e3aa4bd95a9be8ab501ea84c089f1d8ad49a1b20af4b3a80")),
-	blargg6000("blargg/ppu_vbl_nmi/03-vbl_clear_time", Landmark,
-		blargg("ppu_vbl_nmi/rom_singles/03-vbl_clear_time.nes", "787fdaa4dd6c5b6df5f4308fb6d55b57e2c2f69bd5ecdf8ad5c69735db4fcc72")),
 	ppu2005("blargg/ppu_tests_2005/vbl_clear_time", Landmark,
 		blargg("blargg_ppu_tests_2005.09.15b/vbl_clear_time.nes", "1a1d3ae8062ce0d4f1f3eafa35bf3c3e5df94fe198e7630a09678a60b03b73a0")),
 	blargg6000("blargg/ppu_open_bus", Landmark,
