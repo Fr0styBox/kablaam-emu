@@ -4,6 +4,8 @@
 package nes
 
 import (
+	"fmt"
+
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
@@ -18,7 +20,7 @@ const (
 	apuStart  = 0x4000
 	cartStart = 0x4020 // the cartridge's space, up to $FFFF
 
-	numberOfPPURegisters = 0x08
+	numberOfPPURegisters = 8
 
 	dotsPerCPUCycle = 3
 )
@@ -46,7 +48,15 @@ type ppuCart struct {
 
 // Mirroring converts the cartridge's Mirroring to the PPU's own type.
 func (c ppuCart) Mirroring() ppu.Mirroring {
-	return ppu.Mirroring(c.Mapper.Mirroring())
+	m := c.Mapper.Mirroring()
+	switch m {
+	case cartridge.Horizontal:
+		return ppu.Horizontal
+	case cartridge.Vertical:
+		return ppu.Vertical
+	default:
+		panic(fmt.Sprintf("nes: no PPU Mirroring for cartridge.Mirroring %d", m))
+	}
 }
 
 // cpuBus is the cpu.Bus the Console gives its CPU. It is a separate type so
