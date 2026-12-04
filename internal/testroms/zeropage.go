@@ -22,9 +22,9 @@ func (e *ZeroPageError) Error() string {
 	return fmt.Sprintf("result $%02X = $%02X, want $%02X", e.Addr, e.Value, zeroPagePass)
 }
 
-// ZeroPage runs c as one of blargg's 2005 PPU test ROMs for frames frames
-// counted from now, then reads its result byte at addr: $F0 for
-// blargg_ppu_tests_2005, $F8 for sprite_hit_tests_2005 and
+// ZeroPage runs c as one of blargg's PPU test ROMs that report in zero page,
+// for frames frames counted from now, then reads its result byte at addr:
+// $F0 for blargg_ppu_tests_2005, $F8 for sprite_hit_tests_2005 and
 // sprite_overflow_tests. 1 is a pass and returns nil; any other value is a
 // *ZeroPageError.
 //

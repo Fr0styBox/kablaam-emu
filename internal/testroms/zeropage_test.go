@@ -9,9 +9,9 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 )
 
-// result is where these tests' fake ROMs leave their result, as
+// resultAddr is where these tests' fake ROMs leave their result, as
 // blargg_ppu_tests_2005 does.
-const result = 0xF0
+const resultAddr = 0xF0
 
 func TestZeroPageJudgesAfterFrameBudget(t *testing.T) {
 	// The ROMs write a result early, work for about 11 frames (delay), then
@@ -24,13 +24,13 @@ func TestZeroPageJudgesAfterFrameBudget(t *testing.T) {
 		frames  int
 		wantErr *testroms.ZeroPageError // nil means a pass
 	}{
-		{"pass", [][]uint8{store(result, 2), delay(), store(result, 1)}, 12, nil},
-		{"still running", [][]uint8{store(result, 2), delay(), store(result, 1)}, 5, &testroms.ZeroPageError{Addr: result, Value: 2}},
-		{"fails after an early 1", [][]uint8{store(result, 1), delay(), store(result, 3)}, 12, &testroms.ZeroPageError{Addr: result, Value: 3}},
+		{"pass", [][]uint8{store(resultAddr, 2), delay(), store(resultAddr, 1)}, 12, nil},
+		{"still running", [][]uint8{store(resultAddr, 2), delay(), store(resultAddr, 1)}, 5, &testroms.ZeroPageError{Addr: resultAddr, Value: 2}},
+		{"fails after an early 1", [][]uint8{store(resultAddr, 1), delay(), store(resultAddr, 3)}, 12, &testroms.ZeroPageError{Addr: resultAddr, Value: 3}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := testroms.ZeroPage(bootROM(tt.parts...), result, tt.frames)
+			err := testroms.ZeroPage(bootROM(tt.parts...), resultAddr, tt.frames)
 
 			if tt.wantErr == nil {
 				if err != nil {
@@ -59,9 +59,9 @@ func TestZeroPageReadsTheAddressGiven(t *testing.T) {
 }
 
 func TestZeroPageRunsWholeBudget(t *testing.T) {
-	c := bootROM(store(result, 1))
+	c := bootROM(store(resultAddr, 1))
 
-	if err := testroms.ZeroPage(c, result, 3); err != nil {
+	if err := testroms.ZeroPage(c, resultAddr, 3); err != nil {
 		t.Fatalf("ZeroPage error: %v", err)
 	}
 	// The budget is counted from power-on's 7 cycles, and the last
@@ -74,7 +74,7 @@ func TestZeroPageRunsWholeBudget(t *testing.T) {
 func TestZeroPageStopsOnUnknownOpcode(t *testing.T) {
 	// The delay ends at $C00A after 328,707 cycles, 11.04 frames, on $02:
 	// an unofficial opcode (JAM) the CPU doesn't implement.
-	err := testroms.ZeroPage(bootROM(delay(), []uint8{0x02}), result, 30)
+	err := testroms.ZeroPage(bootROM(delay(), []uint8{0x02}), resultAddr, 30)
 
 	unknown, ok := errors.AsType[*cpu.UnknownOpcodeError](err)
 	if !ok {
