@@ -10,19 +10,28 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes"
 )
 
-// Trace is the CPU state a golden log records before each instruction. The
-// PPU columns, opcode bytes and disassembly are not part of it.
+// Trace is the state a golden log records before each instruction: the
+// CPU's, and the PPU's position. Opcode bytes and disassembly are not part
+// of it.
 type Trace struct {
-	PC      uint16
-	A, X, Y uint8
-	P, SP   uint8
-	CYC     uint64
+	PC            uint16
+	A, X, Y       uint8
+	P, SP         uint8
+	Scanline, Dot int // nestest.log's PPU column
+	CYC           uint64
 }
 
-// String formats t in nestest.log's register columns, with PC first.
+// String formats t in nestest.log's state columns, with PC first.
 func (t Trace) String() string {
-	return fmt.Sprintf("PC:%04X A:%02X X:%02X Y:%02X P:%02X SP:%02X CYC:%d",
-		t.PC, t.A, t.X, t.Y, t.P, t.SP, t.CYC)
+	return fmt.Sprintf("PC:%04X A:%02X X:%02X Y:%02X P:%02X SP:%02X PPU:%3d,%3d CYC:%d",
+		t.PC, t.A, t.X, t.Y, t.P, t.SP, t.Scanline, t.Dot, t.CYC)
+}
+
+// cpuOnly returns t without its PPU position, for comparing only the CPU's
+// columns.
+func (t Trace) cpuOnly() Trace {
+	t.Scanline, t.Dot = 0, 0
+	return t
 }
 
 // LogMismatchError reports the first golden-log line whose state the Console
@@ -42,6 +51,7 @@ func traceOf(c *nes.Console) Trace {
 		PC: c.CPU.PC,
 		A:  c.CPU.A, X: c.CPU.X, Y: c.CPU.Y,
 		P: c.CPU.P, SP: c.CPU.SP,
+		Scanline: c.PPU.Scanline, Dot: c.PPU.Dot,
 		CYC: c.Cycles,
 	}
 }
@@ -61,12 +71,13 @@ func (e *ResultError) Error() string {
 // CPU state before each instruction with the matching line of log, which is
 // in nestest.log's format. It checks the first lines lines, or all of log
 // when lines is 0, running each line's instruction, then checks that $02
-// and $03 are $00.
+// and $03 are $00. The PPU column (Scanline and Dot) is always parsed, but
+// compared only when ppu is true.
 //
 // It stops at the first difference with a *LogMismatchError, and on the
 // Console's error (such as a *cpu.UnknownOpcodeError) with that error
 // wrapped. Nonzero result bytes are a *ResultError.
-func GoldenLog(c *nes.Console, log io.Reader, lines int) error {
+func GoldenLog(c *nes.Console, log io.Reader, lines int, ppu bool) error {
 	c.CPU.PC = 0xC000
 	sc := bufio.NewScanner(log)
 	checked := 0
@@ -75,7 +86,9 @@ func GoldenLog(c *nes.Console, log io.Reader, lines int) error {
 		if err != nil {
 			return fmt.Errorf("log line %d: %w", n, err)
 		}
-		if got := traceOf(c); got != want {
+		// The error shows got's PPU column even when it isn't compared.
+		got := traceOf(c)
+		if got != want && (ppu || got.cpuOnly() != want.cpuOnly()) {
 			return &LogMismatchError{Line: n, Want: want, Got: got}
 		}
 		if _, err := c.Step(); err != nil {
@@ -104,6 +117,7 @@ func GoldenLog(c *nes.Console, log io.Reader, lines int) error {
 func parseTrace(line string) (Trace, error) {
 	var t Trace
 	pc, _, _ := strings.Cut(line, " ")
+	scanline, dot := ppuColumn(line)
 	fields := []struct {
 		name string
 		text string
@@ -117,6 +131,8 @@ func parseTrace(line string) (Trace, error) {
 		{"P", column(line, "P"), 16, 8},
 		{"SP", column(line, "SP"), 16, 8},
 		{"CYC", column(line, "CYC"), 10, 64},
+		{"Scanline", scanline, 10, 16},
+		{"Dot", dot, 10, 16},
 	}
 	vals := make([]uint64, len(fields))
 	for i, f := range fields {
@@ -130,7 +146,24 @@ func parseTrace(line string) (Trace, error) {
 	t.A, t.X, t.Y = uint8(vals[1]), uint8(vals[2]), uint8(vals[3])
 	t.P, t.SP = uint8(vals[4]), uint8(vals[5])
 	t.CYC = vals[6]
+	t.Scanline, t.Dot = int(vals[7]), int(vals[8])
 	return t, nil
+}
+
+// ppuColumn returns the Scanline and Dot of line's PPU column, which pads
+// each to 3 digits: " PPU:  0, 21". They are "" when line has no such
+// column.
+func ppuColumn(line string) (scanline, dot string) {
+	_, after, ok := strings.Cut(line, " PPU:")
+	if !ok {
+		return "", ""
+	}
+	scanline, rest, ok := strings.Cut(after, ",")
+	if !ok {
+		return "", ""
+	}
+	dot, _, _ = strings.Cut(strings.TrimLeft(rest, " "), " ")
+	return strings.TrimLeft(scanline, " "), dot
 }
 
 // column returns the text after " key:" in line, up to the next space, or ""

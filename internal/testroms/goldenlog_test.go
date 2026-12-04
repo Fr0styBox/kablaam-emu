@@ -2,6 +2,7 @@ package testroms_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -50,10 +51,26 @@ func newConsole(prog []uint8) *nes.Console {
 }
 
 func TestGoldenLogPasses(t *testing.T) {
-	c := newConsole(program)
-	log := strings.Join(goodLog[:2], "\n") + "\n"
+	// goodLog's PPU columns are the Console's: power-on leaves the PPU at
+	// Scanline 0 Dot 21, and each CPU cycle is 3 Dots.
+	for _, ppu := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ppu=%v", ppu), func(t *testing.T) {
+			c := newConsole(program)
+			log := strings.Join(goodLog[:2], "\n") + "\n"
 
-	if err := testroms.GoldenLog(c, strings.NewReader(log), 0); err != nil {
+			if err := testroms.GoldenLog(c, strings.NewReader(log), 0, ppu); err != nil {
+				t.Fatalf("GoldenLog error: %v", err)
+			}
+		})
+	}
+}
+
+func TestGoldenLogIgnoresPPUColumnsWhenOff(t *testing.T) {
+	// Line 2's Scanline and Dot are wrong, but the PPU flag is off.
+	log := goodLog[0] + "\n" +
+		"C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU: 99,  9 CYC:9"
+
+	if err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 0, false); err != nil {
 		t.Fatalf("GoldenLog error: %v", err)
 	}
 }
@@ -61,25 +78,29 @@ func TestGoldenLogPasses(t *testing.T) {
 func TestGoldenLogStopsAtFirstMismatch(t *testing.T) {
 	// Each row breaks one field of goodLog's line 2. Line 3 is broken too,
 	// so a judge that doesn't stop at the first mismatch reports line 3.
+	// The PPU flag is on only for the rows that break a PPU column.
 	tests := []struct {
 		name string
 		line string // replaces goodLog[1]
+		ppu  bool
 		want testroms.Trace
 	}{
-		{"PC", "C003  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9", testroms.Trace{PC: 0xC003, A: 0x01, P: 0x24, SP: 0xFD, CYC: 9}},
-		{"A", "C002  A2 02     LDX #$02   A:02 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9", testroms.Trace{PC: 0xC002, A: 0x02, P: 0x24, SP: 0xFD, CYC: 9}},
-		{"X", "C002  A2 02     LDX #$02   A:01 X:01 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9", testroms.Trace{PC: 0xC002, A: 0x01, X: 0x01, P: 0x24, SP: 0xFD, CYC: 9}},
-		{"Y", "C002  A2 02     LDX #$02   A:01 X:00 Y:01 P:24 SP:FD PPU:  0, 27 CYC:9", testroms.Trace{PC: 0xC002, A: 0x01, Y: 0x01, P: 0x24, SP: 0xFD, CYC: 9}},
-		{"P", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:26 SP:FD PPU:  0, 27 CYC:9", testroms.Trace{PC: 0xC002, A: 0x01, P: 0x26, SP: 0xFD, CYC: 9}},
-		{"SP", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FC PPU:  0, 27 CYC:9", testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFC, CYC: 9}},
-		{"CYC", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:10", testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, CYC: 10}},
+		{"PC", "C003  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9", false, testroms.Trace{PC: 0xC003, A: 0x01, P: 0x24, SP: 0xFD, Dot: 27, CYC: 9}},
+		{"A", "C002  A2 02     LDX #$02   A:02 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9", false, testroms.Trace{PC: 0xC002, A: 0x02, P: 0x24, SP: 0xFD, Dot: 27, CYC: 9}},
+		{"X", "C002  A2 02     LDX #$02   A:01 X:01 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9", false, testroms.Trace{PC: 0xC002, A: 0x01, X: 0x01, P: 0x24, SP: 0xFD, Dot: 27, CYC: 9}},
+		{"Y", "C002  A2 02     LDX #$02   A:01 X:00 Y:01 P:24 SP:FD PPU:  0, 27 CYC:9", false, testroms.Trace{PC: 0xC002, A: 0x01, Y: 0x01, P: 0x24, SP: 0xFD, Dot: 27, CYC: 9}},
+		{"P", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:26 SP:FD PPU:  0, 27 CYC:9", false, testroms.Trace{PC: 0xC002, A: 0x01, P: 0x26, SP: 0xFD, Dot: 27, CYC: 9}},
+		{"SP", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FC PPU:  0, 27 CYC:9", false, testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFC, Dot: 27, CYC: 9}},
+		{"CYC", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:10", false, testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, Dot: 27, CYC: 10}},
+		{"Scanline", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  1, 27 CYC:9", true, testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, Scanline: 1, Dot: 27, CYC: 9}},
+		{"Dot", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0,340 CYC:9", true, testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, Dot: 340, CYC: 9}},
 	}
-	got := testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, CYC: 9}
+	got := testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, Dot: 27, CYC: 9}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			log := strings.Join([]string{goodLog[0], tt.line, "C004  bad line"}, "\n")
 
-			err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 0)
+			err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 0, tt.ppu)
 
 			mismatch, ok := errors.AsType[*testroms.LogMismatchError](err)
 			if !ok {
@@ -101,13 +122,14 @@ func TestGoldenLogStopsAtFirstMismatch(t *testing.T) {
 func TestLogMismatchErrorShowsBothLines(t *testing.T) {
 	err := &testroms.LogMismatchError{
 		Line: 2,
-		Want: testroms.Trace{PC: 0xC002, A: 0x02, P: 0x24, SP: 0xFD, CYC: 9},
-		Got:  testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, CYC: 9},
+		Want: testroms.Trace{PC: 0xC002, A: 0x02, P: 0x24, SP: 0xFD, Dot: 27, CYC: 9},
+		Got:  testroms.Trace{PC: 0xC002, A: 0x01, P: 0x24, SP: 0xFD, Scanline: 241, Dot: 7, CYC: 9},
 	}
 
+	// The PPU columns are padded to 3 digits, as in nestest.log.
 	want := "log line 2 differs:\n" +
-		"  want PC:C002 A:02 X:00 Y:00 P:24 SP:FD CYC:9\n" +
-		"  got  PC:C002 A:01 X:00 Y:00 P:24 SP:FD CYC:9"
+		"  want PC:C002 A:02 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9\n" +
+		"  got  PC:C002 A:01 X:00 Y:00 P:24 SP:FD PPU:241,  7 CYC:9"
 	if got := err.Error(); got != want {
 		t.Errorf("Error() =\n%s\nwant\n%s", got, want)
 	}
@@ -118,7 +140,7 @@ func TestGoldenLogChecksOnlyLinesAsked(t *testing.T) {
 	// 2 lines must reach neither.
 	log := strings.Join([]string{goodLog[0], goodLog[1], "C004  bad line", goodLog[3]}, "\n")
 
-	if err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 2); err != nil {
+	if err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 2, false); err != nil {
 		t.Fatalf("GoldenLog error: %v", err)
 	}
 }
@@ -140,7 +162,7 @@ func TestGoldenLogChecksResultBytes(t *testing.T) {
 			prog[5] = tt.storeTo
 			log := strings.Join(goodLog, "\n")
 
-			err := testroms.GoldenLog(newConsole(prog), strings.NewReader(log), 0)
+			err := testroms.GoldenLog(newConsole(prog), strings.NewReader(log), 0, false)
 
 			result, ok := errors.AsType[*testroms.ResultError](err)
 			if !ok {
@@ -157,7 +179,7 @@ func TestGoldenLogStopsOnUnknownOpcode(t *testing.T) {
 	prog := []uint8{0x02} // C000: $02 is an unofficial opcode (JAM) the CPU doesn't implement
 	log := strings.Join(goodLog, "\n")
 
-	err := testroms.GoldenLog(newConsole(prog), strings.NewReader(log), 0)
+	err := testroms.GoldenLog(newConsole(prog), strings.NewReader(log), 0, false)
 
 	unknown, ok := errors.AsType[*cpu.UnknownOpcodeError](err)
 	if !ok {
@@ -182,12 +204,16 @@ func TestGoldenLogRejectsMalformedLine(t *testing.T) {
 		{"bad register", "C002  A2 02     LDX #$02   A:01 X:0Z Y:00 P:24 SP:FD PPU:  0, 27 CYC:9"},
 		{"bad last register", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FZ PPU:  0, 27 CYC:9"},
 		{"bad CYC", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 27 CYC:9x"},
+		{"no PPU", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD CYC:9"},
+		{"no Dot", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0 CYC:9"},
+		{"bad Scanline", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU: -1, 27 CYC:9"},
+		{"bad Dot", "C002  A2 02     LDX #$02   A:01 X:00 Y:00 P:24 SP:FD PPU:  0, 2x CYC:9"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			log := goodLog[0] + "\n" + tt.line
 
-			err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 0)
+			err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 0, false)
 
 			_, isMismatch := errors.AsType[*testroms.LogMismatchError](err)
 			if err == nil || isMismatch {
@@ -204,7 +230,7 @@ func TestGoldenLogRejectsShortLog(t *testing.T) {
 	// Asked to check 3 lines of a 2-line log: a truncated log must not pass.
 	log := strings.Join(goodLog[:2], "\n")
 
-	err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 3)
+	err := testroms.GoldenLog(newConsole(program), strings.NewReader(log), 3, false)
 
 	if err == nil || !strings.Contains(err.Error(), "2 lines") {
 		t.Fatalf("GoldenLog error = %v, want one saying the log has only 2 lines", err)
