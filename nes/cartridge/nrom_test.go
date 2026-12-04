@@ -294,3 +294,82 @@ func TestNROMMirroring(t *testing.T) {
 		})
 	}
 }
+
+func TestNROMA12(t *testing.T) {
+	tests := []struct {
+		name      string
+		rom       []uint8
+		prgWrites []prgWrite // WritePRG calls before the A12 calls
+		chrWrites []chrWrite // WriteCHR calls before the A12 calls
+		a12       []a12Call  // A12 calls, in order
+		prgReads  map[uint16]uint8
+		chrReads  map[uint16]uint8
+		mirroring cartridge.Mirroring
+	}{
+		{
+			// CHR-RAM, so CHRRAM is live state the calls could disturb.
+			// Vertical is not the zero value, so a reset Mirroring shows.
+			name: "A12 rising and falling edges leave PRGRAM, CHRRAM, reads and Mirroring unchanged",
+			rom: romFile(inesHeader(1, 0, 0x01, 0x00),
+				prgImage(0x4000, map[int]uint8{0x0000: 0x44})),
+			prgWrites: []prgWrite{{0x6000, 0x11}, {0x7FFF, 0x22}},
+			chrWrites: []chrWrite{{0x0000, 0x33}, {0x1FFF, 0x55}},
+			a12:       []a12Call{{true, 10}, {false, 14}, {true, 30}},
+			prgReads:  map[uint16]uint8{0x6000: 0x11, 0x7FFF: 0x22, 0x8000: 0x44},
+			chrReads:  map[uint16]uint8{0x0000: 0x33, 0x1FFF: 0x55},
+			mirroring: cartridge.Vertical,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := cartridge.Load(tt.rom)
+			if err != nil {
+				t.Fatalf("Load: unexpected error %v", err)
+			}
+			for _, w := range tt.prgWrites {
+				m.WritePRG(w.addr, w.v)
+			}
+			for _, w := range tt.chrWrites {
+				m.WriteCHR(w.addr, w.v)
+			}
+
+			// Snapshot the whole of both RAMs, so a stray write anywhere
+			// in them shows, not just at the bytes read back below.
+			n, ok := m.(*cartridge.NROM)
+			if !ok {
+				t.Fatalf("Load returned %T, want *cartridge.NROM", m)
+			}
+			wantPRGRAM, wantCHRRAM := n.PRGRAM, n.CHRRAM
+
+			for _, c := range tt.a12 {
+				m.A12(c.high, c.dot)
+			}
+
+			if n.PRGRAM != wantPRGRAM {
+				t.Errorf("PRGRAM changed by A12 calls")
+			}
+			if n.CHRRAM != wantCHRRAM {
+				t.Errorf("CHRRAM changed by A12 calls")
+			}
+			for addr, v := range tt.prgReads {
+				if got := m.ReadPRG(addr); got != v {
+					t.Errorf("ReadPRG($%04X) = $%02X, want $%02X", addr, got, v)
+				}
+			}
+			for addr, v := range tt.chrReads {
+				if got := m.ReadCHR(addr); got != v {
+					t.Errorf("ReadCHR($%04X) = $%02X, want $%02X", addr, got, v)
+				}
+			}
+			if got := m.Mirroring(); got != tt.mirroring {
+				t.Errorf("Mirroring() = %v, want %v", got, tt.mirroring)
+			}
+		})
+	}
+}
+
+// a12Call is one A12 call: the new level and the PPU's Dots.
+type a12Call struct {
+	high bool
+	dot  uint64
+}

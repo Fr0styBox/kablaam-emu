@@ -78,3 +78,6 @@ func (n *NROM) WriteCHR(addr uint16, v uint8) {
 		n.CHRRAM[addr] = v
 	}
 }
+
+// A12 does nothing: NROM has no hardware that watches the A12 line.
+func (n *NROM) A12(high bool, dots uint64) {}
