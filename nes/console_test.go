@@ -467,6 +467,168 @@ func TestPPUCartridge(t *testing.T) {
 	}
 }
 
+func TestOAMDMA(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// The STA's 4 cycles bring Cycles to 104, even, so the stall is
+			// 513 cycles: 517 in all, which is 1551 Dots, 4 Scanlines of 341
+			// and 187 Dots more. Page $02 and OAM are both zero, so the copy
+			// changes nothing here. Cycles starts non-zero, so a stall that
+			// sets Cycles instead of adding fails.
+			name:    "stalls 513 cycles when the DMA starts on an even cycle",
+			start:   nes.Console{CPU: cpu.CPU{A: 0x02, PC: 0x8000}, Cycles: 100},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 100 + 4 + 513
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// STA $4000,X takes 5 cycles, so Cycles goes from 100 to 105:
+			// the DMA starts on an odd cycle and the stall is 514. A parity
+			// read before the instruction's cycles are added sees 100, even,
+			// and stalls 513. 519 cycles is 1557 Dots: Scanline 4 Dot 193.
+			name:    "stalls 514 cycles when the DMA starts on an odd cycle",
+			start:   nes.Console{CPU: cpu.CPU{A: 0x02, X: 0x14, PC: 0x8000}, Cycles: 100},
+			program: []uint8{0x9D, 0x00, 0x40}, // STA $4000,X
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 100 + 5 + 514
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 193, 1557
+			},
+			cycles: 5 + 514,
+		},
+		{
+			// Vblank starts at Scanline 241 Dot 1, 342 Dots away. The STA's
+			// own 12 Dots don't reach it; the stall's do, so the NMI output
+			// rises only if the stall's Dots run before the edge check.
+			name: "sets CPU.NMI when vblank starts during the stall",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 240, Ctrl: 0x80},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.CPU.NMI = true
+				c.Cycles = 4 + 513
+				c.PPU.VBlank = true
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 244, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// The page's first and last bytes land at OAM's first and last,
+			// so a copy that stops short or starts late misses one. OAMAddress
+			// starts at 0 and 256 writes bring it back round to 0.
+			name: "copies page $02 of RAM into OAM",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				RAM: [0x800]uint8{0x0200: 0x11, 0x02FF: 0x22},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x00] = 0x11
+				c.PPU.OAM[0xFF] = 0x22
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// The source page is in the cartridge's space. RAM holds other
+			// bytes at $C000 & $07FF and $C0FF & $07FF, so a copy that reads
+			// RAM through the mirror mask instead of the bus copies those.
+			name: "copies a cartridge page through the bus",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0xC0, PC: 0x8000},
+				RAM: [0x800]uint8{0x0000: 0x99, 0x00FF: 0x98},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x33, 0xC0FF: 0x44},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x00] = 0x33
+				c.PPU.OAM[0xFF] = 0x44
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// OAMAddress starts at $FD, so the page's byte $00 lands at
+			// OAM[$FD], byte $03 wraps round to OAM[$00] and byte $FF lands
+			// at OAM[$FC]. A copy that starts at OAM[$00] puts all three
+			// elsewhere. 256 writes bring OAMAddress back to $FD, so one that
+			// resets it to 0 fails too. None of the three is an attribute
+			// byte.
+			name: "starts at OAMAddress and wraps past $FF, leaving OAMAddress where it started",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				PPU: ppu.PPU{OAMAddress: 0xFD},
+				RAM: [0x800]uint8{0x0200: 0x51, 0x0203: 0x52, 0x02FF: 0x53},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0xFD] = 0x51
+				c.PPU.OAM[0x00] = 0x52
+				c.PPU.OAM[0xFC] = 0x53
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// Byte $02 of a sprite is its attribute byte, which has no
+			// memory for bits 2-4: $FF arrives as $E3, as a $2004 write
+			// stores it. A copy straight into OAM keeps $FF.
+			name: "attribute bytes lose bits 2-4, as through $2004",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				RAM: [0x800]uint8{0x0202: 0xFF},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x02] = 0xE3
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// $0A00-$0AFF mirrors work RAM's $0200-$02FF ($0A00 & $07FF =
+			// $0200), as the CPU's own reads do. The cartridge holds other
+			// bytes at $0A00 and $0AFF, so a copy that sends the page there
+			// fails.
+			name: "copies a mirrored RAM page",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x0A, PC: 0x8000},
+				RAM: [0x800]uint8{0x0200: 0x61, 0x02FF: 0x62},
+			},
+			cart:    map[uint16]uint8{0x0A00: 0x99, 0x0AFF: 0x98},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x00] = 0x61
+				c.PPU.OAM[0xFF] = 0x62
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
 func TestIOStub(t *testing.T) {
 	tests := []consoleStepTest{
 		{
@@ -503,10 +665,11 @@ func TestIOStub(t *testing.T) {
 		},
 		// One Step per store, so this row is two entries. RAM, the PPU and
 		// the cartridge must all stay unchanged: a write masked into RAM
-		// would land in RAM[$00] or RAM[$14], and one masked into the PPU's
-		// registers in $2000 (PPUCTRL) or $2004 (OAMDATA).
+		// would land in RAM[$00] or RAM[$1F], and one masked into the PPU's
+		// registers in $2000 (PPUCTRL) or $2007 (PPUDATA, which with V at 0
+		// writes CHR to the cartridge).
 		{
-			name:    "STA $4000 and STA $4014 write nowhere ($4000)",
+			name:    "STA $4000 and STA $401F write nowhere ($4000)",
 			start:   nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
 			program: []uint8{0x8D, 0x00, 0x40}, // STA $4000
 			want: func(c *nes.Console) {
@@ -517,9 +680,9 @@ func TestIOStub(t *testing.T) {
 			cycles: 4,
 		},
 		{
-			name:    "STA $4000 and STA $4014 write nowhere ($4014)",
+			name:    "STA $4000 and STA $401F write nowhere ($401F)",
 			start:   nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
-			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			program: []uint8{0x8D, 0x1F, 0x40}, // STA $401F
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
