@@ -15,6 +15,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 - **Close a Milestone**: `gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed` (numbers: `gh api repos/{owner}/{repo}/milestones --jq '.[] | {number, title}'`).
+- **Branches after merge**: once a PR merges, its local and remote branch can be deleted; the PR page and merge commit are the record. Never delete `research/*` or `prototype/*` branches. They never merge, are the primary source for a closed ticket, and the ticket's Resolution links to them.
 - **Long `--jq` expressions** go through the Bash tool; PowerShell splits quoted arguments containing spaces.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
