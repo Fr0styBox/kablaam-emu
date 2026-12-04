@@ -600,6 +600,27 @@ func TestOAMDMA(t *testing.T) {
 			},
 			cycles: 4 + 513,
 		},
+		{
+			// $0A00-$0AFF mirrors work RAM's $0200-$02FF ($0A00 & $07FF =
+			// $0200), as the CPU's own reads do. The cartridge holds other
+			// bytes at $0A00 and $0AFF, so a copy that sends the page there
+			// fails.
+			name: "copies a mirrored RAM page",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x0A, PC: 0x8000},
+				RAM: [0x800]uint8{0x0200: 0x61, 0x02FF: 0x62},
+			},
+			cart:    map[uint16]uint8{0x0A00: 0x99, 0x0AFF: 0x98},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x00] = 0x61
+				c.PPU.OAM[0xFF] = 0x62
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

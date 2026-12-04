@@ -42,8 +42,8 @@ type Console struct {
 	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
 	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
-	cart        cartridge.Mapper
-	shouldStall bool
+	cart       cartridge.Mapper
+	dmaPending bool
 }
 
 // ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
@@ -99,16 +99,10 @@ func (b cpuBus) Read(addr uint16) uint8 {
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
 	case addr == oamDMARegister:
-		b.c.shouldStall = true
-		for i := range 256 {
-			tempAddr := uint16(v)<<8 | uint16(i)
-			var data uint8
-			if v >= cartStart>>8 {
-				data = b.c.cart.ReadPRG(tempAddr)
-			} else {
-				data = b.c.RAM[tempAddr]
-			}
-			b.c.PPU.WriteRegister(ppu.OAMDataRegister, data)
+		b.c.dmaPending = true
+		for i := range len(b.c.PPU.OAM) {
+			src := uint16(v)<<8 | uint16(i)
+			b.c.PPU.WriteRegister(ppu.OAMDataRegister, b.Read(src))
 		}
 	case addr < ppuStart:
 		b.c.RAM[addr&ramMask] = v
@@ -150,14 +144,14 @@ func (c *Console) Step() (int, error) {
 		return 0, err
 	}
 	c.Cycles += uint64(cycles)
-	if c.shouldStall {
+	if c.dmaPending {
 		stallDuration := oamStallCycles
 		if c.Cycles%2 != 0 {
 			stallDuration++
 		}
 		cycles += stallDuration
 		c.Cycles += uint64(stallDuration)
-		c.shouldStall = false
+		c.dmaPending = false
 	}
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
 	if !nmiBefore && c.PPU.NMI() {
