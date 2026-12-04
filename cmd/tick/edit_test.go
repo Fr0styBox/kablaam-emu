@@ -79,19 +79,8 @@ func TestAddAfter(t *testing.T) {
 			rows:    []string{"new"},
 			wantErr: "2 items match",
 		},
-		{
-			name:    "a section is required",
-			prefix:  "immediate loads A",
-			rows:    []string{"new"},
-			wantErr: "-test",
-		},
-		{
-			name:    "no rows is refused",
-			section: "TestLDA",
-			prefix:  "immediate loads A",
-			wantErr: "no rows",
-		},
 	}
+	doneBefore, totalBefore := count(body)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := addAfter(body, tt.section, tt.prefix, tt.rows)
@@ -110,8 +99,10 @@ func TestAddAfter(t *testing.T) {
 			if items := sectionItems(got, tt.section); !slices.Equal(items, tt.want) {
 				t.Errorf("items = %q, want %q", items, tt.want)
 			}
-			if gd, gt := count(got); gt != 6+len(tt.rows) || gd != 1 {
-				t.Errorf("count = %d/%d, want 1/%d", gd, gt, 6+len(tt.rows))
+			// Nothing outside the section moved or changed state.
+			wantTotal := totalBefore + len(tt.rows)
+			if done, total := count(got); done != doneBefore || total != wantTotal {
+				t.Errorf("count = %d/%d, want %d/%d", done, total, doneBefore, wantTotal)
 			}
 		})
 	}
@@ -129,13 +120,25 @@ func TestAddAfterKeepsCRLF(t *testing.T) {
 	}
 }
 
+func TestAddAfterKeepsIndent(t *testing.T) {
+	nested := "**TestLDA**\n- [x] loads A\n  - [ ] sub row\n- [ ] sets Z\n"
+	got, err := addAfter(nested, "TestLDA", "sub row", []string{"new sub row"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "**TestLDA**\n- [x] loads A\n  - [ ] sub row\n  - [ ] new sub row\n- [ ] sets Z\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestUntick(t *testing.T) {
-	ticked := strings.Replace(body, "- [ ] immediate sets N", "- [x] immediate sets N", 1)
+	ticked := strings.Replace(body, "- [ ] immediate sets N", "- [X] immediate sets N", 1)
 	tests := []struct {
 		name     string
 		section  string
 		prefixes []string
-		want     []string // items that changed, as changedItems formats them but with "[ ]"
+		want     []string // changes(ticked, result)
 		wantErr  string
 	}{
 		{
@@ -145,7 +148,7 @@ func TestUntick(t *testing.T) {
 			want:     []string{"- [ ] immediate loads A (TestLDA)"},
 		},
 		{
-			name:     "unticks several rows",
+			name:     "unticks several rows, one ticked with an uppercase X",
 			section:  "TestLDA",
 			prefixes: []string{"immediate loads", "immediate sets N"},
 			want: []string{
@@ -172,14 +175,16 @@ func TestUntick(t *testing.T) {
 			wantErr:  "2 ticked items match",
 		},
 		{
-			name:     "a section is required",
-			prefixes: []string{"immediate loads"},
-			wantErr:  "-test",
+			name:     "the same prefix twice is refused",
+			section:  "TestLDA",
+			prefixes: []string{"immediate loads", "immediate loads"},
+			wantErr:  `"immediate loads" given twice`,
 		},
 		{
-			name:    "no prefixes is refused",
-			section: "TestLDA",
-			wantErr: "no rows to untick",
+			name:     "two prefixes naming one row are refused",
+			section:  "TestLDA",
+			prefixes: []string{"immediate loads", "immediate loads A"},
+			wantErr:  "name the same item",
 		},
 	}
 	for _, tt := range tests {
@@ -197,17 +202,22 @@ func TestUntick(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var changed []string
-			b, a := parse(ticked), parse(got)
-			for i := range a {
-				if a[i].done != b[i].done {
-					changed = append(changed, "- [ ] "+a[i].text+" ("+a[i].section+")")
-				}
-			}
-			if !slices.Equal(changed, tt.want) {
-				t.Errorf("changed = %q, want %q", changed, tt.want)
+			if changed := changes(ticked, got); !slices.Equal(changed, tt.want) {
+				t.Errorf("changes = %q, want %q", changed, tt.want)
 			}
 		})
+	}
+}
+
+func TestUntickKeepsCRLF(t *testing.T) {
+	crlf := strings.ReplaceAll(body, "\n", "\r\n")
+	got, err := untick(crlf, "TestLDA", []string{"immediate loads A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(crlf, "- [x] immediate loads A", "- [ ] immediate loads A", 1)
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

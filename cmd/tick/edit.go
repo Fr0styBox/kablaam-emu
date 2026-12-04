@@ -1,50 +1,25 @@
 package main
 
 import (
-	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
-// matchIn returns the items under section whose text starts with prefix,
-// compared literally and limited to those with the given done state.
-func matchIn(items []item, section, prefix string, done bool) []item {
-	var out []item
-	for _, it := range items {
-		if it.section == section && it.done == done && strings.HasPrefix(it.text, prefix) {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
 // addAfter returns body with each of rows inserted as an open item, in order,
 // right after the one item under section whose text starts with prefix (ticked
-// or not). It returns body unchanged and an error when the prefix matches no
-// item or several, or when a row's text is already under section or repeated
-// in rows: row text is unique per heading.
+// or not), indented as that item is. It returns body unchanged and an error
+// when the prefix matches no item or several, or when a row's text is already
+// under section or repeated in rows: row text is unique per heading.
 func addAfter(body, section, prefix string, rows []string) (string, error) {
-	if section == "" {
-		return body, errors.New("-add-after needs -test, the heading to add under")
-	}
-	if len(rows) == 0 {
-		return body, errors.New("no rows to add; pass them after the flags")
-	}
 	items := parse(body)
-	var matches []item
-	for _, done := range []bool{false, true} {
-		matches = append(matches, matchIn(items, section, prefix, done)...)
-	}
+	open, done := matchIn(items, section, prefix)
+	matches := append(open, done...)
 	switch {
 	case len(matches) == 0:
-		return body, fmt.Errorf("no item in %s starts with %q", section, prefix)
+		return body, fmt.Errorf("no item in %s starts with %q", where(section), prefix)
 	case len(matches) > 1:
-		var names []string
-		for _, it := range matches {
-			names = append(names, "  "+it.text)
-		}
-		return body, fmt.Errorf("%d items match %q in %s; pass a longer prefix:\n%s",
-			len(matches), prefix, section, strings.Join(names, "\n"))
+		return body, ambiguous("items", prefix, section, matches)
 	}
 	existing := map[string]bool{}
 	for _, it := range items {
@@ -65,89 +40,40 @@ func addAfter(body, section, prefix string, rows []string) (string, error) {
 
 	lines := strings.Split(body, "\n")
 	at := matches[0].line
+	indent := lines[at][:len(lines[at])-len(strings.TrimLeft(lines[at], " \t"))]
 	cr := ""
 	if strings.HasSuffix(lines[at], "\r") {
 		cr = "\r"
 	}
 	added := make([]string, len(rows))
 	for i, row := range rows {
-		added[i] = "- [ ] " + row + cr
+		added[i] = indent + "- [ ] " + row + cr
 	}
-	lines = append(lines[:at+1], append(added, lines[at+1:]...)...)
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(slices.Insert(lines, at+1, added...), "\n"), nil
 }
 
 // untick returns body with one ticked item under section unticked per prefix.
-// Each prefix must match exactly one ticked item, or untick returns body
-// unchanged and an error.
+// Each prefix must match exactly one ticked item, and no two prefixes the same
+// one, or untick returns body unchanged and an error.
 func untick(body, section string, prefixes []string) (string, error) {
-	if section == "" {
-		return body, errors.New("-untick needs -test, the heading the rows sit under")
-	}
-	if len(prefixes) == 0 {
-		return body, errors.New("no rows to untick; pass their prefixes after the flags")
-	}
 	items := parse(body)
 	lines := strings.Split(body, "\n")
+	named := map[int]string{}
 	for _, p := range prefixes {
-		done := matchIn(items, section, p, true)
+		open, done := matchIn(items, section, p)
 		switch {
 		case len(done) == 1:
-			l := done[0].line
-			lines[l] = strings.Replace(lines[l], "- [x] ", "- [ ] ", 1)
-			lines[l] = strings.Replace(lines[l], "- [X] ", "- [ ] ", 1)
-		case len(done) > 1:
-			var names []string
-			for _, it := range done {
-				names = append(names, "  "+it.text)
+			if err := nameOnce(named, done[0].line, p); err != nil {
+				return body, err
 			}
-			return body, fmt.Errorf("%d ticked items match %q in %s; pass a longer prefix:\n%s",
-				len(done), p, section, strings.Join(names, "\n"))
-		case len(matchIn(items, section, p, false)) > 0:
-			return body, fmt.Errorf("%q in %s is not ticked", p, section)
+			lines[done[0].line] = setMark(lines[done[0].line], ' ')
+		case len(done) > 1:
+			return body, ambiguous("ticked items", p, section, done)
+		case len(open) > 0:
+			return body, fmt.Errorf("%q in %s is not ticked", p, where(section))
 		default:
-			return body, fmt.Errorf("no ticked item in %s starts with %q", section, p)
+			return body, fmt.Errorf("no ticked item in %s starts with %q", where(section), p)
 		}
 	}
 	return strings.Join(lines, "\n"), nil
-}
-
-// runEdit applies -add-after or -untick to body, writes the result back unless
-// dryRun, and reports what changed.
-func runEdit(n, body, section, addPrefix string, doUntick, dryRun bool, args []string) error {
-	var newBody string
-	var err error
-	verb := "added"
-	switch {
-	case addPrefix != "" && doUntick:
-		return errors.New("-add-after and -untick are separate edits; pass one")
-	case addPrefix != "":
-		newBody, err = addAfter(body, section, addPrefix, args)
-	default:
-		verb = "unticked"
-		newBody, err = untick(body, section, args)
-	}
-	if err != nil {
-		return err
-	}
-	if dryRun {
-		verb = "would be " + verb + " (dry run)"
-	} else if _, err := gh(strings.NewReader(newBody), "issue", "edit", n, "--body-file", "-"); err != nil {
-		return err
-	}
-	if doUntick {
-		before := parse(body)
-		for i, it := range parse(newBody) {
-			if it.done != before[i].done {
-				fmt.Printf("- [ ] %s (%s)\n", it.text, it.section)
-			}
-		}
-	} else {
-		for _, row := range args {
-			fmt.Printf("- [ ] %s (%s)\n", row, section)
-		}
-	}
-	done, total := count(newBody)
-	fmt.Printf("#%s: %d/%d ticked; rows %s\n", n, done, total, verb)
-	return nil
 }

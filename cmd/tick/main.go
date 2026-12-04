@@ -25,7 +25,9 @@
 // SingleStepTests row after the full suite.
 //
 // Two edit modes change the Test list itself, through the same fetch-edit-write
-// path. Both need -test and support -n; neither runs tests.
+// path. Both need -test and support -n; neither runs tests, so -pkg and
+// -no-verify are refused with them. Flag misuse is reported before the issue
+// is fetched.
 //
 //	go run ./cmd/tick -issue 25 -test TestBCC -add-after "not taken" "new row" "another row"
 //	go run ./cmd/tick -issue 25 -test TestBCC -untick "not taken" "taken when C clear"
@@ -42,6 +44,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,78 +59,115 @@ func main() {
 	}
 }
 
-func run(args []string) error {
+// options are tick's parsed command line.
+type options struct {
+	issue    int
+	section  string // -test
+	dryRun   bool
+	pkg      string
+	noVerify bool
+	addAfter *string // -add-after's prefix; nil when the flag is absent
+	untick   bool
+	args     []string // prefixes, or for -add-after the new rows
+}
+
+// parseArgs parses and checks tick's command line, so a misuse fails before
+// the issue is fetched.
+func parseArgs(args []string) (options, error) {
+	var o options
 	fs := flag.NewFlagSet("tick", flag.ContinueOnError)
-	issue := fs.Int("issue", 0, "issue number (required)")
-	section := fs.String("test", "", "heading the items sit under, e.g. TestLDA")
-	dryRun := fs.Bool("n", false, "dry run: report the match, run no tests, write nothing")
-	pkg := fs.String("pkg", "", "package that defines -test, e.g. ./nes/cpu (default: found by search, then by the branch's changed test files)")
-	noVerify := fs.Bool("no-verify", false, "tick without running the rows' tests (rare: a row ticked after the fact)")
-	addPrefix := fs.String("add-after", "", "insert the rows after the -test row starting with this prefix, unticked")
-	untickRows := fs.Bool("untick", false, "untick the rows instead of ticking them (no test run)")
+	fs.IntVar(&o.issue, "issue", 0, "issue number (required)")
+	fs.StringVar(&o.section, "test", "", "heading the items sit under, e.g. TestLDA")
+	fs.BoolVar(&o.dryRun, "n", false, "dry run: report the match, run no tests, write nothing")
+	fs.StringVar(&o.pkg, "pkg", "", "package that defines -test, e.g. ./nes/cpu (default: found by search, then by the branch's changed test files)")
+	fs.BoolVar(&o.noVerify, "no-verify", false, "tick without running the rows' tests (rare: a row ticked after the fact)")
+	addAfter := fs.String("add-after", "", "insert the rows after the -test row starting with this prefix, unticked")
+	fs.BoolVar(&o.untick, "untick", false, "untick the rows instead of ticking them (no test run)")
 	if err := fs.Parse(args); err != nil {
+		return o, err
+	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "add-after" {
+			o.addAfter = addAfter
+		}
+	})
+	o.args = fs.Args()
+
+	edit := o.addAfter != nil || o.untick
+	switch {
+	case o.issue <= 0:
+		return o, errors.New("-issue is required")
+	case o.addAfter != nil && o.untick:
+		return o, errors.New("-add-after and -untick are separate edits; pass one")
+	case o.addAfter != nil && *o.addAfter == "":
+		return o, errors.New("-add-after needs the prefix of the row to insert after")
+	case edit && o.section == "":
+		return o, errors.New("-add-after and -untick need -test, the heading the rows sit under")
+	case edit && (o.pkg != "" || o.noVerify):
+		return o, errors.New("-pkg and -no-verify apply only to ticking; edits run no tests")
+	case edit && len(o.args) == 0:
+		return o, errors.New("no rows given; pass them after the flags")
+	case !edit && len(o.args) > 0 && o.section == "" && !o.dryRun && !o.noVerify:
+		return o, errors.New("-test names the test to run; pass it, or -no-verify")
+	}
+	return o, nil
+}
+
+func run(args []string) error {
+	o, err := parseArgs(args)
+	if err != nil {
 		return err
 	}
-	if *issue <= 0 {
-		return errors.New("-issue is required")
-	}
-	n := strconv.Itoa(*issue)
-
-	out, err := gh(nil, "issue", "view", n, "--json", "body", "--jq", ".body")
+	n := strconv.Itoa(o.issue)
+	out, err := runTool("", nil, "gh", "issue", "view", n, "--json", "body", "--jq", ".body")
 	if err != nil {
 		return err
 	}
 	body := strings.TrimSuffix(out, "\n")
 
-	if *addPrefix != "" || *untickRows {
-		return runEdit(n, body, *section, *addPrefix, *untickRows, *dryRun, fs.Args())
-	}
-
-	prefixes := fs.Args()
-	if len(prefixes) == 0 {
-		for _, text := range openItems(body, *section) {
+	var newBody, note string
+	switch {
+	case o.addAfter != nil:
+		newBody, err = addAfter(body, o.section, *o.addAfter, o.args)
+		note = "; rows added"
+	case o.untick:
+		newBody, err = untick(body, o.section, o.args)
+		note = "; rows unticked"
+	case len(o.args) == 0:
+		for _, text := range openItems(body, o.section) {
 			fmt.Println("- [ ]", text)
 		}
 		done, total := count(body)
 		fmt.Printf("#%s: %d/%d ticked\n", n, done, total)
 		return nil
+	default:
+		newBody, err = tick(body, o.section, o.args)
+		if err == nil && !o.dryRun && !o.noVerify {
+			if err = verifyRows(o.pkg, o.section, o.args); err != nil {
+				err = fmt.Errorf("nothing ticked:\n%w", err)
+			}
+		}
 	}
-
-	newBody, err := tick(body, *section, prefixes)
 	if err != nil {
 		return err
 	}
-	if !*dryRun && !*noVerify {
-		if err := verifyRows(*pkg, *section, prefixes); err != nil {
-			return fmt.Errorf("nothing ticked:\n%w", err)
-		}
+
+	if o.dryRun {
+		note += " (dry run: nothing written)"
+	} else if _, err := runTool("", strings.NewReader(newBody), "gh", "issue", "edit", n, "--body-file", "-"); err != nil {
+		return err
 	}
-	if !*dryRun {
-		if _, err := gh(strings.NewReader(newBody), "issue", "edit", n, "--body-file", "-"); err != nil {
-			return err
-		}
-	}
-	before := parse(body)
-	for i, it := range parse(newBody) {
-		if it.done != before[i].done {
-			fmt.Printf("- [x] %s (%s)\n", it.text, it.section)
-		}
+	for _, c := range changes(body, newBody) {
+		fmt.Println(c)
 	}
 	done, total := count(newBody)
-	verb := "ticked"
-	if *dryRun {
-		verb = "would be ticked (dry run)"
-	}
-	fmt.Printf("#%s: %d/%d %s\n", n, done, total, verb)
+	fmt.Printf("#%s: %d/%d ticked%s\n", n, done, total, note)
 	return nil
 }
 
 // verifyRows checks that the rows the prefixes name, under the heading
 // section, pass. pkg, if empty, is the package whose tests define section.
 func verifyRows(pkg, section string, prefixes []string) error {
-	if section == "" {
-		return errors.New("-test names the test to run; pass it, or -no-verify")
-	}
 	root, err := moduleRoot()
 	if err != nil {
 		return err
@@ -175,16 +215,17 @@ func moduleRoot() (string, error) {
 	return filepath.Dir(gomod), nil
 }
 
-// gh runs the GitHub CLI and returns its stdout.
-func gh(stdin *strings.Reader, args ...string) (string, error) {
-	cmd := exec.Command("gh", args...)
-	if stdin != nil {
-		cmd.Stdin = stdin
-	}
+// runTool runs name with args in dir ("" for the current directory), feeding
+// it stdin if not nil, and returns its stdout. On failure the error carries
+// the command line and what the tool wrote to stderr.
+func runTool(dir string, stdin io.Reader, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("gh %s: %v: %s", strings.Join(args[:2], " "), err, strings.TrimSpace(stderr.String()))
+		return "", fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
 }
@@ -200,20 +241,23 @@ func gitChangedFiles(dir string) ([]string, error) {
 		{"diff", "--name-only", "HEAD"},
 		{"ls-files", "--others", "--exclude-standard"},
 	} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		out, err := cmd.Output()
+		out, err := runTool(dir, nil, "git", args...)
 		if err != nil {
-			return nil, fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+			return nil, err
 		}
-		// One path a line: a path may hold spaces, so don't split on them.
-		for line := range strings.Lines(string(out)) {
-			if f := strings.TrimRight(line, "\r\n"); f != "" {
-				files = append(files, f)
-			}
-		}
+		files = append(files, splitPaths(out)...)
 	}
 	return files, nil
+}
+
+// splitPaths returns the paths git printed one a line, dropping blank lines
+// and line endings. A path may hold spaces, so only newlines split.
+func splitPaths(out string) []string {
+	var paths []string
+	for line := range strings.Lines(out) {
+		if p := strings.TrimRight(line, "\r\n"); p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths
 }

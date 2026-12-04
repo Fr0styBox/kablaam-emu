@@ -69,6 +69,12 @@ func TestTick(t *testing.T) {
 			prefixes: []string{"immediate loads A"},
 			wantErr:  "already ticked",
 		},
+		{
+			name:     "the same prefix twice is refused",
+			section:  "TestLDX",
+			prefixes: []string{"immediate &", "immediate &"},
+			wantErr:  `"immediate &" given twice`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,7 +91,7 @@ func TestTick(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if changed := changedItems(body, got); !slices.Equal(changed, tt.want) {
+			if changed := changes(body, got); !slices.Equal(changed, tt.want) {
 				t.Errorf("changed items = %q, want %q", changed, tt.want)
 			}
 		})
@@ -119,15 +125,71 @@ func TestOpenItems(t *testing.T) {
 	}
 }
 
-// changedItems returns each item whose state differs between before and
-// after, formatted as it reads in after, with its section.
-func changedItems(before, after string) []string {
-	b, a := parse(before), parse(after)
-	var out []string
-	for i := range a {
-		if a[i].done != b[i].done {
-			out = append(out, "- [x] "+a[i].text+" ("+a[i].section+")")
-		}
+func TestChanges(t *testing.T) {
+	after := strings.Replace(body, "- [x] immediate loads A\n", "- [ ] immediate loads A\n- [ ] new row\n", 1)
+	after = strings.Replace(after, "- [ ] immediate & more", "- [x] immediate & more", 1)
+	want := []string{
+		"- [ ] immediate loads A (TestLDA)",
+		"- [ ] new row (TestLDA)",
+		"- [x] immediate & more (TestLDX)",
 	}
-	return out
+	if got := changes(body, after); !slices.Equal(got, want) {
+		t.Errorf("changes = %q, want %q", got, want)
+	}
+}
+
+func TestParseArgs(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string // substring; "" means no error
+	}{
+		{name: "tick", args: []string{"-issue", "5", "-test", "TestLDA", "loads"}},
+		{name: "list open items", args: []string{"-issue", "5"}},
+		{name: "dry run needs no -test", args: []string{"-issue", "5", "-n", "loads"}},
+		{name: "add after", args: []string{"-issue", "5", "-test", "TestLDA", "-add-after", "loads", "new"}},
+		{name: "untick", args: []string{"-issue", "5", "-test", "TestLDA", "-untick", "loads"}},
+		{name: "-issue is required", args: []string{"-test", "TestLDA", "loads"}, wantErr: "-issue is required"},
+		{
+			name:    "ticking with verification needs -test",
+			args:    []string{"-issue", "5", "loads"},
+			wantErr: "-test names the test to run",
+		},
+		{
+			name:    "the two edits together are refused",
+			args:    []string{"-issue", "5", "-test", "TestLDA", "-add-after", "loads", "-untick", "new"},
+			wantErr: "separate edits",
+		},
+		{
+			name:    "an empty -add-after is refused, not read as ticking",
+			args:    []string{"-issue", "5", "-test", "TestLDA", "-add-after", "", "new"},
+			wantErr: "-add-after needs the prefix",
+		},
+		{
+			name:    "edits need -test",
+			args:    []string{"-issue", "5", "-untick", "loads"},
+			wantErr: "need -test",
+		},
+		{
+			name:    "-pkg is refused with an edit",
+			args:    []string{"-issue", "5", "-test", "TestLDA", "-pkg", "./nes/cpu", "-untick", "loads"},
+			wantErr: "apply only to ticking",
+		},
+		{
+			name:    "-no-verify is refused with an edit",
+			args:    []string{"-issue", "5", "-test", "TestLDA", "-no-verify", "-add-after", "loads", "new"},
+			wantErr: "apply only to ticking",
+		},
+		{
+			name:    "an edit with no rows is refused",
+			args:    []string{"-issue", "5", "-test", "TestLDA", "-untick"},
+			wantErr: "no rows given",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := parseArgs(tt.args)
+			checkErr(t, err, tt.wantErr)
+		})
+	}
 }
