@@ -21,6 +21,7 @@ const (
 	cartStart = 0x4020 // the cartridge's space, up to $FFFF
 
 	numberOfPPURegisters = 8 // the PPU's registers repeat every 8 bytes
+	oamDMARegister       = 0x4014
 
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002).
@@ -40,7 +41,8 @@ type Console struct {
 	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
 	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
-	cart cartridge.Mapper
+	cart        cartridge.Mapper
+	shouldStall bool
 }
 
 // ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
@@ -95,6 +97,8 @@ func (b cpuBus) Read(addr uint16) uint8 {
 // $4000-$401F are dropped until the APU exists.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
+	case addr == oamDMARegister:
+		b.c.shouldStall = true
 	case addr < ppuStart:
 		b.c.RAM[addr&ramMask] = v
 	case addr < apuStart:
@@ -135,6 +139,16 @@ func (c *Console) Step() (int, error) {
 		return 0, err
 	}
 	c.Cycles += uint64(cycles)
+	if c.shouldStall {
+		if c.Cycles%2 == 0 {
+			cycles += 513
+			c.Cycles += 513
+		} else {
+			cycles += 514
+			c.Cycles += 514
+		}
+		c.shouldStall = false
+	}
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
