@@ -34,46 +34,91 @@ func parse(body string) []item {
 	return items
 }
 
+// matchIn returns the items whose text starts with prefix, compared literally,
+// split into open and done. section, if not empty, limits the search to items
+// under that heading.
+func matchIn(items []item, section, prefix string) (open, done []item) {
+	for _, it := range items {
+		if (section == "" || it.section == section) && strings.HasPrefix(it.text, prefix) {
+			if it.done {
+				done = append(done, it)
+			} else {
+				open = append(open, it)
+			}
+		}
+	}
+	return open, done
+}
+
+// where names section in messages.
+func where(section string) string {
+	if section == "" {
+		return "any section"
+	}
+	return section
+}
+
+// ambiguous is the error for a prefix that matches several items; kind names
+// them ("open items"). It lists the matches so a longer prefix is easy to pick.
+func ambiguous(kind, prefix, section string, matches []item) error {
+	hint := "a longer prefix"
+	if section == "" {
+		hint = "-test or a longer prefix"
+	}
+	var names []string
+	for _, it := range matches {
+		names = append(names, fmt.Sprintf("  %s: %s", it.section, it.text))
+	}
+	return fmt.Errorf("%d %s match %q in %s; pass %s:\n%s",
+		len(matches), kind, prefix, where(section), hint, strings.Join(names, "\n"))
+}
+
+// setMark returns line, a checklist line, with the character between its
+// brackets replaced by mark: 'x' ticks it, ' ' unticks it.
+func setMark(line string, mark byte) string {
+	i := strings.Index(line, "- [") + len("- [")
+	return line[:i] + string(mark) + line[i+1:]
+}
+
 // tick returns body with one open item ticked per prefix. An item matches a
 // prefix when its text starts with it, compared literally; section, if not
 // empty, limits the search to items under that heading. Each prefix must match
-// exactly one open item, or tick returns body unchanged and an error.
+// exactly one open item, and no two prefixes the same one, or tick returns
+// body unchanged and an error.
 func tick(body, section string, prefixes []string) (string, error) {
 	items := parse(body)
 	lines := strings.Split(body, "\n")
-	where := "any section"
-	if section != "" {
-		where = section
-	}
+	named := map[int]string{} // line -> the prefix that named it
 	for _, p := range prefixes {
-		var open, done []item
-		for _, it := range items {
-			if (section == "" || it.section == section) && strings.HasPrefix(it.text, p) {
-				if it.done {
-					done = append(done, it)
-				} else {
-					open = append(open, it)
-				}
-			}
-		}
+		open, done := matchIn(items, section, p)
 		switch {
 		case len(open) == 1:
-			l := open[0].line
-			lines[l] = strings.Replace(lines[l], "- [ ] ", "- [x] ", 1)
-		case len(open) > 1:
-			var names []string
-			for _, it := range open {
-				names = append(names, fmt.Sprintf("  %s: %s", it.section, it.text))
+			if err := nameOnce(named, open[0].line, p); err != nil {
+				return body, err
 			}
-			return body, fmt.Errorf("%d open items match %q; pass -test or a longer prefix:\n%s",
-				len(open), p, strings.Join(names, "\n"))
+			lines[open[0].line] = setMark(lines[open[0].line], 'x')
+		case len(open) > 1:
+			return body, ambiguous("open items", p, section, open)
 		case len(done) > 0:
-			return body, fmt.Errorf("%q in %s is already ticked", p, where)
+			return body, fmt.Errorf("%q in %s is already ticked", p, where(section))
 		default:
-			return body, fmt.Errorf("no open item in %s starts with %q", where, p)
+			return body, fmt.Errorf("no open item in %s starts with %q", where(section), p)
 		}
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// nameOnce records that prefix p names the item on line, and returns an error
+// if an earlier prefix already named it.
+func nameOnce(named map[int]string, line int, p string) error {
+	if q, ok := named[line]; ok {
+		if q == p {
+			return fmt.Errorf("%q given twice", p)
+		}
+		return fmt.Errorf("%q and %q name the same item", q, p)
+	}
+	named[line] = p
+	return nil
 }
 
 // count reports how many checklist items are ticked, out of all of them.
@@ -95,6 +140,30 @@ func openItems(body, section string) []string {
 		if !it.done && (section == "" || it.section == section) {
 			out = append(out, it.text)
 		}
+	}
+	return out
+}
+
+// changes lists the items of after that are new since before or whose state
+// changed, as "- [x] text (section)" or "- [ ] text (section)". Items are
+// keyed by section and text, which are unique within a Test list heading.
+func changes(before, after string) []string {
+	type key struct{ section, text string }
+	was := map[key]bool{}
+	for _, it := range parse(before) {
+		was[key{it.section, it.text}] = it.done
+	}
+	var out []string
+	for _, it := range parse(after) {
+		done, ok := was[key{it.section, it.text}]
+		if ok && done == it.done {
+			continue
+		}
+		mark := " "
+		if it.done {
+			mark = "x"
+		}
+		out = append(out, fmt.Sprintf("- [%s] %s (%s)", mark, it.text, it.section))
 	}
 	return out
 }

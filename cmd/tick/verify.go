@@ -95,10 +95,10 @@ func findPackage(fsys fs.FS, test string, changed func() ([]string, error)) (pkg
 func choosePackage(test string, dirs, changed []string) (string, error) {
 	var hit []string
 	for _, dir := range dirs {
-		want := strings.TrimPrefix(dir, "./")
+		rel := strings.TrimPrefix(dir, "./") // as git prints it
 		for _, f := range changed {
 			f = strings.ReplaceAll(f, `\`, "/")
-			if strings.HasSuffix(f, "_test.go") && path.Dir(f) == want {
+			if strings.HasSuffix(f, "_test.go") && path.Dir(f) == rel {
 				hit = append(hit, dir)
 				break
 			}
@@ -108,7 +108,7 @@ func choosePackage(test string, dirs, changed []string) (string, error) {
 	case 1:
 		return hit[0], nil
 	case 0:
-		return "", fmt.Errorf("%s is defined in %s; no _test.go file of them changed on this branch; pass -pkg", test, joinDirs(dirs))
+		return "", fmt.Errorf("%s is defined in %s; none has a _test.go file changed on this branch; pass -pkg", test, joinDirs(dirs))
 	default:
 		return "", fmt.Errorf("%s is defined in %s; _test.go files changed in %s; pass -pkg", test, joinDirs(dirs), joinDirs(hit))
 	}

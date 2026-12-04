@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -303,13 +305,13 @@ func TestChoosePackage(t *testing.T) {
 			name:    "a non-test change does not count",
 			dirs:    shared,
 			changed: []string{"nes/cpu/cpu.go"},
-			wantErr: "TestNMI is defined in ./nes, ./nes/cpu and ./nes/ppu; no _test.go file of them changed on this branch; pass -pkg",
+			wantErr: "TestNMI is defined in ./nes, ./nes/cpu and ./nes/ppu; none has a _test.go file changed on this branch; pass -pkg",
 		},
 		{
 			name:    "a test file in a nested directory is not its parent's",
 			dirs:    shared,
 			changed: []string{"nes/cpu/sub/x_test.go"},
-			wantErr: "no _test.go file of them changed",
+			wantErr: "none has a _test.go file changed",
 		},
 		{
 			name:    "two packages changed stays ambiguous",
@@ -338,30 +340,83 @@ func TestChoosePackage(t *testing.T) {
 func TestFindPackageInfers(t *testing.T) {
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	repo := fstest.MapFS{
-		"nes/cpu/a_test.go": file("package cpu\n\nfunc TestShared(t *testing.T) {}\n"),
-		"nes/ppu/b_test.go": file("package ppu\n\nfunc TestShared(t *testing.T) {}\n"),
+		"nes/cpu/a_test.go":    file("package cpu\n\nfunc TestShared(t *testing.T) {}\n"),
+		"nes/ppu/b_test.go":    file("package ppu\n\nfunc TestShared(t *testing.T) {}\n"),
+		"nes/cpu/only_test.go": file("package cpu\n\nfunc TestOnce(t *testing.T) {}\n"),
 	}
-	called := false
-	changed := func() ([]string, error) { called = true; return []string{"nes/ppu/b_test.go"}, nil }
-
-	got, inferred, err := findPackage(repo, "TestShared", changed)
-	checkErr(t, err, "")
-	if got != "./nes/ppu" || !inferred {
-		t.Errorf("findPackage = %q, %v; want ./nes/ppu, true", got, inferred)
+	tests := []struct {
+		name         string
+		test         string
+		noChanged    bool  // pass a nil changed func
+		gitErr       error // what the changed func returns as its error
+		want         string
+		wantInferred bool
+		wantCalled   bool
+		wantErr      string // substring; "" means no error
+	}{
+		{
+			name:         "several candidates: the changed one is inferred",
+			test:         "TestShared",
+			want:         "./nes/ppu",
+			wantInferred: true,
+			wantCalled:   true,
+		},
+		{
+			name:      "several candidates and no changed func",
+			test:      "TestShared",
+			noChanged: true,
+			wantErr:   "TestShared is defined in ./nes/cpu and ./nes/ppu; pass -pkg",
+		},
+		{
+			name:       "git failing is reported",
+			test:       "TestShared",
+			gitErr:     errors.New("not a git repository"),
+			wantCalled: true,
+			wantErr:    "could not infer from git: not a git repository",
+		},
+		{
+			name: "a single candidate does not ask git",
+			test: "TestOnce",
+			want: "./nes/cpu",
+		},
 	}
-
-	called = false
-	_, inferred, err = findPackage(repo, "TestShared", nil)
-	checkErr(t, err, "TestShared is defined in ./nes/cpu and ./nes/ppu")
-	if inferred {
-		t.Error("inferred with no changed func")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			changed := func() ([]string, error) {
+				called = true
+				return []string{"nes/ppu/b_test.go"}, tt.gitErr
+			}
+			if tt.noChanged {
+				changed = nil
+			}
+			got, inferred, err := findPackage(repo, tt.test, changed)
+			checkErr(t, err, tt.wantErr)
+			if got != tt.want || inferred != tt.wantInferred || called != tt.wantCalled {
+				t.Errorf("findPackage = %q, inferred %v, called %v; want %q, %v, %v",
+					got, inferred, called, tt.want, tt.wantInferred, tt.wantCalled)
+			}
+		})
 	}
+}
 
-	called = false
-	repo["nes/cpu/only_test.go"] = file("package cpu\n\nfunc TestOnce(t *testing.T) {}\n")
-	_, inferred, err = findPackage(repo, "TestOnce", changed)
-	checkErr(t, err, "")
-	if called || inferred {
-		t.Errorf("a single candidate must not ask git (called=%v inferred=%v)", called, inferred)
+func TestSplitPaths(t *testing.T) {
+	tests := []struct {
+		name string
+		out  string
+		want []string
+	}{
+		{name: "empty", out: "", want: nil},
+		{name: "one a line", out: "a.go\nb/c_test.go\n", want: []string{"a.go", "b/c_test.go"}},
+		{name: "spaces stay in a path", out: "my dir/x_test.go\n", want: []string{"my dir/x_test.go"}},
+		{name: "CRLF and a missing final newline", out: "a.go\r\nb.go", want: []string{"a.go", "b.go"}},
+		{name: "blank lines dropped", out: "\na.go\n\n", want: []string{"a.go"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := splitPaths(tt.out); !slices.Equal(got, tt.want) {
+				t.Errorf("splitPaths(%q) = %q, want %q", tt.out, got, tt.want)
+			}
+		})
 	}
 }
