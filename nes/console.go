@@ -14,11 +14,11 @@ import (
 const (
 	ramMask = 0x7FF // 2 KiB of work RAM, mirrored four times through $1FFF
 
-	ioStart   = 0x2000 // PPU registers, then APU and I/O, up to $401F
+	ppuStart  = 0x2000 // PPU registers, then APU and I/O, up to $401F
 	apuStart  = 0x4000
 	cartStart = 0x4020 // the cartridge's space, up to $FFFF
 
-	numberOfPPURegisters = 8
+	numberOfPPURegisters = 0x08
 
 	dotsPerCPUCycle = 3
 )
@@ -51,7 +51,7 @@ type cpuBus struct {
 // waits.
 func (b cpuBus) Read(addr uint16) uint8 {
 	switch {
-	case addr < ioStart:
+	case addr < ppuStart:
 		return b.c.RAM[addr&ramMask]
 	case addr < apuStart:
 		return b.c.PPU.ReadRegister(ppu.Register(addr % numberOfPPURegisters))
@@ -67,7 +67,7 @@ func (b cpuBus) Read(addr uint16) uint8 {
 // $2000-$401F are dropped until the PPU and APU exist.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
-	case addr < ioStart:
+	case addr < ppuStart:
 		b.c.RAM[addr&ramMask] = v
 	case addr < apuStart:
 		b.c.PPU.WriteRegister(ppu.Register(addr%numberOfPPURegisters), v)
@@ -107,7 +107,7 @@ func (c *Console) Step() (int, error) {
 // Peek must not.
 func (c *Console) Peek(addr uint16) uint8 {
 	switch {
-	case addr < ioStart:
+	case addr < ppuStart:
 		return c.RAM[addr&ramMask]
 	case addr < cartStart:
 		return 0
