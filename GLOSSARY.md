@@ -11,12 +11,16 @@ The emulation itself (CPU, PPU, APU, bus, cartridge and mappers), written by han
 _Avoid_: engine, backend
 
 **Tooling**:
-Everything that reads or drives the Core without changing how it emulates: save states, the debugger UI, the frontend. Agents may write Tooling.
+Everything that reads or drives the Core without changing how it emulates: save states, the Debugger, the frontend. Agents may write Tooling.
 _Avoid_: extras, add-ons
 
 **Frontend**:
 The Tooling that presents the Core to a player: window, frame drawing, controller input, audio output.
 _Avoid_: UI, shell, host
+
+**Debugger**:
+The Tooling inside the Frontend's window that pauses, steps and inspects the running Core.
+_Avoid_: debugger UI, monitor, inspector
 
 ### Working method
 

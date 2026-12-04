@@ -45,16 +45,17 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 
 - **Gates**: Holy Mapperel, mapper-0 build (frame hash).
 - **Landmarks**: `ppu_vbl_nmi` 09-even_odd_frames, 10-even_odd_timing.
-- **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer). A disassembler in any debugger slice is the trigger in ADR 0004 to move CPU opcode dispatch from a switch to an opcode table.
-- **Decided first**: [Debugger UI: what it shows and its form](https://github.com/seanscott00/kablaam-emu/issues/63) (#63), closed; it put the debugger in the Frontend window, moving #12 and #10 up to here from milestone 7. [Emulation pacing and audio/video sync](https://github.com/seanscott00/kablaam-emu/issues/12) (#12), closed: ADR 0006, the Frontend is video-paced, so it runs here video-only.
-- **Decide first**: [Frontend choice](https://github.com/seanscott00/kablaam-emu/issues/10) (#10).
+- **Debugger hooks** (Units of work): `(*PPU).Peek`, a side-effect-free read of PPU addresses $0000-$3FFF (CHR through the cartridge, nametables through Mirroring, palette); and CPU dispatch moved from the switch to a `[256]` opcode table, since the Debugger's disassembler is ADR 0004's trigger (SingleStepTests guard the refactor).
+- **Tooling**: frame-hash judge and PNG output; the Frontend as a video-only window that opens a ROM file, running one Frame per fixed 60 Hz tick (ADR 0006); the Debugger's first slice, as toggled panels in that window. It shows CPU registers, decoded flags and `Cycles`; PPU timing, decoded `Ctrl`/`Mask` and `V`/`T`/`X`/`W`; palette swatches; all four nametables with the scroll window outlined; both pattern tables in a chosen palette; a raw OAM table; and disassembly around PC with breakpoints marked. Run control: pause/resume, step instruction, step Scanline, step Frame, run to Frame N, PC breakpoints. Watchpoints and Scanline/Dot breakpoints wait until a bug calls for them.
+- **Decided first**: [Debugger UI: what it shows and its form](https://github.com/seanscott00/kablaam-emu/issues/63) (#63), closed; [Emulation pacing and audio/video sync](https://github.com/seanscott00/kablaam-emu/issues/12) (#12), closed (ADR 0006).
+- **Decide first**: [Frontend choice](https://github.com/seanscott00/kablaam-emu/issues/10) (#10). Moved up from milestone 7 by #63.
 
 ## 5. PPU sprites
 
 Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority (including sprites behind the background), sprite 0 hit at its exact Dot (also when behind the background), the overflow flag, A12 edges from the sprite fetch groups (8×16 per slot, ADR 0005; unit tests). The sprite limit must be in place before the first Replay is recorded, since frame hashes capture it.
 
 - **Gates**: sprite_hit_tests_2005 01–06, sprite_overflow_tests 1–2 (zero-page).
-- **Tooling**: none.
+- **Tooling**: Debugger sprite previews (rendered OAM entries), checked against the Core's sprite drawing.
 
 ## 6. APU timing
 
@@ -70,7 +71,7 @@ Controller ports ($4016/$4017), with an unconnected port and the unused D1 line 
 
 - **Gates**: the Super Mario Bros. route.
 - **Landmarks**: AccuracyCoin scorecard (it needs controller input).
-- **Tooling**: Frontend video and input, record mode, Replay files, `TestGames`; report-only judge.
+- **Tooling**: Frontend input (its video arrives in milestone 4), record mode, Replay files, `TestGames`; report-only judge.
 
 ## 8. APU sound
 
