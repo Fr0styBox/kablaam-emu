@@ -23,6 +23,9 @@ const (
 	// JudgeStatus6000 runs a blargg ROM until it reports at $6000; see
 	// Status6000.
 	JudgeStatus6000
+	// JudgeZeroPage runs a blargg 2005 PPU ROM for its frame budget, then
+	// reads its result byte at the entry's Result; see ZeroPage.
+	JudgeZeroPage
 )
 
 // CyclesPerFrame is how many CPU cycles the judges count as one frame, until
@@ -43,7 +46,11 @@ type Entry struct {
 
 	// For JudgeGoldenLog.
 	Log   Asset
-	Lines int // log lines to check; 0 means all of them
+	Lines int  // log lines to check; 0 means all of them
+	PPU   bool // also compare the log's PPU column (Scanline and Dot)
+
+	// For JudgeZeroPage.
+	Result uint16 // the result byte's address: $F0 or $F8
 }
 
 // FrameBudget returns e's frame budget: Frames, or DefaultFrames when it is 0.
@@ -117,6 +124,12 @@ func blargg6000(name string, kind Kind, rom Asset) Entry {
 	return Entry{Name: name, ROM: rom, Kind: kind, Judge: JudgeStatus6000}
 }
 
+// ppu2005 returns the entry for a blargg_ppu_tests_2005 ROM, which leaves its
+// result at $F0. Their readme lists each ROM's error codes.
+func ppu2005(name string, kind Kind, rom Asset) Entry {
+	return Entry{Name: name, ROM: rom, Kind: kind, Judge: JudgeZeroPage, Result: 0xF0}
+}
+
 // Manifest is every test ROM the harness runs. A ROM joins as a Gate when the
 // milestone it gates starts; see docs/plan/milestones.md.
 var Manifest = []Entry{
@@ -168,4 +181,27 @@ var Manifest = []Entry{
 		blargg("instr_test-v5/rom_singles/10-branches.nes", "63ab768e88931db6f7dfcfafe43d5e29ebc3dcb80da8fc7fcda8c930f34aef54")),
 	blargg6000("blargg/instr_test/11-stack", Landmark,
 		blargg("instr_test-v5/rom_singles/11-stack.nes", "c534191fe3ea4c8940944fda98dd58eb42710268d453f97e8e2c4ae7f15f9cdb")),
+
+	// Milestone 3's Gates, entered as Landmarks until they pass (see
+	// "Gates and Landmarks" in docs/agents/test-rom-harness.md).
+	ppu2005("blargg/ppu_tests_2005/palette_ram", Landmark,
+		blargg("blargg_ppu_tests_2005.09.15b/palette_ram.nes", "11c1de16c67795b247169819a34b9d4dd46165478d6de19d7cd6e7311e906a80")),
+	ppu2005("blargg/ppu_tests_2005/vram_access", Landmark,
+		blargg("blargg_ppu_tests_2005.09.15b/vram_access.nes", "a0cde2a3c98d9f62afcba62d4e8f4f4228574ff96ce96fbfdc777e1393c16ee6")),
+	ppu2005("blargg/ppu_tests_2005/sprite_ram", Landmark,
+		blargg("blargg_ppu_tests_2005.09.15b/sprite_ram.nes", "81275795ea64dfe22f05e35ef3316e6cf84eba40fc9538fc637a08bf263a3110")),
+	blargg6000("blargg/ppu_vbl_nmi/01-vbl_basics", Landmark,
+		blargg("ppu_vbl_nmi/rom_singles/01-vbl_basics.nes", "06aea5af4edab4e3141c939cd5ac9936f8758203b25dcaf84ae1a09db49e024a")),
+	blargg6000("blargg/oam_read", Landmark,
+		blargg("oam_read/oam_read.nes", "f298973dabeb61ca35007445f7a615f77e87703c958c870986af83b1aabde926")),
+
+	// Landmarks: PPU timing past milestone 3's Gates.
+	blargg6000("blargg/ppu_vbl_nmi/02-vbl_set_time", Landmark,
+		blargg("ppu_vbl_nmi/rom_singles/02-vbl_set_time.nes", "dd98856130078844e3aa4bd95a9be8ab501ea84c089f1d8ad49a1b20af4b3a80")),
+	blargg6000("blargg/ppu_vbl_nmi/03-vbl_clear_time", Landmark,
+		blargg("ppu_vbl_nmi/rom_singles/03-vbl_clear_time.nes", "787fdaa4dd6c5b6df5f4308fb6d55b57e2c2f69bd5ecdf8ad5c69735db4fcc72")),
+	ppu2005("blargg/ppu_tests_2005/vbl_clear_time", Landmark,
+		blargg("blargg_ppu_tests_2005.09.15b/vbl_clear_time.nes", "1a1d3ae8062ce0d4f1f3eafa35bf3c3e5df94fe198e7630a09678a60b03b73a0")),
+	blargg6000("blargg/ppu_open_bus", Landmark,
+		blargg("ppu_open_bus/ppu_open_bus.nes", "d4208a3ff6340532dd0fced7f9d408d5b6585853a0ddc9c1f64ee1722ef08e67")),
 }
