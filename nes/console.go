@@ -16,6 +16,8 @@ const (
 
 	ioStart   = 0x2000 // PPU registers, then APU and I/O, up to $401F
 	cartStart = 0x4020 // the cartridge's space, up to $FFFF
+
+	dotsPerCPUCycle = 3
 )
 
 // Console is the NES: the CPU, its work RAM and the cartridge plugged into
@@ -88,7 +90,7 @@ func (c *Console) Step() (int, error) {
 		return 0, err
 	}
 	c.Cycles += uint64(cycles)
-	c.PPU.Advance(cycles * 3)
+	c.PPU.Advance(cycles * dotsPerCPUCycle)
 	return cycles, nil
 }
 
