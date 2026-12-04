@@ -133,15 +133,117 @@ func TestWorkRAM(t *testing.T) {
 	}
 }
 
+func TestPPURegisters(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// $21 sets Ctrl and, through bits 0-1, T's nametable bits, so a
+			// write that stays dropped leaves both at 0. The cartridge must
+			// stay unchanged, so a write passed on to it fails.
+			name:    "STA $2000 writes PPUCTRL",
+			start:   nes.Console{CPU: cpu.CPU{A: 0x21, PC: 0x8000}},
+			program: []uint8{0x8D, 0x00, 0x20}, // STA $2000
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Ctrl = 0x21
+				c.PPU.T = 0x0400
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// Vblank and W start set, and a real read clears both. The
+			// cartridge holds $FF at $2002 and the stub reads 0, so a read
+			// sent to either loads the wrong value. Scanline 100 is mid-frame,
+			// so the 12 Dots run no PPU event.
+			name: "LDA $2002 reads PPUSTATUS",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 100, VBlank: true, W: true},
+			},
+			cart:    map[uint16]uint8{0x2002: 0xFF},
+			program: []uint8{0xAD, 0x02, 0x20}, // LDA $2002
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x80
+				c.CPU.P = cpu.FlagN
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.VBlank, c.PPU.W = false, false
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// $3FFE & 7 = 6: address bits 1 and 2 set, so dropping either
+			// from the decode reaches another register. A first $2006 write
+			// sets T's high bits and W.
+			name:    "STA $3FFE reaches PPUADDR through a mirror",
+			start:   nes.Console{CPU: cpu.CPU{A: 0x15, PC: 0x8000}},
+			program: []uint8{0x8D, 0xFE, 0x3F}, // STA $3FFE
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.T = 0x1500
+				c.PPU.W = true
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// $3FFF is the PPU's last byte and $3FFF & 7 = 7, all three
+			// decode bits set. V points into palette RAM, so the write stays
+			// inside the PPU.
+			name: "STA $3FFF reaches PPUDATA through the last mirror",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x2A, PC: 0x8000},
+				PPU: ppu.PPU{V: 0x3F01},
+			},
+			program: []uint8{0x8D, 0xFF, 0x3F}, // STA $3FFF
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Palette[1] = 0x2A
+				c.PPU.V = 0x3F02
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// $3FFC & 7 = 4, address bit 2 alone. The cartridge holds $FF at
+			// $3FFC, so a read passed on to it loads the wrong value.
+			name: "LDA $3FFC reads OAMDATA through a mirror",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{OAMAddress: 0x10, OAM: [256]byte{0x10: 0x5A}},
+			},
+			cart:    map[uint16]uint8{0x3FFC: 0xFF},
+			program: []uint8{0xAD, 0xFC, 0x3F}, // LDA $3FFC
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x5A
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
 func TestIOStub(t *testing.T) {
 	tests := []consoleStepTest{
 		{
-			// A starts at $FF and the cartridge holds $FF at $2002, so a read
-			// passed on to the cartridge, or no load at all, leaves A at $FF.
-			name:    "LDA $2002 reads 0",
+			// The stub's first byte; $3FFF, one below, is the PPU's. A starts
+			// at $FF and the cartridge holds $FF at $4000, so a read passed on
+			// to the cartridge, or no load at all, leaves A at $FF.
+			name:    "LDA $4000 reads 0",
 			start:   nes.Console{CPU: cpu.CPU{A: 0xFF, PC: 0x8000}},
-			cart:    map[uint16]uint8{0x2002: 0xFF},
-			program: []uint8{0xAD, 0x02, 0x20}, // LDA $2002
+			cart:    map[uint16]uint8{0x4000: 0xFF},
+			program: []uint8{0xAD, 0x00, 0x40}, // LDA $4000
 			want: func(c *nes.Console) {
 				c.CPU.A = 0x00
 				c.CPU.P = cpu.FlagZ
@@ -166,13 +268,14 @@ func TestIOStub(t *testing.T) {
 			},
 			cycles: 4,
 		},
-		// One Step per store, so this row is two entries. RAM and the
-		// cartridge must both stay unchanged: a write masked into RAM would
-		// land in RAM[$00] or RAM[$14].
+		// One Step per store, so this row is two entries. RAM, the PPU and
+		// the cartridge must all stay unchanged: a write masked into RAM
+		// would land in RAM[$00] or RAM[$14], and one masked into the PPU's
+		// registers in $2000 (PPUCTRL) or $2004 (OAMDATA).
 		{
-			name:    "STA $2000 and STA $4014 write nowhere ($2000)",
+			name:    "STA $4000 and STA $4014 write nowhere ($4000)",
 			start:   nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
-			program: []uint8{0x8D, 0x00, 0x20}, // STA $2000
+			program: []uint8{0x8D, 0x00, 0x40}, // STA $4000
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
@@ -181,7 +284,7 @@ func TestIOStub(t *testing.T) {
 			cycles: 4,
 		},
 		{
-			name:    "STA $2000 and STA $4014 write nowhere ($4014)",
+			name:    "STA $4000 and STA $4014 write nowhere ($4014)",
 			start:   nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
 			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
 			want: func(c *nes.Console) {
@@ -276,13 +379,13 @@ func TestPeek(t *testing.T) {
 		// The cartridge holds $FF under the stub, so a Peek passed on to it
 		// returns $FF. One entry per end of the range.
 		{
-			name: "returns 0 for $2000-$401F ($2002)",
-			cart: map[uint16]uint8{0x2002: 0xFF},
-			addr: 0x2002,
+			name: "returns 0 for $4000-$401F ($4000)",
+			cart: map[uint16]uint8{0x4000: 0xFF},
+			addr: 0x4000,
 			want: 0x00,
 		},
 		{
-			name: "returns 0 for $2000-$401F ($401F)",
+			name: "returns 0 for $4000-$401F ($401F)",
 			cart: map[uint16]uint8{0x401F: 0xFF},
 			addr: 0x401F,
 			want: 0x00,
