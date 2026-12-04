@@ -5,6 +5,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 func TestConsoleStep(t *testing.T) {
@@ -17,6 +18,7 @@ func TestConsoleStep(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8002
 				c.Cycles = 2
+				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
 			cycles: 2,
 		},
@@ -29,6 +31,23 @@ func TestConsoleStep(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8002
 				c.Cycles = 102
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+			},
+			cycles: 2,
+		},
+		{
+			// LDA # takes 2 cycles, so 6 Dots, which carry Dot 339 into the
+			// next Scanline. One Dot per cycle would stop at Scanline 6 Dot
+			// 0, and Dots starts non-zero, so setting it instead of adding
+			// fails.
+			name:    "advances the PPU 3 Dots per CPU cycle",
+			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}, PPU: ppu.PPU{Scanline: 5, Dot: 339, Dots: 1000}},
+			program: []uint8{0xA9, 0x42}, // LDA #$42
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x42
+				c.CPU.PC = 0x8002
+				c.Cycles = 2
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 6, 4, 1006
 			},
 			cycles: 2,
 		},
@@ -60,6 +79,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.PC = 0x8003
 				c.RAM[0x0005] = 0x42
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -74,6 +94,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -86,6 +107,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.PC = 0x8003
 				c.RAM[0x07FF] = 0x42
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -99,6 +121,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -124,6 +147,7 @@ func TestIOStub(t *testing.T) {
 				c.CPU.P = cpu.FlagZ
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -138,6 +162,7 @@ func TestIOStub(t *testing.T) {
 				c.CPU.P = cpu.FlagZ
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -151,6 +176,7 @@ func TestIOStub(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -161,6 +187,7 @@ func TestIOStub(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -184,6 +211,7 @@ func TestCartridgeSpace(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -198,6 +226,7 @@ func TestCartridgeSpace(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -209,6 +238,7 @@ func TestCartridgeSpace(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
 		},
@@ -305,12 +335,15 @@ func TestNew(t *testing.T) {
 		{
 			// The vector is $8123, low byte first, so a PC left at 0 or read
 			// byte-swapped ($2381) fails. RAM zeroed and A, X, Y at 0 are
-			// covered by comparing the whole state.
-			name: "runs the reset sequence: PC from the reset vector, SP $FD, P $24, Cycles 7, RAM zeroed",
+			// covered by comparing the whole state. The PPU starts at Scanline
+			// 0 Dot 0 and the 7 reset cycles move it 21 Dots, where nestest's
+			// first line has it (PPU: 0, 21).
+			name: "runs the reset sequence: PC from the reset vector, SP $FD, P $24, Cycles 7, PPU at Scanline 0 Dot 21, RAM zeroed",
 			cart: map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
 			want: nes.Console{
 				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles: 7,
+				PPU:    ppu.PPU{Dot: 21, Dots: 21},
 			},
 		},
 		{
@@ -324,6 +357,7 @@ func TestNew(t *testing.T) {
 				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8125},
 				RAM:    [0x800]uint8{0x0005: 0x01},
 				Cycles: 7 + 5,
+				PPU:    ppu.PPU{Dot: 36, Dots: 36},
 			},
 		},
 	}
@@ -374,6 +408,7 @@ func TestConsoleReset(t *testing.T) {
 			want: nes.Console{
 				CPU:    cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles: 1007,
+				PPU:    ppu.PPU{Dot: 42, Dots: 42},
 			},
 		},
 		{
@@ -392,6 +427,7 @@ func TestConsoleReset(t *testing.T) {
 				CPU:    cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				RAM:    [0x800]uint8{0x0005: 0x42},
 				Cycles: 7 + 7,
+				PPU:    ppu.PPU{Dot: 42, Dots: 42},
 			},
 		},
 	}

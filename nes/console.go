@@ -6,6 +6,7 @@ package nes
 import (
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // The CPU's memory map, as boundaries checked in order: each range runs up to
@@ -26,6 +27,7 @@ const (
 // copy is connected itself.
 type Console struct {
 	CPU    cpu.CPU
+	PPU    ppu.PPU
 	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
 	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
@@ -86,6 +88,7 @@ func (c *Console) Step() (int, error) {
 		return 0, err
 	}
 	c.Cycles += uint64(cycles)
+	c.PPU.Advance(cycles * 3)
 	return cycles, nil
 }
 
