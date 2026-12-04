@@ -23,6 +23,18 @@
 // candidates. -pkg ./nes/cpu names the package instead and always wins.
 // -no-verify skips the run, for a row ticked after the fact, such as a
 // SingleStepTests row after the full suite.
+//
+// Two edit modes change the Test list itself, through the same fetch-edit-write
+// path. Both need -test and support -n; neither runs tests.
+//
+//	go run ./cmd/tick -issue 25 -test TestBCC -add-after "not taken" "new row" "another row"
+//	go run ./cmd/tick -issue 25 -test TestBCC -untick "not taken" "taken when C clear"
+//
+// -add-after takes the prefix of the one row to insert after (ticked or not);
+// the new rows come after the flags and are added unticked, in order. It
+// changes nothing, and says why, if the prefix matches no row or several, or if
+// a new row's text is already under the heading. -untick takes the prefixes of
+// ticked rows, each matching exactly one.
 package main
 
 import (
@@ -51,6 +63,8 @@ func run(args []string) error {
 	dryRun := fs.Bool("n", false, "dry run: report the match, run no tests, write nothing")
 	pkg := fs.String("pkg", "", "package that defines -test, e.g. ./nes/cpu (default: found by search, then by the branch's changed test files)")
 	noVerify := fs.Bool("no-verify", false, "tick without running the rows' tests (rare: a row ticked after the fact)")
+	addPrefix := fs.String("add-after", "", "insert the rows after the -test row starting with this prefix, unticked")
+	untickRows := fs.Bool("untick", false, "untick the rows instead of ticking them (no test run)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -64,6 +78,10 @@ func run(args []string) error {
 		return err
 	}
 	body := strings.TrimSuffix(out, "\n")
+
+	if *addPrefix != "" || *untickRows {
+		return runEdit(n, body, *section, *addPrefix, *untickRows, *dryRun, fs.Args())
+	}
 
 	prefixes := fs.Args()
 	if len(prefixes) == 0 {
