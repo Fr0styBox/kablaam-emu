@@ -8,6 +8,10 @@ package cartridge
 // cartridge. The PPU side takes pattern-table addresses, $0000-$1FFF; the PPU
 // keeps its nametables and palette itself and asks Mirroring how to lay the
 // nametables out (ADR 0003).
+//
+// A12 is the PPU's report of a change of the A12 line: its new level, and the
+// PPU's running Dot count when it changed. MMC3 counts Scanlines on its rising
+// edges; other Mappers ignore it (ADR 0005).
 type Mapper interface {
 	ReadPRG(addr uint16) uint8
 	WritePRG(addr uint16, v uint8)
