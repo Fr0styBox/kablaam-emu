@@ -78,3 +78,7 @@ func (n *NROM) WriteCHR(addr uint16, v uint8) {
 		n.CHRRAM[addr] = v
 	}
 }
+
+func (n *NROM) A12(high bool, dots uint64) {
+
+}

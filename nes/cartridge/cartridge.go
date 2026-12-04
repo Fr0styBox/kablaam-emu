@@ -14,6 +14,7 @@ type Mapper interface {
 	ReadCHR(addr uint16) uint8
 	WriteCHR(addr uint16, v uint8)
 	Mirroring() Mirroring
+	A12(high bool, dots uint64)
 }
 
 // Mirroring is how the cartridge wires the PPU's 2 KiB of nametable memory

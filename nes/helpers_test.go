@@ -26,6 +26,7 @@ func (c *fakeCart) WritePRG(addr uint16, v uint8) { c.prg[addr] = v }
 func (c *fakeCart) ReadCHR(addr uint16) uint8      { return 0 }
 func (c *fakeCart) WriteCHR(addr uint16, v uint8)  {}
 func (c *fakeCart) Mirroring() cartridge.Mirroring { return cartridge.Horizontal }
+func (c *fakeCart) A12(high bool, dot uint64)      {}
 
 // consoleStepTest is one table row for a Console test: a starting Console and
 // cartridge, one Step, and the expected result.
