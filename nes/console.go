@@ -22,6 +22,7 @@ const (
 
 	numberOfPPURegisters = 8 // the PPU's registers repeat every 8 bytes
 	oamDMARegister       = 0x4014
+	oamStallCycles       = 513
 
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002).
@@ -140,13 +141,12 @@ func (c *Console) Step() (int, error) {
 	}
 	c.Cycles += uint64(cycles)
 	if c.shouldStall {
-		if c.Cycles%2 == 0 {
-			cycles += 513
-			c.Cycles += 513
-		} else {
-			cycles += 514
-			c.Cycles += 514
+		stallDuration := oamStallCycles
+		if c.Cycles%2 != 0 {
+			stallDuration++
 		}
+		cycles += stallDuration
+		c.Cycles += uint64(stallDuration)
 		c.shouldStall = false
 	}
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
