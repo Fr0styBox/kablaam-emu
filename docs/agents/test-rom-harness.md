@@ -84,7 +84,7 @@ Agents can't change the Core, so each of these becomes a Test-list item on the C
 - `Console.Reset()`: a soft reset.
 - `Console.Peek(addr) byte`: a read with no side effects (reading $2002 through the bus would clear vblank), used for $6000–$60FF and $02/$03.
 - An exported PPU frame counter that the harness watches to find frame boundaries.
-- An exported total CPU cycle count on the `Console`, starting at 7 after power-on's reset sequence: nestest's `CYC` column, and the frame clock before the PPU exists. `cpu.Step` returns only one instruction's cycles.
+- An exported total CPU cycle count on the `Console`, starting at 7 after power-on's reset sequence: nestest's `CYC` column, and the clock for the `$81` reset delay, which blargg gives in milliseconds. `cpu.Step` returns only one instruction's cycles.
 - NROM always maps 8 KiB of PRG-RAM at $6000, and supports 8 KiB of CHR-RAM when the header declares no CHR-ROM (the 2005 PPU ROMs need it).
 - Controller button state as an exported field.
 - **Determinism**: power-on RAM, PPU and register state are fixed values (zeros, apart from documented power-on registers). The Core has no randomness and no wall-clock input. Any future RAM randomization would be a Tooling option, off by default.

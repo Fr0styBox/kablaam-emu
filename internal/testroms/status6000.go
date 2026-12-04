@@ -44,8 +44,8 @@ func (e *BudgetError) Error() string {
 }
 
 // Status6000 runs c as a blargg test ROM that reports through $6000, for at
-// most frames PPU Frames, counted from the one c is in. Until $6001-$6003 hold DE B0 61, $6000
-// means nothing. After that, $80 means running; $81 asks for a reset, which
+// most frames PPU Frames counted from the one c is in. Until $6001-$6003
+// hold DE B0 61, $6000 means nothing. After that, $80 means running; $81 asks for a reset, which
 // Status6000 presses 100 ms later; $00 is a pass and returns nil; any other
 // code is a *StatusError with the text at $6004.
 //
@@ -55,7 +55,7 @@ func (e *BudgetError) Error() string {
 func Status6000(c *nes.Console, frames int) error {
 	clock := newFrameClock(c, frames)
 	var reset resetButton
-	for clock.running() {
+	for clock.hasFramesLeft() {
 		if hasSignature(c) {
 			status := c.Peek(statusAddr)
 			reset.watch(c, status)
