@@ -21,11 +21,14 @@ const (
 	cartStart = 0x4020 // the cartridge's space, up to $FFFF
 
 	numberOfPPURegisters = 8 // the PPU's registers repeat every 8 bytes
-	oamDMARegister       = 0x4014
-	oamStallCycles       = 513
+
+	// OAM DMA: a write to $4014 copies a page into OAM while the CPU stalls
+	// 513 cycles, or 514 when the DMA starts on an odd cycle (ADR 0003).
+	oamDMARegister = 0x4014
+	oamStallCycles = 513
 
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
-	// (ADR 0002).
+	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
 )
 
@@ -43,7 +46,7 @@ type Console struct {
 	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
 	cart       cartridge.Mapper
-	dmaPending bool
+	dmaPending bool // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
 }
 
 // ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
@@ -94,11 +97,17 @@ func (b cpuBus) Read(addr uint16) uint8 {
 	}
 }
 
-// Write stores v where the CPU's memory map puts addr. Writes to
-// $4000-$401F are dropped until the APU exists.
+// Write stores v where the CPU's memory map puts addr. A write to $4014
+// starts an OAM DMA from page v; other writes to $4000-$401F are dropped
+// until the APU exists.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
 	case addr == oamDMARegister:
+		// The copy runs now, and Step adds the stall it takes. Each byte is
+		// read through Read, so mirrors and register side effects come out
+		// as the CPU's own reads, and written through $2004, so it starts
+		// at OAMAddress, wraps past $FF and loses an attribute byte's
+		// bits 2-4.
 		b.c.dmaPending = true
 		for i := range len(b.c.PPU.OAM) {
 			src := uint16(v)<<8 | uint16(i)
@@ -132,6 +141,11 @@ func (c *Console) Connect(cart cartridge.Mapper) {
 // (ADR 0002). It returns the instruction's cycles, not the total. On the CPU's
 // error it returns 0 and leaves Cycles and the PPU as they were, as the CPU
 // leaves itself.
+//
+// If the instruction wrote $4014, the OAM DMA's stall counts as part of it:
+// 513 cycles, or 514 when Cycles is odd once the instruction's own cycles are
+// in, which is the cycle the DMA starts on. The stall goes into Cycles and the
+// return, and the PPU runs through it before the NMI edge check.
 //
 // CPU.NMI is a latch, so Step sets it only on the rising edge of the PPU's NMI
 // output: low before the instruction and high after the catch-up. The output
