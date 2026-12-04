@@ -46,7 +46,8 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 - **Gates**: Holy Mapperel, mapper-0 build (frame hash).
 - **Landmarks**: `ppu_vbl_nmi` 09-even_odd_frames, 10-even_odd_timing.
 - **Tooling**: frame-hash judge and PNG output; debugger UI first slice (CPU/PPU state, nametable and pattern viewer). A disassembler in any debugger slice is the trigger in ADR 0004 to move CPU opcode dispatch from a switch to an opcode table.
-- **Decide first**: [Debugger UI: what it shows and its form](https://github.com/seanscott00/kablaam-emu/issues/63) (#63). If it picks an in-window overlay, #12 and #10 (milestone 7) move up to here.
+- **Decided first**: [Debugger UI: what it shows and its form](https://github.com/seanscott00/kablaam-emu/issues/63) (#63), closed; it put the debugger in the Frontend window, moving #12 and #10 up to here from milestone 7. [Emulation pacing and audio/video sync](https://github.com/seanscott00/kablaam-emu/issues/12) (#12), closed: ADR 0006, the Frontend is video-paced, so it runs here video-only.
+- **Decide first**: [Frontend choice](https://github.com/seanscott00/kablaam-emu/issues/10) (#10).
 
 ## 5. PPU sprites
 
@@ -70,16 +71,13 @@ Controller ports ($4016/$4017), with an unconnected port and the unused D1 line 
 - **Gates**: the Super Mario Bros. route.
 - **Landmarks**: AccuracyCoin scorecard (it needs controller input).
 - **Tooling**: Frontend video and input, record mode, Replay files, `TestGames`; report-only judge.
-- **Decide first**, in this order:
-  1. [Emulation pacing and audio/video sync](https://github.com/seanscott00/kablaam-emu/issues/12) (#12), because the libraries' audio models differ.
-  2. [Frontend choice](https://github.com/seanscott00/kablaam-emu/issues/10) (#10).
 
 ## 8. APU sound
 
 Pulse, triangle, noise and DMC channels, DMC DMA (ADR 0002), mixing, sample output.
 
 - **Gates**: apu_test 7-dmc_basics, 8-dmc_rates; the Super Mario Bros. Replay played back in the Frontend and judged by ear.
-- **Tooling**: Frontend audio and pacing, as decided in #12 (closed before milestone 7), which also fixes the Core's audio output shape.
+- **Tooling**: Frontend audio: output filters, resampling, ring buffer and rate control (ADR 0006). The Core's side is its per-Frame batch of raw mixer levels.
 
 From here on, every game route is recorded with sound.
 
