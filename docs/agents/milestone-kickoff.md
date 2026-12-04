@@ -6,7 +6,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 
 1. The author says which milestone starts. The agent checks that every ticket on the milestone's **Decide first** line in `milestones.md` is closed. If one is open, stop: it is picked up before the kickoff.
 2. The agent checks the milestone's Gates against its listed Tooling. If a Gate needs Tooling that isn't listed there (or is scheduled for a later milestone), the agent proposes moving or adding it, and updates `milestones.md` once approved.
-3. The agent proposes the breakdown in the session: each Unit of work's title and one-line scope, the Tooling issues, and the dependency edges between them. For each Tooling issue, say whether it can start now or waits on a Core Unit, and offer to split off a part that doesn't need the Core, so an agent can start on it at kickoff. Nothing goes onto the tracker until the author approves it.
+3. The agent proposes the breakdown in the session: each Unit of work's title and one-line scope, the Tooling issues, and the dependency edges between them. It also lists the behavior the milestone leaves out, says for each item which later milestone's Gate covers it (or that none does), and records the list under **Deferred** in `milestones.md` once approved. For each Tooling issue, say whether it can start now or waits on a Core Unit, and offer to split off a part that doesn't need the Core, so an agent can start on it at kickoff. Nothing goes onto the tracker until the author approves it.
 4. The agent creates the issues (see **On the tracker**), then wires the edges in a second pass, once every issue has an id.
 
 ## Sizing a Unit of work
@@ -26,6 +26,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 - Titles: `<package>: <Name>` for Units and Tooling (`cpu: Addressing modes`, `cmd/fetchtestdata: SingleStepTests data`); `Gate: <N>. <Milestone>` for the Gate issue.
 - Every issue is assigned to the milestone's GitHub Milestone and added to the Project board: `gh project item-add 1 --owner seanscott00 --url <issue url>`.
 - The Gate issue is the parent. Units and Tooling are its sub-issues (see `docs/agents/issue-tracker.md`).
+- Create each sub-issue with `gh issue create --milestone "<N>. <Title>" --label <label> --parent <gate number>` (gh 2.103+). Wire an edge with `gh api -X POST repos/{owner}/{repo}/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker's numeric id>`; the numeric id comes from `gh api repos/{owner}/{repo}/issues/<n> --jq .id`, not the issue number.
 - Order uses GitHub's native `blocked_by` edges, added only for real dependencies. Unit titles carry no numbers, and Units with no edge between them can be taken in either order.
 
 ## Closing a Gate
