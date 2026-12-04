@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
@@ -346,6 +347,117 @@ func TestNMI(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
 			cycles: 2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
+func TestPPUCartridge(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// A $2007 read returns the buffer and refills it from V, which
+			// points into CHR, so the refill comes from the cartridge. Both
+			// bytes are non-zero and differ, so a refill that reads 0 or
+			// skips the cartridge fails.
+			name: "LDA $2007 reads CHR from the cartridge",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{V: 0x0123, ReadBuffer: 0x11},
+			},
+			chr:     map[uint16]uint8{0x0123: 0x5C},
+			program: []uint8{0xAD, 0x07, 0x20}, // LDA $2007
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x11
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.ReadBuffer = 0x5C
+				c.PPU.V = 0x0124
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// V points into CHR, so the byte goes to the cartridge, at the
+			// PPU address, and nowhere in the PPU.
+			name: "STA $2007 writes CHR to the cartridge",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x77, PC: 0x8000},
+				PPU: ppu.PPU{V: 0x0456},
+			},
+			program: []uint8{0x8D, 0x07, 0x20}, // STA $2007
+			wantCHR: map[uint16]uint8{0x0456: 0x77},
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.V = 0x0457
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// Vertical shares $2000's nametable with $2800, so the write
+			// lands in Nametables[0]; Horizontal would put it at $400.
+			name: "follows the cartridge's Vertical mirroring",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x31, PC: 0x8000},
+				PPU: ppu.PPU{V: 0x2800},
+			},
+			mirroring: cartridge.Vertical,
+			program:   []uint8{0x8D, 0x07, 0x20}, // STA $2007
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Nametables[0] = 0x31
+				c.PPU.V = 0x2801
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// Horizontal shares $2000's nametable with $2400, so the write
+			// lands in Nametables[0]; Vertical would put it at $400. A
+			// different byte from the Vertical row, so a hard-coded layout
+			// fails one of the two.
+			name: "follows the cartridge's Horizontal mirroring",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x32, PC: 0x8000},
+				PPU: ppu.PPU{V: 0x2400},
+			},
+			mirroring: cartridge.Horizontal,
+			program:   []uint8{0x8D, 0x07, 0x20}, // STA $2007
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Nametables[0] = 0x32
+				c.PPU.V = 0x2401
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+			},
+			cycles: 4,
+		},
+		{
+			// W is set and T holds the high byte $10, so this second $2006
+			// write makes V $1023, raising A12 (V bit 12) from 0. The report
+			// comes during the instruction, before the catch-up, so it
+			// carries the starting Dots, 1000.
+			name: "passes the A12 report on to the cartridge",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x23, PC: 0x8000},
+				PPU: ppu.PPU{W: true, T: 0x1000, Dots: 1000},
+			},
+			program: []uint8{0x8D, 0x06, 0x20}, // STA $2006
+			wantA12: []a12Report{{high: true, dots: 1000}},
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.W = false
+				c.PPU.T, c.PPU.V = 0x1023, 0x1023
+				c.PPU.Dot, c.PPU.Dots = 12, 1012
+			},
+			cycles: 4,
 		},
 	}
 	for _, tt := range tests {

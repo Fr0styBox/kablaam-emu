@@ -39,6 +39,16 @@ type Console struct {
 	cart cartridge.Mapper
 }
 
+// ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
+type ppuCart struct {
+	cartridge.Mapper // embedded: ReadCHR, WriteCHR and A12 come along as they are
+}
+
+// Mirroring converts the cartridge's Mirroring to the PPU's own type.
+func (c ppuCart) Mirroring() ppu.Mirroring {
+	return ppu.Mirroring(c.Mapper.Mirroring())
+}
+
 // cpuBus is the cpu.Bus the Console gives its CPU. It is a separate type so
 // Read and Write stay off the Console's own API: Tooling reads memory through
 // Peek, which has no side effects.
@@ -85,6 +95,7 @@ func (b cpuBus) Write(addr uint16, v uint8) {
 func (c *Console) Connect(cart cartridge.Mapper) {
 	c.cart = cart
 	c.CPU.Connect(cpuBus{c})
+	c.PPU.Connect(ppuCart{cart})
 }
 
 // Step runs one CPU instruction, or a pending reset or interrupt instead, and
