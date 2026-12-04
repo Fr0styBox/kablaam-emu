@@ -53,7 +53,7 @@ func TestFindPackage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.test, func(t *testing.T) {
-			got, err := findPackage(repo, tt.test)
+			got, _, err := findPackage(repo, tt.test, nil)
 			checkErr(t, err, tt.wantErr)
 			if got != tt.want {
 				t.Errorf("findPackage = %q, want %q", got, tt.want)
@@ -275,5 +275,93 @@ func TestVerify(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			checkErr(t, verify(tt.output, tt.test, tt.prefixes), tt.wantErr)
 		})
+	}
+}
+
+func TestChoosePackage(t *testing.T) {
+	shared := []string{"./nes", "./nes/cpu", "./nes/ppu"}
+	tests := []struct {
+		name    string
+		dirs    []string
+		changed []string
+		want    string
+		wantErr string // substring; "" means no error
+	}{
+		{
+			name:    "the one whose test files changed wins",
+			dirs:    shared,
+			changed: []string{"nes/cpu/cpu_test.go", "nes/cpu/cpu.go", "docs/x.md"},
+			want:    "./nes/cpu",
+		},
+		{
+			name:    "root package matches a root test file",
+			dirs:    []string{".", "./nes"},
+			changed: []string{"root_test.go"},
+			want:    ".",
+		},
+		{
+			name:    "a non-test change does not count",
+			dirs:    shared,
+			changed: []string{"nes/cpu/cpu.go"},
+			wantErr: "TestNMI is defined in ./nes, ./nes/cpu and ./nes/ppu; no _test.go file of them changed on this branch; pass -pkg",
+		},
+		{
+			name:    "a test file in a nested directory is not its parent's",
+			dirs:    shared,
+			changed: []string{"nes/cpu/sub/x_test.go"},
+			wantErr: "no _test.go file of them changed",
+		},
+		{
+			name:    "two packages changed stays ambiguous",
+			dirs:    shared,
+			changed: []string{"nes/cpu/a_test.go", "nes/ppu/b_test.go"},
+			wantErr: "TestNMI is defined in ./nes, ./nes/cpu and ./nes/ppu; _test.go files changed in ./nes/cpu and ./nes/ppu; pass -pkg",
+		},
+		{
+			name:    "backslash paths are normalized",
+			dirs:    shared,
+			changed: []string{`nes\ppu\b_test.go`},
+			want:    "./nes/ppu",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := choosePackage("TestNMI", tt.dirs, tt.changed)
+			checkErr(t, err, tt.wantErr)
+			if got != tt.want {
+				t.Errorf("choosePackage = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFindPackageInfers(t *testing.T) {
+	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	repo := fstest.MapFS{
+		"nes/cpu/a_test.go": file("package cpu\n\nfunc TestShared(t *testing.T) {}\n"),
+		"nes/ppu/b_test.go": file("package ppu\n\nfunc TestShared(t *testing.T) {}\n"),
+	}
+	called := false
+	changed := func() ([]string, error) { called = true; return []string{"nes/ppu/b_test.go"}, nil }
+
+	got, inferred, err := findPackage(repo, "TestShared", changed)
+	checkErr(t, err, "")
+	if got != "./nes/ppu" || !inferred {
+		t.Errorf("findPackage = %q, %v; want ./nes/ppu, true", got, inferred)
+	}
+
+	called = false
+	_, inferred, err = findPackage(repo, "TestShared", nil)
+	checkErr(t, err, "TestShared is defined in ./nes/cpu and ./nes/ppu")
+	if inferred {
+		t.Error("inferred with no changed func")
+	}
+
+	called = false
+	repo["nes/cpu/only_test.go"] = file("package cpu\n\nfunc TestOnce(t *testing.T) {}\n")
+	_, inferred, err = findPackage(repo, "TestOnce", changed)
+	checkErr(t, err, "")
+	if called || inferred {
+		t.Errorf("a single candidate must not ask git (called=%v inferred=%v)", called, inferred)
 	}
 }

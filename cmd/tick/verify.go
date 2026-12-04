@@ -34,11 +34,13 @@ func runPattern(test string, prefixes []string) string {
 // findPackage returns the package directory, as a ./-relative go test
 // argument, whose _test.go files define the top-level func test. fsys is the
 // module root; testdata and dot directories are skipped, as go test skips them.
-// It is an error if no package or more than one defines test.
-func findPackage(fsys fs.FS, test string) (string, error) {
+// It is an error if no package defines test. If several do, changed (which may
+// be nil) lists the files changed on the branch, and the package whose _test.go
+// files changed is chosen, reported by inferred; see choosePackage.
+func findPackage(fsys fs.FS, test string, changed func() ([]string, error)) (pkg string, inferred bool, err error) {
 	decl := regexp.MustCompile(`(?m)^func ` + regexp.QuoteMeta(test) + `\(`)
 	var dirs []string
-	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -67,16 +69,57 @@ func findPackage(fsys fs.FS, test string) (string, error) {
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	switch len(dirs) {
 	case 0:
-		return "", fmt.Errorf("no package defines %s; pass -pkg, or -no-verify", test)
+		return "", false, fmt.Errorf("no package defines %s; pass -pkg, or -no-verify", test)
 	case 1:
-		return dirs[0], nil
-	default:
-		return "", fmt.Errorf("%s is defined in %s; pass -pkg", test, strings.Join(dirs, " and "))
+		return dirs[0], false, nil
 	}
+	if changed == nil {
+		return "", false, fmt.Errorf("%s is defined in %s; pass -pkg", test, joinDirs(dirs))
+	}
+	files, err := changed()
+	if err != nil {
+		return "", false, fmt.Errorf("%s is defined in %s; pass -pkg (could not infer from git: %v)", test, joinDirs(dirs), err)
+	}
+	pkg, err = choosePackage(test, dirs, files)
+	return pkg, err == nil, err
+}
+
+// choosePackage picks, from the dirs that define test, the one with a changed
+// _test.go file in it (not in a subdirectory). changed holds repo-root-relative
+// paths as git prints them. It is an error unless exactly one dir qualifies;
+// the error lists the candidates.
+func choosePackage(test string, dirs, changed []string) (string, error) {
+	var hit []string
+	for _, dir := range dirs {
+		want := strings.TrimPrefix(dir, "./")
+		for _, f := range changed {
+			f = strings.ReplaceAll(f, `\`, "/")
+			if strings.HasSuffix(f, "_test.go") && path.Dir(f) == want {
+				hit = append(hit, dir)
+				break
+			}
+		}
+	}
+	switch len(hit) {
+	case 1:
+		return hit[0], nil
+	case 0:
+		return "", fmt.Errorf("%s is defined in %s; no _test.go file of them changed on this branch; pass -pkg", test, joinDirs(dirs))
+	default:
+		return "", fmt.Errorf("%s is defined in %s; _test.go files changed in %s; pass -pkg", test, joinDirs(dirs), joinDirs(hit))
+	}
+}
+
+// joinDirs renders dirs as "a, b and c".
+func joinDirs(dirs []string) string {
+	if len(dirs) < 2 {
+		return strings.Join(dirs, "")
+	}
+	return strings.Join(dirs[:len(dirs)-1], ", ") + " and " + dirs[len(dirs)-1]
 }
 
 // testEvent is the part of a go test -json line that verify reads.

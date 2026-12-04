@@ -17,9 +17,12 @@
 // Before writing, tick runs go test -short on the subtests of the -test func
 // whose names start with each prefix (spaces as underscores, as t.Run names
 // them). If any fails, is skipped, or matches no subtest, nothing is written.
-// The package is the one whose tests define the func; -pkg ./nes/cpu names it
-// instead. -no-verify skips the run, for a row ticked after the fact, such as
-// a SingleStepTests row after the full suite.
+// The package is the one whose tests define the func. If several do, it is the
+// one whose _test.go files differ from origin/main (committed, in the working
+// tree, or untracked), provided exactly one does; otherwise tick lists the
+// candidates. -pkg ./nes/cpu names the package instead and always wins.
+// -no-verify skips the run, for a row ticked after the fact, such as a
+// SingleStepTests row after the full suite.
 package main
 
 import (
@@ -46,7 +49,7 @@ func run(args []string) error {
 	issue := fs.Int("issue", 0, "issue number (required)")
 	section := fs.String("test", "", "heading the items sit under, e.g. TestLDA")
 	dryRun := fs.Bool("n", false, "dry run: report the match, run no tests, write nothing")
-	pkg := fs.String("pkg", "", "package that defines -test, e.g. ./nes/cpu (default: found by search)")
+	pkg := fs.String("pkg", "", "package that defines -test, e.g. ./nes/cpu (default: found by search, then by the branch's changed test files)")
 	noVerify := fs.Bool("no-verify", false, "tick without running the rows' tests (rare: a row ticked after the fact)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -112,8 +115,13 @@ func verifyRows(pkg, section string, prefixes []string) error {
 		return err
 	}
 	if pkg == "" {
-		if pkg, err = findPackage(os.DirFS(root), section); err != nil {
+		changed := func() ([]string, error) { return gitChangedFiles(root) }
+		var inferred bool
+		if pkg, inferred, err = findPackage(os.DirFS(root), section, changed); err != nil {
 			return err
+		}
+		if inferred {
+			fmt.Printf("%s is defined in several packages; using %s, whose _test.go files changed on this branch\n", section, pkg)
 		}
 	}
 	return checkRows(root, pkg, section, prefixes)
@@ -161,4 +169,33 @@ func gh(stdin *strings.Reader, args ...string) (string, error) {
 		return "", fmt.Errorf("gh %s: %v: %s", strings.Join(args[:2], " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
+}
+
+// gitChangedFiles lists the files, relative to the repo root, that differ from
+// origin/main as last fetched: committed on this branch, changed in the
+// working tree, or new and untracked. It runs git in dir, which is the module
+// root; that is the repo root too, so the paths and package dirs agree.
+func gitChangedFiles(dir string) ([]string, error) {
+	var files []string
+	for _, args := range [][]string{
+		{"diff", "--name-only", "origin/main...HEAD"},
+		{"diff", "--name-only", "HEAD"},
+		{"ls-files", "--others", "--exclude-standard"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		}
+		// One path a line: a path may hold spaces, so don't split on them.
+		for line := range strings.Lines(string(out)) {
+			if f := strings.TrimRight(line, "\r\n"); f != "" {
+				files = append(files, f)
+			}
+		}
+	}
+	return files, nil
 }
