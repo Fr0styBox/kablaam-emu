@@ -3,9 +3,10 @@
 // (ADR 0002). The CPU reaches it through eight registers, and its NMI output
 // signals vblank to the CPU. The PPU has its own 14-bit address space: CHR on
 // the cartridge, reached through Cartridge, and the nametables and palette
-// RAM, which the PPU holds itself (ADR 0003). It tells the cartridge each
-// change of A12, the address line that selects the pattern table, for MMC3's
-// Scanline counter (ADR 0005).
+// RAM, which the PPU holds itself (ADR 0003). OAM, its sprite memory, is
+// outside that space: the CPU reaches it through $2003 and $2004. It tells
+// the cartridge each change of A12, the address line that selects the
+// pattern table, for MMC3's Scanline counter (ADR 0005).
 package ppu
 
 // Register numbers one of the PPU's eight registers, 0-7: CtrlRegister is
@@ -59,6 +60,11 @@ const (
 	colorsPerPalette = 4
 	paletteSprites   = 0x10 // index bit 4: the sprite palettes, $10-$1F
 
+	// OAM: 64 sprites of 4 bytes each, in the order the sprite-byte
+	// constants below name.
+	oamAttributeBits = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
+	bytesPerSprite   = 4
+
 	// $2005 (PPUSCROLL). The first write is X: coarse X goes to T bits 0-4,
 	// where it needs no shift, and fine X to X. The second is Y: coarse Y
 	// goes to T bits 5-9 and fine Y to T bits 12-14.
@@ -79,6 +85,15 @@ const (
 	vA12       = 0x1000             // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
 
+// A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
+// an OAM address modulo bytesPerSprite.
+const (
+	spriteYPosByte = iota
+	spriteTileIndexByte
+	spriteAttributeByte
+	spriteXPosByte
+)
+
 // PPU is the picture processing unit's state. The exported fields are state,
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
@@ -97,6 +112,8 @@ type PPU struct {
 	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
 	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
 	Palette    [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
+	OAMAddress byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
+	OAM        [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
 
 	cart Cartridge // set by Connect
 }
@@ -264,6 +281,11 @@ func (p *PPU) ReadRegister(reg Register) byte {
 			status = statusVBlank
 		}
 		return status
+	case OAMDataRegister:
+		// Unlike a write, a read leaves OAMAddress where it is. During
+		// rendering the hardware reads sprite evaluation's memory instead
+		// (milestone 5).
+		return p.OAM[p.OAMAddress]
 	case DataRegister:
 		// The read is buffered: it returns what the previous read fetched,
 		// and fetches the byte at V for the next one. Palette RAM is inside
@@ -294,6 +316,17 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		p.T = p.T&^tNametable | uint16(v&ctrlNametable)<<tNametableShift
 	case MaskRegister:
 		p.Mask = v
+	case OAMAddressRegister:
+		p.OAMAddress = v
+	case OAMDataRegister:
+		// The byte goes to OAMAddress, which then moves on, so a run of
+		// writes fills OAM in order; OAM DMA writes this way too. An
+		// attribute byte loses bits 2-4, which OAM has no memory for.
+		if p.OAMAddress%bytesPerSprite == spriteAttributeByte {
+			v &= oamAttributeBits
+		}
+		p.OAM[p.OAMAddress] = v
+		p.OAMAddress++
 	case ScrollRegister:
 		// Two writes, X then Y, toggling W.
 		if p.W {
