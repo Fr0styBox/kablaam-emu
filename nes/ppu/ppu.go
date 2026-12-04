@@ -59,7 +59,7 @@ const (
 	colorsPerPalette = 4
 	paletteSprites   = 0x10 // index bit 4: the sprite palettes, $10-$1F
 
-	oamAttributeMask = 0xE3
+	oamAttributeBits = 0xE3
 	bytesPerSprite   = 4
 
 	// $2005 (PPUSCROLL). The first write is X: coarse X goes to T bits 0-4,
@@ -83,7 +83,7 @@ const (
 )
 
 const (
-	spriteYPosByte byte = iota
+	spriteYPosByte = iota
 	spriteTileIndexByte
 	spriteAttributeByte
 	spriteXPosByte
@@ -312,7 +312,7 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		p.OAMAddress = v
 	case OAMDataRegister:
 		if p.OAMAddress%bytesPerSprite == spriteAttributeByte {
-			v &= oamAttributeMask
+			v &= oamAttributeBits
 		}
 		p.OAM[p.OAMAddress] = v
 		p.OAMAddress++
