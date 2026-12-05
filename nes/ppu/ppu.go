@@ -28,11 +28,13 @@ const (
 )
 
 const (
-	dotsPerScanline   = 341
-	scanlinesPerFrame = 262
-	vblankLine        = 241 // the first Scanline of vblank
-	vblankDot         = 1   // the Dot on which vblank is set, and later cleared
-	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
+	dotsPerScanline         = 341
+	scanlinesPerFrame       = 262
+	postRenderIdleLine      = 240
+	vblankLine              = 241 // the first Scanline of vblank
+	vblankDot               = 1   // the Dot on which vblank is set, and later cleared
+	preRenderLine           = 261 // the last Scanline of a Frame; vblank ends here
+	sizeOfRenderingScanline = 256
 
 	// Register bits.
 	ctrlVAddrIncrement = 0x4  // $2000 bit 2: a $2007 access adds 32 to V, not 1
@@ -98,22 +100,23 @@ const (
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
 type PPU struct {
-	Scanline   int        // the Scanline of the next Dot to run, 0-261
-	Dot        int        // the next Dot to run on Scanline, 0-340
-	Dots       uint64     // Dots run since power-on; it only grows, so the A12 reports can time edges
-	Frame      uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries
-	VBlank     bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
-	Ctrl       byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
-	Mask       byte       // the last byte written to $2001 (PPUMASK)
-	W          bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
-	V          uint16     // the current VRAM address, 15 bits: where the next $2007 access goes
-	T          uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, and the second $2006 write copies it to V
-	X          byte       // fine X scroll, 0-7, from the first $2005 write
-	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
-	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
-	Palette    [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
-	OAMAddress byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
-	OAM        [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
+	Scanline    int        // the Scanline of the next Dot to run, 0-261
+	Dot         int        // the next Dot to run on Scanline, 0-340
+	Dots        uint64     // Dots run since power-on; it only grows, so the A12 reports can time edges
+	Frame       uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries
+	VBlank      bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
+	Ctrl        byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
+	Mask        byte       // the last byte written to $2001 (PPUMASK)
+	W           bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
+	V           uint16     // the current VRAM address, 15 bits: where the next $2007 access goes
+	T           uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, and the second $2006 write copies it to V
+	X           byte       // fine X scroll, 0-7, from the first $2005 write
+	ReadBuffer  byte       // what the next $2007 read returns: each read returns it and refills it from V
+	Nametables  [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
+	Palette     [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
+	OAMAddress  byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
+	OAM         [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
+	FrameBuffer [240][256]uint16
 
 	cart Cartridge // set by Connect
 }
@@ -178,6 +181,15 @@ func (p *PPU) Advance(dots int) {
 				p.Scanline = 0
 			}
 		}
+		if p.Scanline < postRenderIdleLine && p.Dot == 1 {
+			p.drawScanlineBackground()
+		}
+	}
+}
+
+func (p *PPU) drawScanlineBackground() {
+	for i := range sizeOfRenderingScanline {
+		p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0])
 	}
 }
 
