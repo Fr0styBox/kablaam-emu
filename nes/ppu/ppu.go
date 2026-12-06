@@ -28,28 +28,35 @@ const (
 )
 
 const (
-	dotsPerScanline         = 341
-	scanlinesPerFrame       = 262
-	postRenderIdleLine      = 240
-	vblankLine              = 241 // the first Scanline of vblank
-	vblankDot               = 1   // the Dot on which vblank is set, and later cleared
-	preRenderLine           = 261 // the last Scanline of a Frame; vblank ends here
-	sizeOfRenderingScanline = 256
+	dotsPerScanline    = 341
+	scanlinesPerFrame  = 262
+	postRenderIdleLine = 240
+	vblankLine         = 241 // the first Scanline of vblank
+	vblankDot          = 1   // the Dot on which vblank is set, and later cleared
+	preRenderLine      = 261 // the last Scanline of a Frame; vblank ends here
+	screenWidth        = 256
+	pixelsPerTile      = 8
+	tilesPerLine       = 32
 
 	// Register bits.
-	ctrlVAddrIncrement = 0x4  // $2000 bit 2: a $2007 access adds 32 to V, not 1
-	ctrlNMIEnable      = 0x80 // $2000 bit 7: NMI at the start of vblank
-	statusVBlank       = 0x80 // $2002 bit 7: vblank
+	ctrlNametable            = 0x03 // $2000 bits 0-1: the base nametable
+	ctrlVAddrIncrement       = 0x4  // $2000 bit 2: a $2007 access adds 32 to V, not 1
+	ctrlBackgroundTileSelect = 0x10
+	ctrlNMIEnable            = 0x80 // $2000 bit 7: NMI at the start of vblank
+
+	maskBackgroundEnable = 0x08
+
+	statusVBlank = 0x80 // $2002 bit 7: vblank
 
 	// The PPU's address space. A mask on a written byte is named for its
 	// register (ctrl, scroll, addr), a mask on T for the field it fills in
 	// T, with the shift between them.
-	ctrlNametable              = 0x03                             // $2000 bits 0-1: the base nametable
-	tNametableShift            = 10                               // where those bits sit in T
-	tNametable                 = ctrlNametable << tNametableShift // $0C00: T bits 10-11
-	nametableAddressSpaceStart = 0x2000                           // CHR is below, the nametables from here
-	nametableSize              = 0x400                            // one nametable slot, 1 KiB
-	nametableSlots             = nametableSize * 4                // $1000: the slots at $2000-$2FFF, which $3000-$3EFF repeats
+	tNametableShift                  = 10                               // where those bits sit in T
+	tNametable                       = ctrlNametable << tNametableShift // $0C00: T bits 10-11
+	nametableAddressSpaceStart       = 0x2000                           // CHR is below, the nametables from here
+	nametableSize                    = 0x400                            // one nametable slot, 1 KiB
+	nametableSlots                   = nametableSize * 4                // $1000: the slots at $2000-$2FFF, which $3000-$3EFF repeats
+	attributeTableAddressSpaceOffset = 0x03C0
 
 	addressSpaceSize = 0x4000 // the address bus is 14 bits, so V bit 14 doesn't reach memory
 
@@ -188,8 +195,50 @@ func (p *PPU) Advance(dots int) {
 }
 
 func (p *PPU) drawScanlineBackground() {
-	for i := range sizeOfRenderingScanline {
-		p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0])
+	fineY := p.V & tFineY >> tFineYShift
+	nametable := p.V & tNametable >> tNametableShift
+	coarseY := p.V & tCoarseY >> tCoarseYShift
+	coarseX := (p.V & scrollCoarse)
+
+	// pre-line reverse wrap
+	coarseX = (coarseX + 30) % 32
+	if coarseX >= 30 {
+		nametable ^= 0x1 //flip bit 1
+	}
+
+	if p.Mask&maskBackgroundEnable == 0 {
+		for i := range screenWidth {
+			p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0])
+		}
+	} else {
+		for tile := range tilesPerLine {
+			tileIndex := uint16(p.read(nametableAddressSpaceStart | (nametable<<tNametableShift | coarseY<<tCoarseYShift | coarseX)))
+			plane0Address := uint16(p.Ctrl&ctrlBackgroundTileSelect)<<8 | (tileIndex)<<4 | (fineY)
+			plane1Address := plane0Address + 8
+			plane0Data := p.cart.ReadCHR(uint16(plane0Address))
+			plane1Data := p.cart.ReadCHR(uint16(plane1Address))
+			attributeX := coarseX >> 2
+			attributeY := coarseY >> 2
+			attributeAddress := nametableAddressSpaceStart | nametable<<tNametableShift | attributeTableAddressSpaceOffset | attributeY<<3 | attributeX
+			attributeByte := p.read(attributeAddress)
+			quadrantShift := coarseY&0x02<<1 | coarseX&0x02
+			paletteID := attributeByte >> byte(quadrantShift) & 0x03
+			for pixel := range pixelsPerTile {
+				plane0Bit := (plane0Data & (0x1 << (7 - pixel))) >> (7 - uint8(pixel))
+				plane1Bit := (plane1Data & (0x1 << (7 - pixel))) >> (7 - uint8(pixel))
+				pixelColor := plane1Bit<<1 | plane0Bit
+				if pixelColor == 0 {
+					p.FrameBuffer[p.Scanline][8*tile+pixel] = uint16(p.Palette[0])
+				} else {
+					p.FrameBuffer[p.Scanline][8*tile+pixel] = uint16(p.Palette[paletteID<<2|plane1Bit<<1|plane0Bit])
+				}
+			}
+			coarseX++
+			if coarseX >= 32 {
+				coarseX = 0
+				nametable ^= 0x1 //flip bit 0
+			}
+		}
 	}
 }
 
