@@ -1,0 +1,154 @@
+package ppu
+
+// Register numbers one of the PPU's eight registers, 0-7: CtrlRegister is
+// $2000, and so on up to DataRegister at $2007. Mapping the CPU addresses
+// $2000-$3FFF onto them is the Console's job. Numbers outside 0-7 read as 0
+// and ignore writes.
+type Register int
+
+// The registers, in address order from $2000.
+const (
+	CtrlRegister Register = iota
+	MaskRegister
+	StatusRegister
+	OAMAddressRegister
+	OAMDataRegister
+	ScrollRegister
+	AddressRegister
+	DataRegister
+)
+
+const (
+	// Register bits.
+	ctrlNametable            = 0x03 // $2000 bits 0-1: the base nametable
+	ctrlVAddrIncrement       = 0x4  // $2000 bit 2: a $2007 access adds 32 to V, not 1
+	ctrlBackgroundTileSelect = 0x10
+	ctrlNMIEnable            = 0x80 // $2000 bit 7: NMI at the start of vblank
+)
+
+const (
+	maskLeftColumnBackgroundShow = 0x02
+	maskLeftColumnSpritesShow    = 0x04
+	maskBackgroundRenderEnable   = 0x08
+	maskSpriteRenderingEnable    = 0x10
+	maskColorEmphasisBits        = 0xE0
+)
+
+const statusVBlank = 0x80 // $2002 bit 7: vblank
+
+const (
+	scrollCoarseShift = 3    // bits 3-7 hold the coarse scroll
+	scrollFine        = 0x07 // bits 0-2: the fine scroll, in pixels
+)
+
+const (
+	addrHigh   = 0x3F // bits 0-5 of the first write: an address's high 6 bits
+	tLowByte   = 0xFF
+	tHighShift = 8
+	tHigh      = 0x7F << tHighShift // $7F00: T bits 8-14; the first write clears bit 14, which it can't supply
+)
+
+// ReadRegister reads register reg, with the side effects the read has on the
+// hardware. Write-only registers, and the bits a read doesn't define yet (the
+// open-bus bits, a Landmark), read as 0.
+func (p *PPU) ReadRegister(reg Register) byte {
+	switch reg {
+	case StatusRegister:
+		// Vblank goes out in bit 7, and the read clears it, which also lowers
+		// NMI. It resets the write latch whether or not vblank was set.
+		p.W = false
+		var status byte
+		if p.VBlank {
+			p.VBlank = false
+			status = statusVBlank
+		}
+		return status
+	case OAMDataRegister:
+		// Unlike a write, a read leaves OAMAddress where it is. During
+		// rendering the hardware reads sprite evaluation's memory instead
+		// (milestone 5).
+		return p.OAM[p.OAMAddress]
+	case DataRegister:
+		// The read is buffered: it returns what the previous read fetched,
+		// and fetches the byte at V for the next one. Palette RAM is inside
+		// the PPU, so a palette read returns its entry at once. The fetch
+		// still goes out on the external bus, where the nametable RAM
+		// ignores A12, so the buffer takes the nametable byte at V - $1000.
+		value := p.ReadBuffer
+		addr := p.V % addressSpaceSize
+		if addr >= paletteRAMStart {
+			value = p.read(addr)
+			p.ReadBuffer = p.read(addr &^ vA12)
+		} else {
+			p.ReadBuffer = p.read(addr)
+		}
+		p.incrementV()
+		return value
+	}
+	return 0
+}
+
+// WriteRegister writes v to register reg. Writes to read-only $2002 are
+// ignored.
+func (p *PPU) WriteRegister(reg Register, v byte) {
+	switch reg {
+	case CtrlRegister:
+		// Bits 0-1 also select the base nametable, which T keeps.
+		p.Ctrl = v
+		p.T = p.T&^vramNametable | uint16(v&ctrlNametable)<<vramNametableShift
+	case MaskRegister:
+		p.Mask = v
+	case OAMAddressRegister:
+		p.OAMAddress = v
+	case OAMDataRegister:
+		// The byte goes to OAMAddress, which then moves on, so a run of
+		// writes fills OAM in order; OAM DMA writes this way too. An
+		// attribute byte loses bits 2-4, which OAM has no memory for.
+		if p.OAMAddress%bytesPerSprite == spriteAttributeByte {
+			v &= oamAttributeBits
+		}
+		p.OAM[p.OAMAddress] = v
+		p.OAMAddress++
+	case ScrollRegister:
+		// Two writes, X then Y, toggling W.
+		if p.W {
+			coarseY := uint16(v>>scrollCoarseShift) << vramCoarseYShift
+			fineY := uint16(v&scrollFine) << vramFineYShift
+			p.T = p.T&^(vramCoarseY|vramFineY) | coarseY | fineY
+		} else {
+			p.T = p.T&^vramCoarseX | uint16(v>>scrollCoarseShift)
+			p.X = v & scrollFine
+		}
+		p.W = !p.W
+	case AddressRegister:
+		// Two writes, high part then low byte, toggling W. Only the second
+		// changes V, so the address takes effect whole, and only the second
+		// can move A12.
+		if p.W {
+			oldV := p.V
+			p.T = p.T&^tLowByte | uint16(v)
+			p.V = p.T
+			p.reportA12(oldV)
+		} else {
+			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
+		}
+		p.W = !p.W
+	case DataRegister:
+		addr := p.V % addressSpaceSize
+		p.write(addr, v)
+		p.incrementV()
+	}
+}
+
+// incrementV moves V on after a $2007 access: by 1, the next byte, or with
+// Ctrl bit 2 set by 32, the next row of nametable tiles. A step can carry
+// into bit 12 or out of it, so it reports A12.
+func (p *PPU) incrementV() {
+	var step uint16 = 1
+	if p.Ctrl&ctrlVAddrIncrement != 0 {
+		step = tilesPerLine
+	}
+	oldV := p.V
+	p.V += step
+	p.reportA12(oldV)
+}
