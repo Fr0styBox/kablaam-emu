@@ -103,7 +103,7 @@ func (p *PPU) Advance(dots int) {
 
 		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
 			if p.Scanline < visibleScanlines || p.Scanline == preRenderLine {
-				p.incrementScrollRegister()
+				p.incrementScrolling()
 			}
 		}
 		// Move to the next Dot. The wraps use >= so that a position past the
@@ -121,30 +121,37 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
-func (p *PPU) incrementScrollRegister() {
+func (p *PPU) incrementScrolling() {
 	if (p.Dot > 0 && p.Dot <= screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
 		if p.Dot%pixelsPerTile == 0 {
 			p.incrementCoarseX()
 		}
 	}
 	if p.Dot == screenWidth {
+		p.incrementFineAndCoarseY()
+	}
+	if p.Dot == screenWidth+1 {
+		p.V &^= vramHorizontalNametableBit | vramCoarseX
+		p.V |= p.T & (vramHorizontalNametableBit | vramCoarseX)
+	}
+}
 
-		fineY := p.V & vramFineY >> vramFineYShift
-		const lastFineY = 7
-		if fineY < lastFineY {
-			p.V += 1 << vramFineYShift
-		} else {
-			p.V &^= vramFineY
-			nextCoarseY := p.V&vramCoarseY>>vramCoarseYShift + 1
-			switch nextCoarseY {
-			case rowsPerNametable:
-				p.V &^= vramCoarseY
-				p.V ^= vramVerticalNametableBit
-			case totalCoarseYRows:
-				p.V &^= vramCoarseY
-			default:
-				p.V += 1 << vramCoarseYShift
-			}
+func (p *PPU) incrementFineAndCoarseY() {
+	fineY := p.V & vramFineY >> vramFineYShift
+	const lastFineY = 7
+	if fineY < lastFineY {
+		p.V += 1 << vramFineYShift
+	} else {
+		p.V &^= vramFineY
+		nextCoarseY := p.V&vramCoarseY>>vramCoarseYShift + 1
+		switch nextCoarseY {
+		case rowsPerNametable:
+			p.V &^= vramCoarseY
+			p.V ^= vramVerticalNametableBit
+		case totalCoarseYRows:
+			p.V &^= vramCoarseY
+		default:
+			p.V += 1 << vramCoarseYShift
 		}
 	}
 }

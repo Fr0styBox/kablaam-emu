@@ -411,3 +411,111 @@ func TestYIncrement(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+func TestHorizontalCopy(t *testing.T) {
+	tests := []drawTest{
+		{
+			// V $7BE0 has every bit set but coarse X and the left/right bit;
+			// T $041F has only those. T stays as it is.
+			name: "Dot 257 copies T's coarse X and left/right bit into V, keeping V's other bits (V $7BE0, T $041F to $7FFF)",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      257,
+				Mask:     maskBackground,
+				V:        0x7BE0,
+				T:        0x041F,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 258
+				p.V = 0x7FFF
+			},
+		},
+		{
+			name: "the copy clears those bits where T's are 0 and leaves T's other bits behind (V $041F, T $7BE0 to $0000)",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      257,
+				Mask:     maskBackground,
+				V:        0x041F,
+				T:        0x7BE0,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 258
+				p.V = 0x0000
+			},
+		},
+		{
+			// V $2005: fine Y 2, coarse X 5. Dot 256 makes it fine Y 3, coarse
+			// X 6; Dot 257 then takes T's coarse X 12 and left/right bit.
+			name: "Dots 256-258 increment Y at 256, then copy at 257",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x2005,
+				T:        0x040C,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) {
+				p.Dot = 259
+				p.V = 0x340C
+			},
+		},
+		{
+			name: "Dots 258-260 don't copy",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      258,
+				Mask:     maskBackground,
+				V:        0x0005,
+				T:        0x041F,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) { p.Dot = 261 },
+		},
+		{
+			name: "rendering off doesn't copy",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      257,
+				Mask:     maskNoRendering,
+				V:        0x0005,
+				T:        0x041F,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 258 },
+		},
+		{
+			name: "Scanline 240 doesn't copy",
+			start: ppu.PPU{
+				Scanline: 240,
+				Dot:      257,
+				Mask:     maskBackground,
+				V:        0x0005,
+				T:        0x041F,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 258 },
+		},
+		{
+			name: "the pre-render line copies",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      257,
+				Mask:     maskBackground,
+				V:        0x0005,
+				T:        0x041F,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 258
+				p.V = 0x041F
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
