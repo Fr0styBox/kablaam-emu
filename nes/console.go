@@ -219,13 +219,11 @@ func (c *Console) Reset() {
 
 func (c *Console) RunFrame() error {
 	startingFrame := c.PPU.Frame
-	currentFrame := c.PPU.Frame
-	for startingFrame == currentFrame {
+	for startingFrame == c.PPU.Frame {
 		_, err := c.Step()
 		if err != nil {
 			return err
 		}
-		currentFrame = c.PPU.Frame
 	}
 	return nil
 }
