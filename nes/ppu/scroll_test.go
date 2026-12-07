@@ -642,3 +642,55 @@ func TestVerticalCopy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+// Whole lines, ending before the next Scanline's Dot 0 so nothing draws.
+// They pin the V that drawScanlineBackground reads at Dot 0: two tiles past
+// the first tile it draws.
+func TestScrollLines(t *testing.T) {
+	tests := []drawTest{
+		{
+			// V $30E2: fine Y 3, coarse Y 7, coarse X 2. T $5E9F: coarse X 31
+			// in nametable 3, with fine Y 5 and coarse Y 20, which a visible
+			// line doesn't copy. Dot 256 moves fine Y to 4, Dot 257 takes
+			// coarse X 31 and the left/right bit, and Dots 328 and 336 step
+			// to coarse X 1, back in the left nametable.
+			name: "a visible Scanline, Dots 1-340, leaves V one row down at T's coarse X plus 2 tiles (coarse X 31 in nametable 1 wraps to 1 in nametable 0)",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      1,
+				Mask:     maskBackground,
+				V:        0x30E2,
+				T:        0x5E9F,
+			},
+			dots: 340,
+			want: func(p *ppu.PPU) {
+				p.Scanline, p.Dot = 6, 0
+				p.V = 0x40E1
+			},
+		},
+		{
+			// V $0B6D: nametable 2, coarse Y 27, coarse X 13, left over from
+			// the last Frame. T $2C45: fine Y 2, nametable 3, coarse Y 2,
+			// coarse X 5. Dot 257 copies T's horizontal bits, Dots 280-304
+			// its vertical ones, and Dots 328 and 336 step coarse X to 7.
+			// The line ends the Frame.
+			name: "the pre-render line, Dots 1-340, leaves V at T plus 2 tiles, ready for Scanline 0",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      1,
+				Mask:     maskBackground,
+				V:        0x0B6D,
+				T:        0x2C45,
+			},
+			dots: 340,
+			want: func(p *ppu.PPU) {
+				p.Scanline, p.Dot = 0, 0
+				p.Frame = 1
+				p.V = 0x2C47
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
