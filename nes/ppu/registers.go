@@ -86,7 +86,7 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		addr := p.V % addressSpaceSize
 		if addr >= paletteRAMStart {
 			value = p.read(addr)
-			p.ReadBuffer = p.read(addr &^ vA12)
+			p.ReadBuffer = p.read(addr &^ vramA12)
 		} else {
 			p.ReadBuffer = p.read(addr)
 		}

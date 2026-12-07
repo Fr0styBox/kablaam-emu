@@ -134,8 +134,8 @@ func (p *PPU) write(addr uint16, v byte) {
 // background draw's fetches don't report A12 yet: once they do, A12 will
 // follow the fetches while rendering, not V.
 func (p *PPU) reportA12(oldV uint16) {
-	a12Start := oldV & vA12
-	a12End := p.V & vA12
+	a12Start := oldV & vramA12
+	a12End := p.V & vramA12
 	if a12End != a12Start {
 		p.cart.A12(a12End != 0, p.Dots)
 	}

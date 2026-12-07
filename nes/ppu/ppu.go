@@ -24,8 +24,6 @@ const (
 
 	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
 	screenWidth      = 256 // pixels per Scanline, and FrameBuffer's columns
-
-	vA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -41,6 +39,8 @@ const (
 	vramNametableShift = 10
 	vramFineY          = 0x7000 // bits 12-14
 	vramFineYShift     = 12
+
+	vramA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
 
 // PPU is the picture processing unit's state. The exported fields are state,
