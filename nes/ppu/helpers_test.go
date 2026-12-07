@@ -187,6 +187,36 @@ func checkRead(t *testing.T, tt readTest) {
 	checkCart(t, cart, tt.cart, tt.wantCart)
 }
 
+// peekTest is one table row for Peek: a starting PPU and cartridge, the
+// address peeked, and the byte expected back. Peek has no side effects, so
+// there is no want func: the PPU and cartridge must end as they started.
+type peekTest struct {
+	name  string
+	start ppu.PPU
+	cart  fakeCartridge // the cartridge connected to start
+	addr  uint16
+	want  byte
+}
+
+// checkPeek runs tt.start.Peek(tt.addr) with tt.cart connected and expects
+// it to return tt.want, leaving the PPU and the cartridge unchanged.
+func checkPeek(t *testing.T, tt peekTest) {
+	t.Helper()
+
+	cart := tt.cart
+	got := tt.start
+	got.Connect(&cart)
+	want := got // connected to the same cartridge, so the wiring compares equal
+
+	if v := got.Peek(tt.addr); v != tt.want {
+		t.Errorf("Peek($%04X) = $%02X, want $%02X", tt.addr, v, tt.want)
+	}
+	if got != want {
+		t.Errorf("Peek($%04X) changed the PPU:\n%s", tt.addr, diff(got, want))
+	}
+	checkCart(t, cart, tt.cart, nil)
+}
+
 // stalePixel marks a frame buffer pixel nothing has drawn: it has emphasis
 // bits set and is no colour a test draws, so a skipped pixel can't pass for
 // a drawn one.

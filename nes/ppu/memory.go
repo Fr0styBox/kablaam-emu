@@ -68,6 +68,10 @@ type Cartridge interface {
 	A12(high bool, dots uint64)
 }
 
+func (p *PPU) Peek(addr uint16) byte {
+	return p.read(addr % addressSpaceSize)
+}
+
 // nametableIndex maps addr, a nametable address in $2000-$3EFF, to its byte
 // in Nametables. $3000-$3EFF repeats $2000-$2EFF, and the cartridge's
 // Mirroring decides which slots share each 1 KiB. A Mirroring with no case
