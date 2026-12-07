@@ -25,6 +25,7 @@ const (
 	vblankDot         = 1   // the Dot on which vblank is set, and later cleared
 	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
 	visibleScanlines  = 240 // the Scanlines drawn, and FrameBuffer's rows
+	horizontalCopyDot = 257
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -39,6 +40,7 @@ const (
 	vramNametable              = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
 	vramNametableShift         = 10
 	vramHorizontalNametableBit = horizontalNametableBit << vramNametableShift
+	vramHorizontalBits         = vramHorizontalNametableBit | vramCoarseX
 	vramVerticalNametableBit   = verticalNametableBit << vramNametableShift
 	vramFineY                  = 0x7000 // bits 12-14
 	vramFineYShift             = 12
@@ -103,7 +105,7 @@ func (p *PPU) Advance(dots int) {
 
 		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
 			if p.Scanline < visibleScanlines || p.Scanline == preRenderLine {
-				p.incrementScrolling()
+				p.ppuScrolling()
 			}
 		}
 		// Move to the next Dot. The wraps use >= so that a position past the
@@ -121,7 +123,7 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
-func (p *PPU) incrementScrolling() {
+func (p *PPU) ppuScrolling() {
 	if (p.Dot > 0 && p.Dot <= screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
 		if p.Dot%pixelsPerTile == 0 {
 			p.incrementCoarseX()
@@ -130,9 +132,9 @@ func (p *PPU) incrementScrolling() {
 	if p.Dot == screenWidth {
 		p.incrementFineAndCoarseY()
 	}
-	if p.Dot == screenWidth+1 {
-		p.V &^= vramHorizontalNametableBit | vramCoarseX
-		p.V |= p.T & (vramHorizontalNametableBit | vramCoarseX)
+	if p.Dot == horizontalCopyDot {
+		p.V &^= vramHorizontalBits
+		p.V |= p.T & (vramHorizontalBits)
 	}
 }
 
