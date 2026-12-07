@@ -39,6 +39,7 @@ const (
 	tilesPerLine        = 32
 	tilesFetchedPerLine = tilesPerLine + 1
 	preFetchOffset      = 2
+	leftColumnWidth     = 8
 
 	// Register bits.
 	ctrlNametable            = 0x03 // $2000 bits 0-1: the base nametable
@@ -212,9 +213,10 @@ func (p *PPU) drawScanlineBackground() {
 		nametable ^= 0x1 //flip bit 1
 	}
 
+	colorEmphasis := uint16(p.Mask) & maskColorEmphasisBits << 1
 	if p.Mask&maskBackgroundRenderEnable == 0 {
 		for i := range screenWidth {
-			p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0]) + uint16(p.Mask)&maskColorEmphasisBits<<1
+			p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0]) | colorEmphasis
 		}
 	} else {
 		for tile := range tilesFetchedPerLine {
@@ -237,7 +239,7 @@ func (p *PPU) drawScanlineBackground() {
 				plane0Bit := plane0Data >> (7 - pixel) & 1
 				plane1Bit := plane1Data >> (7 - pixel) & 1
 				pixelColor := plane1Bit<<1 | plane0Bit
-				if xPos < 8 && p.Mask&maskLeftColumnBackgroundShow == 0 {
+				if xPos < leftColumnWidth && p.Mask&maskLeftColumnBackgroundShow == 0 {
 					pixelColor = 0
 				}
 				if pixelColor == 0 {
@@ -245,7 +247,7 @@ func (p *PPU) drawScanlineBackground() {
 				} else {
 					p.FrameBuffer[p.Scanline][xPos] = uint16(p.Palette[paletteID<<2|pixelColor])
 				}
-				p.FrameBuffer[p.Scanline][xPos] += uint16(p.Mask) & maskColorEmphasisBits << 1
+				p.FrameBuffer[p.Scanline][xPos] |= colorEmphasis
 			}
 			coarseX++
 			if coarseX >= tilesPerLine {
