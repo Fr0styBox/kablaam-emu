@@ -45,7 +45,7 @@ var _ ebiten.Game = (*Game)(nil)
 func NewGame(rom []byte) *Game {
 	cart, err := cartridge.Load(rom)
 	if err != nil {
-		return &Game{err: fmt.Errorf("loading the ROM: %w", err)}
+		return &Game{err: fmt.Errorf("load ROM: %w", err)}
 	}
 	return &Game{Console: nes.New(cart)}
 }
@@ -55,7 +55,8 @@ func NewGame(rom []byte) *Game {
 func (g *Game) Err() error { return g.err }
 
 // Picture returns the last Frame Update ran, in colour. It is nil before the
-// first Update, and stays as it was once emulation stops.
+// first Update, and stays as it was once emulation stops. Each Update
+// redraws the same image, so copy it to keep a Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
 // Update runs one Frame, unless emulation has stopped. On the CPU's error it
@@ -71,8 +72,21 @@ func (g *Game) Update() error {
 	if err := g.Console.RunFrame(); err != nil {
 		g.err = fmt.Errorf("emulation stopped: %w", err)
 	}
-	g.picture = palette.Image(&g.Console.PPU.FrameBuffer)
+	g.colour()
 	return nil
+}
+
+// colour converts the frame buffer into picture, which is made on the first
+// call and reused after, so a tick allocates nothing.
+func (g *Game) colour() {
+	if g.picture == nil {
+		g.picture = image.NewRGBA(image.Rect(0, 0, palette.Width, palette.Height))
+	}
+	for y, row := range &g.Console.PPU.FrameBuffer {
+		for x, pixel := range row {
+			g.picture.SetRGBA(x, y, palette.RGBA(pixel))
+		}
+	}
 }
 
 // Draw draws the last Frame at Scale, with the error that stopped emulation,
@@ -94,6 +108,6 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 // Layout returns the window's fixed size, whatever size the window is: the
 // picture is drawn at Scale, and Ebitengine scales the result to fit.
-func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
+func (g *Game) Layout(_, _ int) (int, int) {
 	return WindowWidth, WindowHeight
 }

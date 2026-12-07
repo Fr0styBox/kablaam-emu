@@ -66,13 +66,13 @@ func TestUpdateStopsAtAnUnknownOpcode(t *testing.T) {
 	}
 
 	// Later ticks leave the Console where the error stopped it.
-	stoppedAt := *g.Console
+	stoppedCPU, stoppedCycles := g.Console.CPU, g.Console.Cycles
 	if err := g.Update(); err != nil {
 		t.Fatalf("second Update() = %v, want nil", err)
 	}
-	if g.Console.Cycles != stoppedAt.Cycles || g.Console.CPU.PC != stoppedAt.CPU.PC {
-		t.Errorf("second Update() moved the Console: Cycles %d, PC $%04X, want Cycles %d, PC $%04X",
-			g.Console.Cycles, g.Console.CPU.PC, stoppedAt.Cycles, stoppedAt.CPU.PC)
+	if g.Console.CPU != stoppedCPU || g.Console.Cycles != stoppedCycles {
+		t.Errorf("second Update() moved the Console: CPU %+v, Cycles %d, want CPU %+v, Cycles %d",
+			g.Console.CPU, g.Console.Cycles, stoppedCPU, stoppedCycles)
 	}
 }
 
@@ -83,6 +83,7 @@ func TestUpdateWithoutAROMDoesNothing(t *testing.T) {
 	if err := g.Update(); err != nil {
 		t.Fatalf("Update() = %v, want nil", err)
 	}
+	// == rather than errors.Is: the very same error value must be kept.
 	if g.Err() != loadErr {
 		t.Errorf("Err() = %v, want the load error %v kept", g.Err(), loadErr)
 	}
@@ -111,7 +112,8 @@ func TestPictureIsTheFrameBufferInColour(t *testing.T) {
 		t.Fatalf("Picture().Bounds() = %v, want %v", got.Bounds(), wantBounds)
 	}
 	want := palette.RGBA(red)
-	for _, corner := range []image.Point{{0, 0}, {255, 0}, {0, 239}, {255, 239}} {
+	right, bottom := palette.Width-1, palette.Height-1
+	for _, corner := range []image.Point{{0, 0}, {right, 0}, {0, bottom}, {right, bottom}} {
 		if c := got.RGBAAt(corner.X, corner.Y); c != want {
 			t.Errorf("Picture() at %v = %v, want the backdrop %v", corner, c, want)
 		}
