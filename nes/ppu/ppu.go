@@ -37,6 +37,7 @@ const (
 	screenWidth        = 256
 	pixelsPerTile      = 8
 	tilesPerLine       = 32
+	preFetchOffset     = 2
 
 	// Register bits.
 	ctrlNametable            = 0x03 // $2000 bits 0-1: the base nametable
@@ -201,8 +202,8 @@ func (p *PPU) drawScanlineBackground() {
 	coarseX := (p.V & scrollCoarse)
 
 	// pre-line reverse wrap
-	coarseX = (coarseX + 30) % 32
-	if coarseX >= 30 {
+	coarseX = (coarseX + (tilesPerLine - preFetchOffset)) % tilesPerLine
+	if coarseX >= (tilesPerLine - preFetchOffset) {
 		nametable ^= 0x1 //flip bit 1
 	}
 
@@ -215,8 +216,8 @@ func (p *PPU) drawScanlineBackground() {
 			tileIndex := uint16(p.read(nametableAddressSpaceStart | (nametable<<tNametableShift | coarseY<<tCoarseYShift | coarseX)))
 			plane0Address := uint16(p.Ctrl&ctrlBackgroundTileSelect)<<8 | (tileIndex)<<4 | (fineY)
 			plane1Address := plane0Address + 8
-			plane0Data := p.cart.ReadCHR(uint16(plane0Address))
-			plane1Data := p.cart.ReadCHR(uint16(plane1Address))
+			plane0Data := p.read(plane0Address)
+			plane1Data := p.read(plane1Address)
 			attributeX := coarseX >> 2
 			attributeY := coarseY >> 2
 			attributeAddress := nametableAddressSpaceStart | nametable<<tNametableShift | attributeTableAddressSpaceOffset | attributeY<<3 | attributeX
@@ -224,17 +225,17 @@ func (p *PPU) drawScanlineBackground() {
 			quadrantShift := coarseY&0x02<<1 | coarseX&0x02
 			paletteID := attributeByte >> byte(quadrantShift) & 0x03
 			for pixel := range pixelsPerTile {
-				plane0Bit := (plane0Data & (0x1 << (7 - pixel))) >> (7 - uint8(pixel))
-				plane1Bit := (plane1Data & (0x1 << (7 - pixel))) >> (7 - uint8(pixel))
+				plane0Bit := plane0Data >> (7 - pixel) & 1
+				plane1Bit := plane1Data >> (7 - pixel) & 1
 				pixelColor := plane1Bit<<1 | plane0Bit
 				if pixelColor == 0 {
-					p.FrameBuffer[p.Scanline][8*tile+pixel] = uint16(p.Palette[0])
+					p.FrameBuffer[p.Scanline][pixelsPerTile*tile+pixel] = uint16(p.Palette[0])
 				} else {
-					p.FrameBuffer[p.Scanline][8*tile+pixel] = uint16(p.Palette[paletteID<<2|plane1Bit<<1|plane0Bit])
+					p.FrameBuffer[p.Scanline][pixelsPerTile*tile+pixel] = uint16(p.Palette[paletteID<<2|pixelColor])
 				}
 			}
 			coarseX++
-			if coarseX >= 32 {
+			if coarseX >= tilesPerLine {
 				coarseX = 0
 				nametable ^= 0x1 //flip bit 0
 			}
