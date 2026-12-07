@@ -1,0 +1,38 @@
+// Command kablaam plays an NES ROM in a window (ADR 0007).
+//
+//	go run ./cmd/kablaam path/to/game.nes
+//
+// It is video only for now: no input until milestone 7, no audio until
+// milestone 8. A ROM that doesn't load, or an opcode the CPU doesn't
+// implement, is shown in the window, which stays open until it is closed.
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/seanscott00/kablaam-emu/frontend"
+)
+
+func main() {
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: kablaam <rom.nes>")
+		os.Exit(2)
+	}
+	path := os.Args[1]
+	rom, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	ebiten.SetWindowSize(frontend.WindowWidth, frontend.WindowHeight)
+	ebiten.SetWindowTitle("kablaam - " + filepath.Base(path))
+	if err := ebiten.RunGame(frontend.NewGame(rom)); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
