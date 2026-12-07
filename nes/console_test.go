@@ -975,3 +975,66 @@ func TestConsoleReset(t *testing.T) {
 		})
 	}
 }
+
+func TestRunFrame(t *testing.T) {
+	tests := []runFrameTest{
+		{
+			// The Frame has 11 Dots left. The first NOP's 6 Dots end on Dot
+			// 336, still in Frame 3; the second's run Dots 336-340 and then
+			// Scanline 0 Dot 0 of Frame 4, 1 Dot past the boundary. Frame
+			// starts at 3, so setting it to 1 instead of counting fails.
+			name: "stops after the Step that crosses into the next Frame",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 261, Dot: 330, Frame: 3},
+			},
+			program: []uint8{0xEA, 0xEA}, // NOP; NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8002
+				c.Cycles = 4
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 12, 4
+			},
+		},
+		{
+			// A Frame is 341 × 262 = 89,342 Dots. Each JMP takes 3 cycles,
+			// 9 Dots, so 9,926 JMPs stop 8 Dots short and the 9,927th
+			// crosses the boundary by 1 Dot: 29,781 cycles. Stopping at
+			// vblank (Scanline 241) or on the first Step that finds
+			// Scanline 0 stops far sooner. Vblank is set and cleared again
+			// on the way.
+			name: "runs a whole Frame when it starts at the top of one",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Frame: 5},
+			},
+			program: []uint8{0x4C, 0x00, 0x80}, // JMP $8000
+			want: func(c *nes.Console) {
+				c.Cycles = 29781
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 89343, 6
+			},
+		},
+		{
+			// $02 is an unofficial opcode the CPU doesn't implement. The NOP
+			// before it runs and stays run; the CPU leaves itself unchanged
+			// on the error, so a RunFrame that kept stepping would never
+			// leave the Frame.
+			name: "returns the CPU's error and stops at the unknown opcode",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 261, Dot: 330, Frame: 3},
+			},
+			program: []uint8{0xEA, 0x02}, // NOP; $02
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2
+				c.PPU.Dot, c.PPU.Dots = 336, 6
+			},
+			wantErr: &cpu.UnknownOpcodeError{Opcode: 0x02, PC: 0x8001},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkRunFrame(t, tt)
+		})
+	}
+}

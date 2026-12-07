@@ -216,3 +216,16 @@ func (c *Console) Reset() {
 	c.CPU.Reset = true
 	c.Step()
 }
+
+func (c *Console) RunFrame() error {
+	startingFrame := c.PPU.Frame
+	currentFrame := c.PPU.Frame
+	for startingFrame == currentFrame {
+		_, err := c.Step()
+		if err != nil {
+			return err
+		}
+		currentFrame = c.PPU.Frame
+	}
+	return nil
+}

@@ -90,19 +90,7 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 	}
 
 	cycles, err := got.Step()
-	if tt.wantErr == nil {
-		if err != nil {
-			t.Fatalf("Step error = %v, want none", err)
-		}
-	} else {
-		gotErr, ok := errors.AsType[*cpu.UnknownOpcodeError](err)
-		if !ok {
-			t.Fatalf("Step error = %v, want *cpu.UnknownOpcodeError", err)
-		}
-		if *gotErr != *tt.wantErr {
-			t.Errorf("Step error = %+v, want %+v", *gotErr, *tt.wantErr)
-		}
-	}
+	checkErr(t, "Step", err, tt.wantErr)
 	if cycles != tt.cycles {
 		t.Errorf("Step returned %d cycles, want %d", cycles, tt.cycles)
 	}
@@ -117,6 +105,64 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 	}
 	if !slices.Equal(cart.a12, tt.wantA12) {
 		t.Errorf("A12 reports = %+v, want %+v", cart.a12, tt.wantA12)
+	}
+}
+
+// runFrameTest is one table row for TestRunFrame: a starting Console, a
+// program, one RunFrame, and the expected result.
+type runFrameTest struct {
+	name    string
+	start   nes.Console
+	program []uint8 // placed in the cartridge at start.CPU.PC
+	want    func(c *nes.Console)
+	wantErr *cpu.UnknownOpcodeError // the error RunFrame should return; nil means none
+}
+
+// checkRunFrame connects tt.start to a fake cartridge holding tt.program, runs
+// one RunFrame and expects the Console to end as tt.start changed by tt.want,
+// with the cartridge unchanged.
+func checkRunFrame(t *testing.T, tt runFrameTest) {
+	t.Helper()
+
+	cart := &fakeCart{}
+	copy(cart.prg[tt.start.CPU.PC:], tt.program)
+	wantPRG := cart.prg
+
+	got := tt.start
+	got.Connect(cart)
+	// Copied after Connect, so the wiring Connect sets up matches.
+	want := got
+	if tt.want != nil {
+		tt.want(&want)
+	}
+
+	err := got.RunFrame()
+	checkErr(t, "RunFrame", err, tt.wantErr)
+	if got != want {
+		t.Errorf("Console mismatch:\n%s", consoleDiff(got, want))
+	}
+	if cart.prg != wantPRG {
+		t.Errorf("cartridge PRG mismatch:\n%s", memDiff(cart.prg[:], wantPRG[:]))
+	}
+}
+
+// checkErr checks the error that call returned: none when want is nil, else
+// a *cpu.UnknownOpcodeError equal to want.
+func checkErr(t *testing.T, call string, err error, want *cpu.UnknownOpcodeError) {
+	t.Helper()
+
+	if want == nil {
+		if err != nil {
+			t.Fatalf("%s error = %v, want none", call, err)
+		}
+		return
+	}
+	gotErr, ok := errors.AsType[*cpu.UnknownOpcodeError](err)
+	if !ok {
+		t.Fatalf("%s error = %v, want *cpu.UnknownOpcodeError", call, err)
+	}
+	if *gotErr != *want {
+		t.Errorf("%s error = %+v, want %+v", call, *gotErr, *want)
 	}
 }
 
