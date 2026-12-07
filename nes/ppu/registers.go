@@ -34,7 +34,6 @@ const (
 	maskBackgroundRenderEnable   = 0x08 // bit 3: show the background
 	maskSpriteRenderingEnable    = 0x10 // bit 4: show sprites
 	maskColorEmphasisBits        = 0xE0 // bits 5-7: emphasise red, green and blue
-	maskNoRendering              = 0xE7
 )
 
 // $2002 (PPUSTATUS) bits.

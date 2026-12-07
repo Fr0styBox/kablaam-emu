@@ -16,14 +16,15 @@ package ppu
 // the pre-render line, ends it.
 const (
 	dotsPerScanline   = 341
+	prefetchFirstDot  = 328
+	prefetchSecondDot = 336
+	screenWidth       = 256 // pixels per Scanline, and FrameBuffer's columns
+
 	scanlinesPerFrame = 262
-
-	vblankLine    = 241 // the first Scanline of vblank
-	vblankDot     = 1   // the Dot on which vblank is set, and later cleared
-	preRenderLine = 261 // the last Scanline of a Frame; vblank ends here
-
-	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
-	screenWidth      = 256 // pixels per Scanline, and FrameBuffer's columns
+	vblankLine        = 241 // the first Scanline of vblank
+	vblankDot         = 1   // the Dot on which vblank is set, and later cleared
+	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
+	visibleScanlines  = 240 // the Scanlines drawn, and FrameBuffer's rows
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -96,20 +97,9 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
-		if p.Mask&^maskNoRendering != 0 {
+		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
 			if p.Scanline < visibleScanlines || p.Scanline == preRenderLine {
-				if (p.Dot > 0 && p.Dot < screenWidth) || p.Dot == 328 || p.Dot == 336 {
-					if p.Dot%pixelsPerTile == 0 {
-						coarseX := p.V & vramCoarseX
-						coarseX++
-						if coarseX >= tilesPerLine {
-							p.V &^= vramCoarseX
-							p.V ^= vramHorizontalNametableBit
-						} else {
-							p.V++
-						}
-					}
-				}
+				p.incrementScrollRegister()
 			}
 		}
 		// Move to the next Dot. The wraps use >= so that a position past the
@@ -122,6 +112,19 @@ func (p *PPU) Advance(dots int) {
 			if p.Scanline >= scanlinesPerFrame {
 				p.Frame++
 				p.Scanline = 0
+			}
+		}
+	}
+}
+
+func (p *PPU) incrementScrollRegister() {
+	if (p.Dot > 0 && p.Dot < screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
+		if p.Dot%pixelsPerTile == 0 {
+			if p.V&vramCoarseX+1 >= tilesPerLine {
+				p.V &^= vramCoarseX
+				p.V ^= vramHorizontalNametableBit
+			} else {
+				p.V++
 			}
 		}
 	}
