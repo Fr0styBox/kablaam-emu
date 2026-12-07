@@ -16,18 +16,21 @@ package ppu
 // the pre-render line, ends it.
 const (
 	dotsPerScanline   = 341
-	prefetchFirstDot  = 328
-	prefetchSecondDot = 336
-	screenWidth       = 256 // pixels per Scanline, and FrameBuffer's columns
+	scanlinesPerFrame = 262
 
-	scanlinesPerFrame      = 262
-	vblankLine             = 241 // the first Scanline of vblank
-	vblankDot              = 1   // the Dot on which vblank is set, and later cleared
-	preRenderLine          = 261 // the last Scanline of a Frame; vblank ends here
-	visibleScanlines       = 240 // the Scanlines drawn, and FrameBuffer's rows
+	vblankLine    = 241 // the first Scanline of vblank
+	vblankDot     = 1   // the Dot on which vblank is set, and later cleared
+	preRenderLine = 261 // the last Scanline of a Frame; vblank ends here
+
+	screenWidth      = 256 // pixels per Scanline, and FrameBuffer's columns
+	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
+
+	yIncrementDot          = 256
 	horizontalCopyDot      = 257
 	verticalCopyRangeStart = 280
 	verticalCopyRangeEnd   = 304
+	prefetchFirstDot       = 328
+	prefetchSecondDot      = 336
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -39,17 +42,14 @@ const (
 	vramCoarseX                = 0x1F   // bits 0-4
 	vramCoarseY                = 0x03E0 // bits 5-9
 	vramCoarseYShift           = 5
+	vramFineY                  = 0x7000 // bits 12-14
+	vramFineYShift             = 12
 	vramNametable              = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
 	vramNametableShift         = 10
 	vramHorizontalNametableBit = horizontalNametableBit << vramNametableShift
 	vramHorizontalBits         = vramHorizontalNametableBit | vramCoarseX
 	vramVerticalNametableBit   = verticalNametableBit << vramNametableShift
 	vramVerticalBits           = vramVerticalNametableBit | vramCoarseY | vramFineY
-	vramFineY                  = 0x7000 // bits 12-14
-	vramFineYShift             = 12
-
-	rowsPerNametable = 30
-	totalCoarseYRows = 32
 
 	vramA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
@@ -109,6 +109,7 @@ func (p *PPU) Advance(dots int) {
 		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
 			p.scrollV()
 		}
+
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
 		p.Dot++
@@ -133,7 +134,7 @@ func (p *PPU) scrollV() {
 			p.incrementCoarseX()
 		}
 	}
-	if p.Dot == screenWidth {
+	if p.Dot == yIncrementDot {
 		p.incrementFineAndCoarseY()
 	}
 	if p.Dot == horizontalCopyDot {
