@@ -107,9 +107,7 @@ func (p *PPU) Advance(dots int) {
 		}
 
 		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
-			if p.Scanline < visibleScanlines || p.Scanline == preRenderLine {
-				p.scrollV()
-			}
+			p.scrollV()
 		}
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
@@ -127,6 +125,9 @@ func (p *PPU) Advance(dots int) {
 }
 
 func (p *PPU) scrollV() {
+	if p.Scanline >= visibleScanlines && p.Scanline < preRenderLine {
+		return
+	}
 	if (p.Dot > 0 && p.Dot <= screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
 		if p.Dot%pixelsPerTile == 0 {
 			p.incrementCoarseX()
@@ -136,13 +137,16 @@ func (p *PPU) scrollV() {
 		p.incrementFineAndCoarseY()
 	}
 	if p.Dot == horizontalCopyDot {
-		p.V &^= vramHorizontalBits
-		p.V |= p.T & vramHorizontalBits
+		p.copyFromT(vramHorizontalBits)
 	}
 	if p.Dot >= verticalCopyRangeStart && p.Dot <= verticalCopyRangeEnd && p.Scanline == preRenderLine {
-		p.V &^= vramVerticalBits
-		p.V |= p.T & vramVerticalBits
+		p.copyFromT(vramVerticalBits)
 	}
+}
+
+func (p *PPU) copyFromT(mask uint16) {
+	p.V &^= mask
+	p.V |= p.T & mask
 }
 
 func (p *PPU) incrementFineAndCoarseY() {
