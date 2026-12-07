@@ -212,7 +212,7 @@ func (p *PPU) drawScanlineBackground() {
 			p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0])
 		}
 	} else {
-		for tile := range tilesPerLine {
+		for tile := range tilesPerLine + 1 {
 			tileIndex := uint16(p.read(nametableAddressSpaceStart | (nametable<<tNametableShift | coarseY<<tCoarseYShift | coarseX)))
 			plane0Address := uint16(p.Ctrl&ctrlBackgroundTileSelect)<<8 | (tileIndex)<<4 | (fineY)
 			plane1Address := plane0Address + 8
@@ -225,13 +225,17 @@ func (p *PPU) drawScanlineBackground() {
 			quadrantShift := coarseY&0x02<<1 | coarseX&0x02
 			paletteID := attributeByte >> byte(quadrantShift) & 0x03
 			for pixel := range pixelsPerTile {
+				xPos := pixelsPerTile*tile + pixel - int(p.X)
+				if xPos < 0 || xPos >= screenWidth {
+					continue
+				}
 				plane0Bit := plane0Data >> (7 - pixel) & 1
 				plane1Bit := plane1Data >> (7 - pixel) & 1
 				pixelColor := plane1Bit<<1 | plane0Bit
 				if pixelColor == 0 {
-					p.FrameBuffer[p.Scanline][pixelsPerTile*tile+pixel] = uint16(p.Palette[0])
+					p.FrameBuffer[p.Scanline][xPos] = uint16(p.Palette[0])
 				} else {
-					p.FrameBuffer[p.Scanline][pixelsPerTile*tile+pixel] = uint16(p.Palette[paletteID<<2|pixelColor])
+					p.FrameBuffer[p.Scanline][xPos] = uint16(p.Palette[paletteID<<2|pixelColor])
 				}
 			}
 			coarseX++

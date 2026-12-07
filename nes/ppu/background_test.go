@@ -409,3 +409,233 @@ func TestBackgroundTiles(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+func TestBackgroundScroll(t *testing.T) {
+	tests := []drawTest{
+		{
+			// V's coarse X 12, so the row starts at coarse X 10: tile 1
+			// ($F0/$CC) there and tile 2 ($0F/$3C) at 11. Tile 3, all
+			// colour 3 ($FF/$FF), sits at 12, where a draw starting at V
+			// would begin, and at 9, where a draw 3 back would. Vertical
+			// mirroring keeps nametable 1, where the row ends, blank: under
+			// horizontal it would repeat nametable 0 and draw tile 3 again.
+			name: "the first tile drawn is the one 2 before V's coarse X",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        maskBackground,
+				V:           0x000C,
+				Nametables:  [2048]byte{9: 3, 10: 1, 11: 2, 12: 3},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{
+				CHR: [0x2000]byte{
+					0x10: 0xF0, 0x18: 0xCC,
+					0x20: 0x0F, 0x28: 0x3C,
+					0x30: 0xFF, 0x38: 0xFF,
+				},
+				Mirror: ppu.Vertical,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][:], []uint16{
+					0x33, 0x33, 0x11, 0x11, 0x22, 0x22, backdrop, backdrop, // tile 1, coarse X 10
+					backdrop, backdrop, 0x22, 0x22, 0x33, 0x33, 0x11, 0x11, // tile 2, coarse X 11
+					0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, // tile 3, coarse X 12
+				})
+			},
+		},
+		{
+			// V $0400: nametable 1, coarse X 0, so the row starts back in
+			// nametable 0 at coarse X 30. Under vertical mirroring nametable
+			// 0 is the first KiB and nametable 1 the second. Tiles 1 and 2
+			// are at nametable 0's coarse X 30 and 31, in palette 1 from
+			// attribute byte $3C7 (top-right, $04); tile 3 is at nametable
+			// 1's coarse X 0, in palette 0. Nametable 1's coarse X 30 and 31
+			// hold tile 3 as a decoy, with palette 2 from its byte $7C7.
+			name: "V's coarse X 0 in nametable 1 starts at coarse X 30 of nametable 0",
+			start: ppu.PPU{
+				Scanline: 5,
+				Mask:     maskBackground,
+				V:        0x0400,
+				Nametables: [2048]byte{
+					30: 1, 31: 2, 0x3C7: 0x04,
+					0x400: 3, 0x41E: 3, 0x41F: 3, 0x7C7: 0x08,
+				},
+				Palette: [32]byte{
+					backdrop, 0x01, 0x02, 0x03,
+					0x30, 0x05, 0x06, 0x07,
+					0x30, 0x09, 0x0A, 0x0B,
+				},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{
+				CHR: [0x2000]byte{
+					0x10: 0xF0, 0x18: 0xCC,
+					0x20: 0x0F, 0x28: 0x3C,
+					0x30: 0xFF, 0x38: 0xFF,
+				},
+				Mirror: ppu.Vertical,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][:], []uint16{
+					0x07, 0x07, 0x05, 0x05, 0x06, 0x06, backdrop, backdrop, // tile 1, nametable 0 coarse X 30
+					backdrop, backdrop, 0x06, 0x06, 0x07, 0x07, 0x05, 0x05, // tile 2, nametable 0 coarse X 31
+					0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, // tile 3, nametable 1 coarse X 0
+				})
+			},
+		},
+		// The fine X rows start at nametable 0's coarse X 0: tile 1
+		// (colours 3,3,1,1,2,2,0,0) there, tile 2 (0,0,2,2,3,3,1,1) at
+		// coarse X 1, blank tiles to coarse X 31, and tile 1 again at
+		// nametable 1's coarse X 0, the 33rd tile.
+		{
+			name: "fine X 5 drops the first 5 pixels and draws 5 of a 33rd tile",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        maskBackground,
+				V:           0x0002,
+				X:           5,
+				Nametables:  [2048]byte{0: 1, 1: 2, 0x400: 1},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{
+				CHR:    [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x20: 0x0F, 0x28: 0x3C},
+				Mirror: ppu.Vertical,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][:], []uint16{
+					0x22, backdrop, backdrop, // tile 1's last 3 pixels
+					backdrop, backdrop, 0x22, 0x22, 0x33, 0x33, 0x11, 0x11, // tile 2
+				})
+				copy(p.FrameBuffer[5][251:], []uint16{0x33, 0x33, 0x11, 0x11, 0x22}) // the 33rd tile's first 5
+			},
+		},
+		{
+			name: "fine X 2 drops 2",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        maskBackground,
+				V:           0x0002,
+				X:           2,
+				Nametables:  [2048]byte{0: 1, 1: 2, 0x400: 1},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{
+				CHR:    [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x20: 0x0F, 0x28: 0x3C},
+				Mirror: ppu.Vertical,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][:], []uint16{
+					0x11, 0x11, 0x22, 0x22, backdrop, backdrop, // tile 1's last 6 pixels
+					backdrop, backdrop, 0x22, 0x22, 0x33, 0x33, 0x11, 0x11, // tile 2
+				})
+				copy(p.FrameBuffer[5][254:], []uint16{0x33, 0x33}) // the 33rd tile's first 2
+			},
+		},
+		{
+			// V $0014: coarse X 20, so the row starts at nametable 0's coarse
+			// X 18 and crosses into nametable 1 at its 15th tile, pixel 112.
+			// Vertical mirroring keeps the two apart. Nametable 0's coarse X
+			// 31 is tile 1 in palette 1 (byte $3C7, top-right, $04);
+			// nametable 1's coarse X 0 is tile 2 in palette 2 (byte $7C0,
+			// top-left, $02). Nametable 0's coarse X 0 holds tile 3 in
+			// palette 3 ($3C0 = $03), where a wrap that kept the nametable
+			// would land.
+			name: "tiles past coarse X 31 come from the next horizontal nametable, attributes included",
+			start: ppu.PPU{
+				Scanline: 5,
+				Mask:     maskBackground,
+				V:        0x0014,
+				Nametables: [2048]byte{
+					0: 3, 31: 1, 0x3C0: 0x03, 0x3C7: 0x04,
+					0x400: 2, 0x7C0: 0x02,
+				},
+				Palette: [32]byte{
+					backdrop, 0x01, 0x02, 0x03,
+					0x30, 0x05, 0x06, 0x07,
+					0x30, 0x09, 0x0A, 0x0B,
+					0x30, 0x0D, 0x0E, 0x0F,
+				},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{
+				CHR: [0x2000]byte{
+					0x10: 0xF0, 0x18: 0xCC,
+					0x20: 0x0F, 0x28: 0x3C,
+					0x30: 0xFF, 0x38: 0xFF,
+				},
+				Mirror: ppu.Vertical,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][104:], []uint16{
+					0x07, 0x07, 0x05, 0x05, 0x06, 0x06, backdrop, backdrop, // tile 1, nametable 0 coarse X 31
+					backdrop, backdrop, 0x0A, 0x0A, 0x0B, 0x0B, 0x09, 0x09, // tile 2, nametable 1 coarse X 0
+				})
+			},
+		},
+		{
+			// V $0C14: nametable 3, coarse X 20, so the row crosses from
+			// nametable 3's coarse X 31 to nametable 2's coarse X 0 at pixel
+			// 112. Horizontal mirroring puts nametables 2 and 3 in the second
+			// KiB and 0 and 1 in the first, which holds the decoy: tile 3 in
+			// palette 3 at coarse X 0. Nametable 3's coarse X 31 is tile 1
+			// in palette 1 (its byte $3C7, top-right, $04); nametable 2's
+			// coarse X 0 is tile 2 in palette 2 (byte $3C0, top-left, $02).
+			name: "walking right from nametable 3 wraps to nametable 2, not 0",
+			start: ppu.PPU{
+				Scanline: 5,
+				Mask:     maskBackground,
+				V:        0x0C14,
+				Nametables: [2048]byte{
+					0: 3, 0x3C0: 0x03,
+					0x41F: 1, 0x7C7: 0x04,
+					0x400: 2, 0x7C0: 0x02,
+				},
+				Palette: [32]byte{
+					backdrop, 0x01, 0x02, 0x03,
+					0x30, 0x05, 0x06, 0x07,
+					0x30, 0x09, 0x0A, 0x0B,
+					0x30, 0x0D, 0x0E, 0x0F,
+				},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{
+				CHR: [0x2000]byte{
+					0x10: 0xF0, 0x18: 0xCC,
+					0x20: 0x0F, 0x28: 0x3C,
+					0x30: 0xFF, 0x38: 0xFF,
+				},
+				Mirror: ppu.Horizontal,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][104:], []uint16{
+					0x07, 0x07, 0x05, 0x05, 0x06, 0x06, backdrop, backdrop, // tile 1, nametable 3 coarse X 31
+					backdrop, backdrop, 0x0A, 0x0A, 0x0B, 0x0B, 0x09, 0x09, // tile 2, nametable 2 coarse X 0
+				})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
