@@ -519,3 +519,126 @@ func TestHorizontalCopy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+func TestVerticalCopy(t *testing.T) {
+	tests := []drawTest{
+		{
+			// V $041F has only coarse X and the left/right bit set; T $7BE0
+			// has every other bit. Fine Y 7 sets V bit 12, still no A12
+			// report while rendering. T stays as it is.
+			name: "Dot 280 of the pre-render line copies T's fine Y, coarse Y and top/bottom bit into V, keeping V's other bits (V $041F, T $7BE0 to $7FFF)",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      280,
+				Mask:     maskBackground,
+				V:        0x041F,
+				T:        0x7BE0,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 281
+				p.V = 0x7FFF
+			},
+		},
+		{
+			name: "the copy clears those bits where T's are 0 and leaves T's other bits behind (V $7BE0, T $041F to $0000)",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      280,
+				Mask:     maskBackground,
+				V:        0x7BE0,
+				T:        0x041F,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 281
+				p.V = 0x0000
+			},
+		},
+		{
+			name: "Dots 277-279 don't copy",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      277,
+				Mask:     maskBackground,
+				V:        0x0005,
+				T:        0x7BE0,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) { p.Dot = 280 },
+		},
+		{
+			// The copy repeats on every Dot from 280 to 304, so a T written
+			// partway through still reaches V. Starting at 304 stands for
+			// that write: V hasn't had this T copied yet.
+			name: "Dot 304 still copies",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      304,
+				Mask:     maskBackground,
+				V:        0x0005,
+				T:        0x7BE0,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 305
+				p.V = 0x7BE5
+			},
+		},
+		{
+			// As for Dot 304: every Dot of 280-304 copies, not only the ends.
+			name: "Dot 292, mid-range, copies too",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      292,
+				Mask:     maskBackground,
+				V:        0x0006,
+				T:        0x3420,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 293
+				p.V = 0x3026
+			},
+		},
+		{
+			name: "Dots 305-307 don't copy",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      305,
+				Mask:     maskBackground,
+				V:        0x0005,
+				T:        0x7BE0,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) { p.Dot = 308 },
+		},
+		{
+			name: "Scanline 239's Dots 280-304 don't copy",
+			start: ppu.PPU{
+				Scanline: 239,
+				Dot:      280,
+				Mask:     maskBackground,
+				V:        0x0005,
+				T:        0x7BE0,
+			},
+			dots: 25,
+			want: func(p *ppu.PPU) { p.Dot = 305 },
+		},
+		{
+			name: "rendering off doesn't copy",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      280,
+				Mask:     maskNoRendering,
+				V:        0x0005,
+				T:        0x7BE0,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 281 },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}

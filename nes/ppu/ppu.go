@@ -20,12 +20,14 @@ const (
 	prefetchSecondDot = 336
 	screenWidth       = 256 // pixels per Scanline, and FrameBuffer's columns
 
-	scanlinesPerFrame = 262
-	vblankLine        = 241 // the first Scanline of vblank
-	vblankDot         = 1   // the Dot on which vblank is set, and later cleared
-	preRenderLine     = 261 // the last Scanline of a Frame; vblank ends here
-	visibleScanlines  = 240 // the Scanlines drawn, and FrameBuffer's rows
-	horizontalCopyDot = 257
+	scanlinesPerFrame      = 262
+	vblankLine             = 241 // the first Scanline of vblank
+	vblankDot              = 1   // the Dot on which vblank is set, and later cleared
+	preRenderLine          = 261 // the last Scanline of a Frame; vblank ends here
+	visibleScanlines       = 240 // the Scanlines drawn, and FrameBuffer's rows
+	horizontalCopyDot      = 257
+	verticalCopyRangeStart = 280
+	verticalCopyRangeEnd   = 304
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -42,6 +44,7 @@ const (
 	vramHorizontalNametableBit = horizontalNametableBit << vramNametableShift
 	vramHorizontalBits         = vramHorizontalNametableBit | vramCoarseX
 	vramVerticalNametableBit   = verticalNametableBit << vramNametableShift
+	vramVerticalBits           = vramVerticalNametableBit | vramCoarseY | vramFineY
 	vramFineY                  = 0x7000 // bits 12-14
 	vramFineYShift             = 12
 
@@ -105,7 +108,7 @@ func (p *PPU) Advance(dots int) {
 
 		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
 			if p.Scanline < visibleScanlines || p.Scanline == preRenderLine {
-				p.ppuScrolling()
+				p.scrollV()
 			}
 		}
 		// Move to the next Dot. The wraps use >= so that a position past the
@@ -123,7 +126,7 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
-func (p *PPU) ppuScrolling() {
+func (p *PPU) scrollV() {
 	if (p.Dot > 0 && p.Dot <= screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
 		if p.Dot%pixelsPerTile == 0 {
 			p.incrementCoarseX()
@@ -134,7 +137,11 @@ func (p *PPU) ppuScrolling() {
 	}
 	if p.Dot == horizontalCopyDot {
 		p.V &^= vramHorizontalBits
-		p.V |= p.T & (vramHorizontalBits)
+		p.V |= p.T & vramHorizontalBits
+	}
+	if p.Dot >= verticalCopyRangeStart && p.Dot <= verticalCopyRangeEnd && p.Scanline == preRenderLine {
+		p.V &^= vramVerticalBits
+		p.V |= p.T & vramVerticalBits
 	}
 }
 
