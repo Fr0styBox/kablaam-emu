@@ -144,7 +144,7 @@ func (p *PPU) scrollV() {
 	}
 	// Coarse X steps after each tile fetch: this line's tiles end on Dots
 	// 8-256, the next line's first two on Dots 328 and 336.
-	if (p.Dot > 0 && p.Dot <= screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
+	if (p.Dot > 0 && p.Dot <= yIncrementDot) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
 		if p.Dot%pixelsPerTile == 0 {
 			p.incrementCoarseX()
 		}
