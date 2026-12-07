@@ -22,23 +22,36 @@ const (
 	vblankDot     = 1   // the Dot on which vblank is set, and later cleared
 	preRenderLine = 261 // the last Scanline of a Frame; vblank ends here
 
-	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
 	screenWidth      = 256 // pixels per Scanline, and FrameBuffer's columns
+	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
+
+	// The Dots on which V moves while rendering (see scrollV). Coarse X
+	// also steps on every 8th Dot from 8 to 256.
+	yIncrementDot          = 256 // V moves down a pixel row
+	horizontalCopyDot      = 257 // T's horizontal bits go back into V, for the next line
+	verticalCopyRangeStart = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
+	verticalCopyRangeEnd   = 304
+	prefetchFirstDot       = 328 // the ends of the next line's first two tile fetches (Dots 321-336)
+	prefetchSecondDot      = 336
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
 // tile in a nametable, NN picks the nametable, and fine Y the pixel row
 // within the tile. $2000, $2005 and $2006 fill these fields in T, and the
-// background draw reads them from V. Each mask has its field's shift beside
-// it; coarse X needs none.
+// background draw reads them from V, which moves through them while
+// rendering. Each mask has its field's shift beside it; coarse X needs none.
 const (
-	vramCoarseX        = 0x1F   // bits 0-4
-	vramCoarseY        = 0x03E0 // bits 5-9
-	vramCoarseYShift   = 5
-	vramNametable      = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
-	vramNametableShift = 10
-	vramFineY          = 0x7000 // bits 12-14
-	vramFineYShift     = 12
+	vramCoarseX                = 0x1F   // bits 0-4
+	vramCoarseY                = 0x03E0 // bits 5-9
+	vramCoarseYShift           = 5
+	vramFineY                  = 0x7000 // bits 12-14
+	vramFineYShift             = 12
+	vramNametable              = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
+	vramNametableShift         = 10
+	vramHorizontalNametableBit = horizontalNametableBit << vramNametableShift       // bit 10
+	vramHorizontalBits         = vramHorizontalNametableBit | vramCoarseX           // what the copy at horizontalCopyDot takes from T
+	vramVerticalNametableBit   = verticalNametableBit << vramNametableShift         // bit 11
+	vramVerticalBits           = vramVerticalNametableBit | vramCoarseY | vramFineY // what the copy at verticalCopyRangeStart-End takes from T
 
 	vramA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
@@ -55,8 +68,8 @@ type PPU struct {
 	Ctrl       byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
 	Mask       byte       // the last byte written to $2001 (PPUMASK)
 	W          bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
-	V          uint16     // the current VRAM address, 15 bits: where the next $2007 access goes
-	T          uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, and the second $2006 write copies it to V
+	V          uint16     // the current VRAM address, 15 bits: where the next $2007 access goes, and while rendering the tile being fetched
+	T          uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, the second $2006 write copies it to V, and rendering copies it back in parts
 	X          byte       // fine X scroll, 0-7, from the first $2005 write
 	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
 	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
@@ -95,6 +108,12 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
+		// Rendering is on when Mask shows the background or the sprites,
+		// either one; only then does V move by itself.
+		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
+			p.scrollV()
+		}
+
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
 		p.Dot++
@@ -107,6 +126,83 @@ func (p *PPU) Advance(dots int) {
 				p.Scanline = 0
 			}
 		}
+	}
+}
+
+// scrollV makes V's moves while rendering, on the Dot about to run: on the
+// visible Scanlines and the pre-render line, which fetch tiles, and not on
+// Scanlines 240-260. V follows the fetches: a step right after each tile, a
+// pixel row down at the end of the line's tiles, then T's horizontal scroll
+// for the next line. The pre-render line also takes T's vertical scroll, so
+// each Frame starts where the scroll registers say.
+//
+// The moves leave A12 unreported, though fine Y can flip V's bit 12: while
+// rendering the fetches drive the address bus, not V.
+func (p *PPU) scrollV() {
+	if p.Scanline >= visibleScanlines && p.Scanline < preRenderLine {
+		return
+	}
+	// Coarse X steps after each tile fetch: this line's tiles end on Dots
+	// 8-256, the next line's first two on Dots 328 and 336.
+	if (p.Dot > 0 && p.Dot <= yIncrementDot) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
+		if p.Dot%pixelsPerTile == 0 {
+			p.incrementCoarseX()
+		}
+	}
+	if p.Dot == yIncrementDot {
+		p.incrementFineAndCoarseY()
+	}
+	if p.Dot == horizontalCopyDot {
+		p.copyFromT(vramHorizontalBits)
+	}
+	// The copy repeats on every Dot of the range, so a T written partway
+	// through still reaches V.
+	if p.Dot >= verticalCopyRangeStart && p.Dot <= verticalCopyRangeEnd && p.Scanline == preRenderLine {
+		p.copyFromT(vramVerticalBits)
+	}
+}
+
+// copyFromT sets the bits of V that mask selects to T's, leaving the rest.
+func (p *PPU) copyFromT(mask uint16) {
+	p.V &^= mask
+	p.V |= p.T & mask
+}
+
+// incrementFineAndCoarseY moves V down one pixel row: fine Y counts the
+// rows of a tile, then carries into coarse Y.
+func (p *PPU) incrementFineAndCoarseY() {
+	fineY := p.V & vramFineY >> vramFineYShift
+	const lastFineY = 7
+	if fineY < lastFineY {
+		p.V += 1 << vramFineYShift
+	} else {
+		p.V &^= vramFineY
+		nextCoarseY := p.V&vramCoarseY>>vramCoarseYShift + 1
+		switch nextCoarseY {
+		case rowsPerNametable:
+			// Past the last row of tiles: on to the nametable below.
+			p.V &^= vramCoarseY
+			p.V ^= vramVerticalNametableBit
+		case totalCoarseYRows:
+			// Rows 30 and 31 are the attribute table, reached only by a Y
+			// scroll of 240-255. The 5-bit field just overflows, to row 0
+			// of the same nametable.
+			p.V &^= vramCoarseY
+		default:
+			p.V += 1 << vramCoarseYShift
+		}
+	}
+}
+
+// incrementCoarseX moves V right one tile, from coarse X 31 into the
+// nametable beside it. Flipping the left/right bit leaves top or bottom
+// alone, where adding to the 2-bit nametable number would carry into it.
+func (p *PPU) incrementCoarseX() {
+	if p.V&vramCoarseX+1 >= tilesPerLine {
+		p.V &^= vramCoarseX
+		p.V ^= vramHorizontalNametableBit
+	} else {
+		p.V++
 	}
 }
 

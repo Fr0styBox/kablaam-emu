@@ -5,6 +5,8 @@ package ppu
 const (
 	pixelsPerTile              = 8
 	tilesPerLine               = 32               // also the nametable bytes in a row of tiles
+	rowsPerNametable           = 30               // rows of tiles; the attribute table fills rows 30 and 31
+	totalCoarseYRows           = 32               // the rows coarse Y's 5 bits can count
 	tilesFetchedPerLine        = tilesPerLine + 1 // one more than fit, so fine X can bring in the 33rd tile's pixels
 	preFetchOffset             = 2                // the tiles the previous line's Dots 321-336 fetched, which V has already passed
 	leftColumnWidth            = 8                // the pixels Mask bit 1 hides
@@ -19,6 +21,7 @@ const (
 	quadrantBit                = 0x02 // coarse X or Y bit 1: the right or bottom half of an attribute cell
 	attributePaletteBits       = 0x03 // the 2 bits of an attribute byte one quadrant uses
 	horizontalNametableBit     = 0x1  // in the 2-bit nametable number, the left/right bit (V bit 10)
+	verticalNametableBit       = 0x2  // in the 2-bit nametable number, the top/bottom bit (V bit 11)
 	shiftMaskBitsToPixelBits   = 1    // Mask bits 5-7 to a pixel's bits 6-8
 	attributesBytesPerRowShift = 3    // 8 attribute bytes per row of cells
 	bytesPerTileShift          = 4    // 16 bytes per tile: 8 rows of plane 0, then 8 of plane 1
