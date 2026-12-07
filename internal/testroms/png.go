@@ -24,8 +24,8 @@ func WritePNG(dir, name string, frame *[palette.Height][palette.Width]uint16) (p
 	// A failed Close can lose buffered data, so its error counts unless
 	// Encode already failed.
 	defer func() {
-		if cerr := f.Close(); err == nil && cerr != nil {
-			path, err = "", cerr
+		if cerr := f.Close(); err == nil {
+			err = cerr
 		}
 	}()
 	if err := png.Encode(f, palette.Image(frame)); err != nil {

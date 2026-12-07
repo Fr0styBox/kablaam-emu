@@ -85,11 +85,7 @@ func report(t *testing.T, e testroms.Entry, err error) {
 // TestCommittedAssetsMatchPins.
 func readAsset(t *testing.T, a testroms.Asset) []byte {
 	t.Helper()
-	dir := cacheDir
-	if a.Committed() {
-		dir = romsDir
-	}
-	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(a.Path)))
+	b, err := os.ReadFile(assetPath(a))
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && os.Getenv("KABLAAM_TESTDATA") == "require":
 		t.Fatalf("%s missing and KABLAAM_TESTDATA=require; run go run ./cmd/fetchtestdata", a.Path)
@@ -101,6 +97,16 @@ func readAsset(t *testing.T, a testroms.Asset) []byte {
 	return b
 }
 
+// assetPath returns where a lives: under testdata/roms if it is Committed,
+// under the cache otherwise.
+func assetPath(a testroms.Asset) string {
+	dir := cacheDir
+	if a.Committed() {
+		dir = romsDir
+	}
+	return filepath.Join(dir, filepath.FromSlash(a.Path))
+}
+
 // TestCommittedAssetsMatchPins checks every Committed asset in the Manifest:
 // it is in testdata/roms, matches its pinned SHA-256, and has a LICENSE
 // file beside it. It reads no ROM through the Core, so it runs under -short.
@@ -109,7 +115,7 @@ func TestCommittedAssetsMatchPins(t *testing.T) {
 		if !a.Committed() {
 			continue
 		}
-		path := filepath.Join(romsDir, filepath.FromSlash(a.Path))
+		path := assetPath(a)
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Errorf("%s: %v", a.Path, err)

@@ -46,16 +46,16 @@ var colors = [64]uint32{
 func RGBA(pixel uint16) color.RGBA {
 	rgb := colors[pixel&colorBits]
 	return color.RGBA{
-		R: emphasize(uint8(rgb>>16), pixel&(emphasizeGreen|emphasizeBlue) != 0),
-		G: emphasize(uint8(rgb>>8), pixel&(emphasizeRed|emphasizeBlue) != 0),
-		B: emphasize(uint8(rgb), pixel&(emphasizeRed|emphasizeGreen) != 0),
+		R: dim(uint8(rgb>>16), pixel&(emphasizeGreen|emphasizeBlue) != 0),
+		G: dim(uint8(rgb>>8), pixel&(emphasizeRed|emphasizeBlue) != 0),
+		B: dim(uint8(rgb), pixel&(emphasizeRed|emphasizeGreen) != 0),
 		A: 0xFF,
 	}
 }
 
-// emphasize returns channel, dimmed to 3/4 if dim.
-func emphasize(channel uint8, dim bool) uint8 {
-	if !dim {
+// dim returns channel, dimmed to 3/4 if on.
+func dim(channel uint8, on bool) uint8 {
+	if !on {
 		return channel
 	}
 	return uint8(uint16(channel) * 3 / 4)

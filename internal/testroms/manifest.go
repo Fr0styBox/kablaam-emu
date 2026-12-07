@@ -61,7 +61,8 @@ func (e Entry) FrameBudget() int {
 	return e.Frames
 }
 
-// Assets returns the files e reads from the cache.
+// Assets returns the files e reads, from the cache or, if Committed, from
+// testdata/roms.
 func (e Entry) Assets() []Asset {
 	assets := []Asset{e.ROM}
 	if e.Log != (Asset{}) {
