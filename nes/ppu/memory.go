@@ -68,6 +68,15 @@ type Cartridge interface {
 	A12(high bool, dots uint64)
 }
 
+// Peek returns the byte at addr in the PPU's address space, as a $2007 read
+// would see it but with no side effects: V, ReadBuffer and A12 stay as they
+// were, so the Debugger can look without changing what the game reads next.
+// The address bus is 14 bits, so bits 14 and 15 of addr are ignored and a
+// caller can pass V as is.
+func (p *PPU) Peek(addr uint16) byte {
+	return p.read(addr % addressSpaceSize)
+}
+
 // nametableIndex maps addr, a nametable address in $2000-$3EFF, to its byte
 // in Nametables. $3000-$3EFF repeats $2000-$2EFF, and the cartridge's
 // Mirroring decides which slots share each 1 KiB. A Mirroring with no case
@@ -105,7 +114,7 @@ func paletteIndex(addr uint16) uint16 {
 
 // read and write reach the PPU's address space: CHR below $2000, the
 // nametables from there, and palette RAM from $3F00. addr must already be
-// in the 14 bits of the address space; the callers drop V's bit 14.
+// in the 14 bits of the address space; the callers drop the bits above them.
 
 func (p *PPU) read(addr uint16) byte {
 	switch {
