@@ -43,6 +43,9 @@ const (
 	vramFineY                  = 0x7000 // bits 12-14
 	vramFineYShift             = 12
 
+	rowsPerNametable = 30
+	totalCoarseYRows = 32
+
 	vramA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
 
@@ -119,25 +122,27 @@ func (p *PPU) Advance(dots int) {
 }
 
 func (p *PPU) incrementScrollRegister() {
-	if (p.Dot > 0 && p.Dot < screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
+	if (p.Dot > 0 && p.Dot <= screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
 		if p.Dot%pixelsPerTile == 0 {
 			p.incrementCoarseX()
 		}
 	}
 	if p.Dot == screenWidth {
-		p.incrementCoarseX()
+
 		fineY := p.V & vramFineY >> vramFineYShift
-		if fineY < 7 {
+		const lastFineY = 7
+		if fineY < lastFineY {
 			p.V += 1 << vramFineYShift
 		} else {
 			p.V &^= vramFineY
-			coarseY := p.V & vramCoarseY >> vramCoarseYShift
-			if coarseY == 29 || coarseY == 31 {
+			nextCoarseY := p.V&vramCoarseY>>vramCoarseYShift + 1
+			switch nextCoarseY {
+			case rowsPerNametable:
 				p.V &^= vramCoarseY
-				if coarseY == 29 {
-					p.V ^= vramVerticalNametableBit
-				}
-			} else {
+				p.V ^= vramVerticalNametableBit
+			case totalCoarseYRows:
+				p.V &^= vramCoarseY
+			default:
 				p.V += 1 << vramCoarseYShift
 			}
 		}
