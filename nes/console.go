@@ -217,6 +217,13 @@ func (c *Console) Reset() {
 	c.Step()
 }
 
+// RunFrame steps the Console until the PPU's Frame advances: it returns after
+// the Step whose Dots finish the Frame, so the Console usually ends a Dot or
+// a few into the next one. The Frontend runs one per 60 Hz tick (ADR 0006).
+//
+// On the CPU's error it stops at once and returns it. The Console stays as
+// that Step left it, with the Frame's earlier instructions run, so Tooling
+// sees where the error happened.
 func (c *Console) RunFrame() error {
 	startingFrame := c.PPU.Frame
 	for startingFrame == c.PPU.Frame {
