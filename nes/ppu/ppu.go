@@ -32,13 +32,14 @@ const (
 // background draw reads them from V. Each mask has its field's shift beside
 // it; coarse X needs none.
 const (
-	vramCoarseX        = 0x1F   // bits 0-4
-	vramCoarseY        = 0x03E0 // bits 5-9
-	vramCoarseYShift   = 5
-	vramNametable      = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
-	vramNametableShift = 10
-	vramFineY          = 0x7000 // bits 12-14
-	vramFineYShift     = 12
+	vramCoarseX                = 0x1F   // bits 0-4
+	vramCoarseY                = 0x03E0 // bits 5-9
+	vramCoarseYShift           = 5
+	vramNametable              = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
+	vramNametableShift         = 10
+	vramHorizontalNametableBit = horizontalNametableBit << vramNametableShift
+	vramFineY                  = 0x7000 // bits 12-14
+	vramFineYShift             = 12
 
 	vramA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
@@ -95,6 +96,22 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
+		if p.Mask&^maskNoRendering != 0 {
+			if p.Scanline < visibleScanlines || p.Scanline == preRenderLine {
+				if (p.Dot > 0 && p.Dot < screenWidth) || p.Dot == 328 || p.Dot == 336 {
+					if p.Dot%pixelsPerTile == 0 {
+						coarseX := p.V & vramCoarseX
+						coarseX++
+						if coarseX >= tilesPerLine {
+							p.V &^= vramCoarseX
+							p.V ^= vramHorizontalNametableBit
+						} else {
+							p.V++
+						}
+					}
+				}
+			}
+		}
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
 		p.Dot++
