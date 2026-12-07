@@ -216,3 +216,198 @@ func TestCoarseXIncrement(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+// At Dot 256 coarse X steps as well as Y, so these rows expect both.
+func TestYIncrement(t *testing.T) {
+	tests := []drawTest{
+		{
+			// V $6060: fine Y 6, coarse Y 3, coarse X 0. Fine Y 7 sets V bit
+			// 12, which while rendering is no A12 report: the fetches drive
+			// A12 then, not V.
+			name: "Dot 256 increments fine Y 6 to 7 and coarse X 0 to 1",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x6060,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x7061
+			},
+		},
+		{
+			// V $71C2: fine Y 7, coarse Y 14, coarse X 2.
+			name: "fine Y 7 wraps to 0 and carries into coarse Y 14 to 15",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x71C2,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x01E3
+			},
+		},
+		{
+			// V $71E4: fine Y 7, coarse Y 15, coarse X 4.
+			name: "coarse Y 15 to 16",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x71E4,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x0205
+			},
+		},
+		{
+			// Row 29 is a nametable's last row of tiles: the attribute table
+			// fills rows 30 and 31. V $77A6: fine Y 7, nametable 1, coarse Y
+			// 29, coarse X 6. Nametable 1 is top-right; below it is 3.
+			name: "coarse Y 29 wraps to 0 and switches nametable 1 to 3, keeping the left/right bit",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x77A6,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x0C07
+			},
+		},
+		{
+			// V $7BA8: fine Y 7, nametable 2, coarse Y 29, coarse X 8.
+			// Walking down from nametable 2 comes back to 0.
+			name: "coarse Y 29 in a bottom nametable wraps to the top one",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x7BA8,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x0009
+			},
+		},
+		{
+			// A scroll can put coarse Y on the attribute rows, 30 and 31. V
+			// $77C9: fine Y 7, nametable 1, coarse Y 30, coarse X 9.
+			name: "coarse Y 30 to 31 doesn't wrap",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x77C9,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x07EA
+			},
+		},
+		{
+			// V $77EA: fine Y 7, nametable 1, coarse Y 31, coarse X 10.
+			name: "coarse Y 31 wraps to 0 without switching nametables",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x77EA,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x040B
+			},
+		},
+		{
+			name: "Dots 253-255 leave V alone",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      253,
+				Mask:     maskBackground,
+				V:        0x2000,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) { p.Dot = 256 },
+		},
+		{
+			name: "Dots 254-256 increment once",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      254,
+				Mask:     maskBackground,
+				V:        0x2000,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x3001
+			},
+		},
+		{
+			name: "rendering off leaves V alone",
+			start: ppu.PPU{
+				Scanline: 5,
+				Dot:      256,
+				Mask:     maskNoRendering,
+				V:        0x2000,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 257 },
+		},
+		{
+			name: "Scanline 239 increments",
+			start: ppu.PPU{
+				Scanline: 239,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x2000,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x3001
+			},
+		},
+		{
+			name: "Scanline 260 leaves V alone",
+			start: ppu.PPU{
+				Scanline: 260,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x2000,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 257 },
+		},
+		{
+			name: "the pre-render line increments",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      256,
+				Mask:     maskBackground,
+				V:        0x2000,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x3001
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}

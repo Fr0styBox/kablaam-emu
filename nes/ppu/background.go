@@ -19,9 +19,10 @@ const (
 	quadrantBit                = 0x02 // coarse X or Y bit 1: the right or bottom half of an attribute cell
 	attributePaletteBits       = 0x03 // the 2 bits of an attribute byte one quadrant uses
 	horizontalNametableBit     = 0x1  // in the 2-bit nametable number, the left/right bit (V bit 10)
-	shiftMaskBitsToPixelBits   = 1    // Mask bits 5-7 to a pixel's bits 6-8
-	attributesBytesPerRowShift = 3    // 8 attribute bytes per row of cells
-	bytesPerTileShift          = 4    // 16 bytes per tile: 8 rows of plane 0, then 8 of plane 1
+	verticalNametableBit       = 0x2
+	shiftMaskBitsToPixelBits   = 1 // Mask bits 5-7 to a pixel's bits 6-8
+	attributesBytesPerRowShift = 3 // 8 attribute bytes per row of cells
+	bytesPerTileShift          = 4 // 16 bytes per tile: 8 rows of plane 0, then 8 of plane 1
 	patternTableSize           = 0x1000
 )
 

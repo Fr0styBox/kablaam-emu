@@ -39,6 +39,7 @@ const (
 	vramNametable              = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
 	vramNametableShift         = 10
 	vramHorizontalNametableBit = horizontalNametableBit << vramNametableShift
+	vramVerticalNametableBit   = verticalNametableBit << vramNametableShift
 	vramFineY                  = 0x7000 // bits 12-14
 	vramFineYShift             = 12
 
@@ -120,13 +121,35 @@ func (p *PPU) Advance(dots int) {
 func (p *PPU) incrementScrollRegister() {
 	if (p.Dot > 0 && p.Dot < screenWidth) || p.Dot == prefetchFirstDot || p.Dot == prefetchSecondDot {
 		if p.Dot%pixelsPerTile == 0 {
-			if p.V&vramCoarseX+1 >= tilesPerLine {
-				p.V &^= vramCoarseX
-				p.V ^= vramHorizontalNametableBit
+			p.incrementCoarseX()
+		}
+	}
+	if p.Dot == screenWidth {
+		p.incrementCoarseX()
+		fineY := p.V & vramFineY >> vramFineYShift
+		if fineY < 7 {
+			p.V += 1 << vramFineYShift
+		} else {
+			p.V &^= vramFineY
+			coarseY := p.V & vramCoarseY >> vramCoarseYShift
+			if coarseY == 29 || coarseY == 31 {
+				p.V &^= vramCoarseY
+				if coarseY == 29 {
+					p.V ^= vramVerticalNametableBit
+				}
 			} else {
-				p.V++
+				p.V += 1 << vramCoarseYShift
 			}
 		}
+	}
+}
+
+func (p *PPU) incrementCoarseX() {
+	if p.V&vramCoarseX+1 >= tilesPerLine {
+		p.V &^= vramCoarseX
+		p.V ^= vramHorizontalNametableBit
+	} else {
+		p.V++
 	}
 }
 
