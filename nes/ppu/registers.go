@@ -18,33 +18,41 @@ const (
 	DataRegister
 )
 
+// $2000 (PPUCTRL) bits.
 const (
-	// Register bits.
-	ctrlNametable            = 0x03 // $2000 bits 0-1: the base nametable
-	ctrlVAddrIncrement       = 0x4  // $2000 bit 2: a $2007 access adds 32 to V, not 1
-	ctrlBackgroundTileSelect = 0x10
-	ctrlNMIEnable            = 0x80 // $2000 bit 7: NMI at the start of vblank
+	ctrlNametable            = 0x03 // bits 0-1: the base nametable
+	ctrlVAddrIncrement       = 0x4  // bit 2: a $2007 access adds 32 to V, not 1
+	ctrlBackgroundTileSelect = 0x10 // bit 4: the background's patterns are at $1000, not $0000
+	ctrlNMIEnable            = 0x80 // bit 7: NMI at the start of vblank
 )
 
+// $2001 (PPUMASK) bits. Bit 0, greyscale, is Deferred; the sprite bits wait
+// for sprite drawing (milestone 5).
 const (
-	maskLeftColumnBackgroundShow = 0x02
-	maskLeftColumnSpritesShow    = 0x04
-	maskBackgroundRenderEnable   = 0x08
-	maskSpriteRenderingEnable    = 0x10
-	maskColorEmphasisBits        = 0xE0
+	maskLeftColumnBackgroundShow = 0x02 // bit 1: show the background in pixels 0-7
+	maskLeftColumnSpritesShow    = 0x04 // bit 2: show sprites in pixels 0-7
+	maskBackgroundRenderEnable   = 0x08 // bit 3: show the background
+	maskSpriteRenderingEnable    = 0x10 // bit 4: show sprites
+	maskColorEmphasisBits        = 0xE0 // bits 5-7: emphasise red, green and blue
 )
 
-const statusVBlank = 0x80 // $2002 bit 7: vblank
+// $2002 (PPUSTATUS) bits.
+const statusVBlank = 0x80 // bit 7: vblank
 
+// $2005 (PPUSCROLL). The first write is X: coarse X goes to T's coarse X and
+// fine X to X. The second is Y: coarse Y and fine Y go to T's fields of
+// those names.
 const (
 	scrollCoarseShift = 3    // bits 3-7 hold the coarse scroll
 	scrollFine        = 0x07 // bits 0-2: the fine scroll, in pixels
 )
 
+// $2006 (PPUADDR). The first write is the high part, the second the low
+// byte.
 const (
-	addrHigh   = 0x3F // bits 0-5 of the first write: an address's high 6 bits
-	tLowByte   = 0xFF
-	tHighShift = 8
+	addrHigh   = 0x3F               // bits 0-5 of the first write: an address's high 6 bits
+	tLowByte   = 0xFF               // T bits 0-7, from the second write
+	tHighShift = 8                  // where the first write's bits sit in T
 	tHigh      = 0x7F << tHighShift // $7F00: T bits 8-14; the first write clears bit 14, which it can't supply
 )
 

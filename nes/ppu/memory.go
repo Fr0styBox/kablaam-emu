@@ -1,12 +1,15 @@
 package ppu
 
+// The PPU's memory: its 14-bit address space, with CHR at $0000-$1FFF, the
+// nametables from $2000 and palette RAM from $3F00; and OAM, which is
+// outside it.
 const (
-	// The PPU's address space.
-
+	// The nametables: four 1 KiB slots, each 960 tile bytes (32×30) and then
+	// 64 attribute bytes.
 	nametableAddressSpaceStart = 0x2000            // CHR is below, the nametables from here
 	nametableSize              = 0x400             // one nametable slot, 1 KiB
 	nametableSlots             = nametableSize * 4 // $1000: the slots at $2000-$2FFF, which $3000-$3EFF repeats
-	attributeTableOffset       = 0x03C0
+	attributeTableOffset       = 0x03C0            // where a slot's attribute bytes start
 
 	addressSpaceSize = 0x4000 // the address bus is 14 bits, so V bit 14 doesn't reach memory
 
@@ -16,8 +19,8 @@ const (
 	paletteRAMStart  = 0x3F00 // the nametables are below, palette RAM from here
 	paletteColorBits = 0x3F   // an entry holds 6 bits, a colour from the 64 the PPU can draw
 	paletteSize      = 32     // entries; $3F20-$3FFF repeats them
-	colorsPerPalette = 4
-	paletteSprites   = 0x10 // index bit 4: the sprite palettes, $10-$1F
+	colorsPerPalette = 4      // so a palette's first entry is its number × 4
+	paletteSprites   = 0x10   // index bit 4: the sprite palettes, $10-$1F
 
 	// OAM: 64 sprites of 4 bytes each, in the order the sprite-byte
 	// constants below name.
@@ -127,8 +130,9 @@ func (p *PPU) write(addr uint16, v byte) {
 }
 
 // reportA12 tells the cartridge A12's new level, with Dots, when V moving on
-// from oldV changed bit 12. Only changes are reported (ADR 0005). Rendering
-// doesn't drive A12 yet: while it does, A12 will follow the fetches, not V.
+// from oldV changed bit 12. Only changes are reported (ADR 0005). The
+// background draw's fetches don't report A12 yet: once they do, A12 will
+// follow the fetches while rendering, not V.
 func (p *PPU) reportA12(oldV uint16) {
 	a12Start := oldV & vA12
 	a12End := p.V & vA12

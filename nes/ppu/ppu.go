@@ -1,7 +1,9 @@
 // Package ppu emulates the NES's 2C02 picture processing unit. It keeps exact
 // Scanline and Dot time, and the Console drives it 3 Dots per CPU cycle
-// (ADR 0002). The CPU reaches it through eight registers, and its NMI output
-// signals vblank to the CPU. The PPU has its own 14-bit address space: CHR on
+// (ADR 0002). It draws each visible Scanline into FrameBuffer as palette
+// colours, not RGB, leaving colour to the Frontend (ADR 0003). The CPU
+// reaches it through eight registers, and its NMI output signals vblank to
+// the CPU. The PPU has its own 14-bit address space: CHR on
 // the cartridge, reached through Cartridge, and the nametables and palette
 // RAM, which the PPU holds itself (ADR 0003). OAM, its sprite memory, is
 // outside that space: the CPU reaches it through $2003 and $2004. It tells
@@ -9,6 +11,9 @@
 // pattern table, for MMC3's Scanline counter (ADR 0005).
 package ppu
 
+// The PPU's timing and picture size. A Frame is 262 Scanlines of 341 Dots;
+// Scanlines 0-239 are drawn, 240 is idle, vblank runs from 241, and 261,
+// the pre-render line, ends it.
 const (
 	dotsPerScanline   = 341
 	scanlinesPerFrame = 262
@@ -17,19 +22,24 @@ const (
 	vblankDot     = 1   // the Dot on which vblank is set, and later cleared
 	preRenderLine = 261 // the last Scanline of a Frame; vblank ends here
 
-	visibleScanlines = 240
-	screenWidth      = 256
+	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
+	screenWidth      = 256 // pixels per Scanline, and FrameBuffer's columns
 
 	vA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
 
+// The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
+// tile in a nametable, NN picks the nametable, and fine Y the pixel row
+// within the tile. $2000, $2005 and $2006 fill these fields in T, and the
+// background draw reads them from V. Each mask has its field's shift beside
+// it; coarse X needs none.
 const (
-	vramCoarseX        = 0x1F   // the coarse scroll, in tiles, once shifted down
-	vramCoarseY        = 0x03E0 // $03E0: T bits 5-9
+	vramCoarseX        = 0x1F   // bits 0-4
+	vramCoarseY        = 0x03E0 // bits 5-9
 	vramCoarseYShift   = 5
-	vramNametable      = 0x0C00 // $0C00: T bits 10-11
+	vramNametable      = 0x0C00 // bits 10-11: bit 10 picks left or right, bit 11 top or bottom
 	vramNametableShift = 10
-	vramFineY          = 0x7000 // $7000: T bits 12-14
+	vramFineY          = 0x7000 // bits 12-14
 	vramFineYShift     = 12
 )
 
@@ -37,22 +47,26 @@ const (
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
 type PPU struct {
-	Scanline    int        // the Scanline of the next Dot to run, 0-261
-	Dot         int        // the next Dot to run on Scanline, 0-340
-	Dots        uint64     // Dots run since power-on; it only grows, so the A12 reports can time edges
-	Frame       uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries
-	VBlank      bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
-	Ctrl        byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
-	Mask        byte       // the last byte written to $2001 (PPUMASK)
-	W           bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
-	V           uint16     // the current VRAM address, 15 bits: where the next $2007 access goes
-	T           uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, and the second $2006 write copies it to V
-	X           byte       // fine X scroll, 0-7, from the first $2005 write
-	ReadBuffer  byte       // what the next $2007 read returns: each read returns it and refills it from V
-	Nametables  [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
-	Palette     [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
-	OAMAddress  byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
-	OAM         [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
+	Scanline   int        // the Scanline of the next Dot to run, 0-261
+	Dot        int        // the next Dot to run on Scanline, 0-340
+	Dots       uint64     // Dots run since power-on; it only grows, so the A12 reports can time edges
+	Frame      uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries
+	VBlank     bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
+	Ctrl       byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
+	Mask       byte       // the last byte written to $2001 (PPUMASK)
+	W          bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
+	V          uint16     // the current VRAM address, 15 bits: where the next $2007 access goes
+	T          uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, and the second $2006 write copies it to V
+	X          byte       // fine X scroll, 0-7, from the first $2005 write
+	ReadBuffer byte       // what the next $2007 read returns: each read returns it and refills it from V
+	Nametables [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
+	Palette    [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
+	OAMAddress byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
+	OAM        [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
+
+	// FrameBuffer is the picture, indexed [y][x]. Each pixel is a colour
+	// from Palette in bits 0-5, with Mask's emphasis bits 5-7 in bits 6-8
+	// (ADR 0003).
 	FrameBuffer [visibleScanlines][screenWidth]uint16
 
 	cart Cartridge // set by Connect
@@ -75,6 +89,8 @@ func (p *PPU) Advance(dots int) {
 			p.VBlank = false
 		}
 
+		// A visible Scanline is drawn whole as its Dot 0 runs (ADR 0002),
+		// so a register write later in the Scanline shows from the next.
 		if p.Scanline < visibleScanlines && p.Dot == 0 {
 			p.drawScanlineBackground()
 		}
