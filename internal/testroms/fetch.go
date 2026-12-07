@@ -64,24 +64,32 @@ func Fetch(ctx context.Context, client *http.Client, src Source, dir string) (Re
 	return rep, nil
 }
 
-// Asset is one file the harness reads from the cache, with where it comes
-// from and its pinned hash. Manifest entries carry them, and FetchAssets
-// fetches them.
+// Asset is one file the harness reads, with where it comes from and its
+// pinned hash. Manifest entries carry them, and FetchAssets fetches them.
+//
+// A fetched asset lives in the cache directory (testdata/cache). A committed
+// one, such as a zlib-licensed ROM kept in the repository, has no URL and
+// lives in testdata/roms instead.
 type Asset struct {
-	Path   string // under the cache directory, slash-separated, e.g. "nestest/nestest.nes"
-	URL    string
+	Path   string // under its directory, slash-separated, e.g. "nestest/nestest.nes"
+	URL    string // empty for a committed asset
 	SHA256 string // lower-case hex
+}
+
+// Committed reports whether a is kept in testdata/roms rather than fetched.
+func (a Asset) Committed() bool {
+	return a.URL == ""
 }
 
 // FetchAssets downloads each asset to its Path under cacheDir, as Fetch does
 // for a Source: a file whose SHA-256 doesn't match is refused, and one
 // already cached with the right hash is skipped. An asset listed more than
-// once is fetched once.
+// once is fetched once, and a Committed one is not fetched at all.
 func FetchAssets(ctx context.Context, client *http.Client, assets []Asset, cacheDir string) (Report, error) {
 	var rep Report
 	seen := make(map[string]bool)
 	for _, a := range assets {
-		if seen[a.Path] {
+		if seen[a.Path] || a.Committed() {
 			continue
 		}
 		seen[a.Path] = true

@@ -12,7 +12,8 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 - `internal/testroms`: the **manifest**, a typed Go table with one entry per ROM (path, source URL, SHA-256, judge, `Gate` or `Landmark`, frame budget, optional input script). It also holds the fetch and cache logic.
 - `internal/testroms/harness_test.go`: the harness. It sees only exported Core identifiers, the same view as any other Tooling.
 - `cmd/fetchtestdata`: a thin `main` over `internal/testroms`.
-- `testdata/roms/<suite>/`: committed MIT/zlib ROMs (Holy Mapperel, AccuracyCoin, the SingleStepTests subset), each with its LICENSE file.
+- `testdata/roms/<suite>/`: committed MIT/zlib ROMs (Holy Mapperel, AccuracyCoin, the SingleStepTests subset), each with its LICENSE file. Their manifest `Asset` has no URL, so `cmd/fetchtestdata` skips it and the harness reads it from here. `TestCommittedAssetsMatchPins` checks each one's hash and LICENSE, even under `-short`.
+- `internal/palette`: the fixed NES palette (64 colours, plus emphasis) that turns a frame buffer into RGB. The harness's PNGs and the Frontend both use it.
 - `testdata/cache/<suite>/`: fetched ROMs, gitignored. blargg's suites come from the `christopherpow/nes-test-roms` mirror pinned to a commit hash, and nestest comes from qmtpro. A file whose SHA-256 doesn't match is refused.
 - `testdata/out/`: gitignored. The harness writes PNGs here.
 
@@ -20,6 +21,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 
 - **From the blargg mirror:** run `go run ./cmd/fetchtestdata -hash <mirror path>`, e.g. `-hash cpu_reset/registers.nes`. It downloads the file from the commit the manifest already pins (`blarggCommit`) and prints the path, URL, SHA-256, size, iNES mapper and PRG/CHR sizes, then a `blargg("<path>", "<sha256>"),` call to paste into the entry in `internal/testroms/manifest.go`. The entry's name, Kind, judge and frame budget are still yours to write. To find a path, list the mirror's tree at that commit with `gh api repos/christopherpow/nes-test-roms/git/trees/<commit>?recursive=1`.
 - **A local file** (a ROM from another source, or a game dump): `go run ./cmd/fetchtestdata -hash-file <path>` prints the same fields plus the **headerless** SHA-256 that game dumps are pinned by (see `docs/agents/game-acceptance-checks.md`).
+- **A committed ROM:** copy it and its LICENSE into `testdata/roms/<suite>/`, pin it with `-hash-file`, and give its `Asset` a `Path` under `testdata/roms` and no URL (as `holyMapperel` in `manifest.go` does).
 - **Every file that holds a pin must be in the `actions/cache` key** in `.github/workflows/ci.yml`. Today those are `internal/testroms/singlesteptests.go` and `internal/testroms/manifest.go`. If pins move to a new file and the key doesn't hash it, CI keeps serving the old cache, and the new ROMs show as missing instead of being fetched.
 
 ## Running under go test
@@ -64,7 +66,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 ### Frame hash (screen-only ROMs, Holy Mapperel)
 
 - Run the entry's N frames, then take SHA-256 over the frame buffer (palette indices plus emphasis bits).
-- Expected hashes are **approved by a human**, never recorded automatically. If an entry has no hash, or the hash doesn't match, the harness writes the frame to `testdata/out/<name>.png` (using a fixed palette in the test helper), prints the actual hash, and fails. The author looks at the PNG and, if it shows a pass, pastes the hash into the manifest.
+- Expected hashes are **approved by a human**, never recorded automatically. If an entry has no hash, or the hash doesn't match, the harness writes the frame to `testdata/out/<name>.png` (`testroms.WritePNG`, through `internal/palette`), prints the actual hash, and fails. The author looks at the PNG and, if it shows a pass, pastes the hash into the manifest.
 
 ### Report-only (AccuracyCoin)
 

@@ -26,6 +26,10 @@ const (
 	// JudgeZeroPage runs a blargg 2005 PPU ROM for its frame budget, then
 	// reads its result byte at the entry's Result; see ZeroPage.
 	JudgeZeroPage
+	// JudgeFrameHash runs a screen-only ROM for its frame budget and
+	// compares a hash of the frame buffer with one a human approved. Until
+	// the judge is built (#116), the harness skips these entries.
+	JudgeFrameHash
 )
 
 // DefaultFrames is the frame budget of an entry that sets none: about 10 s
@@ -57,7 +61,8 @@ func (e Entry) FrameBudget() int {
 	return e.Frames
 }
 
-// Assets returns the files e reads from the cache.
+// Assets returns the files e reads, from the cache or, if Committed, from
+// testdata/roms.
 func (e Entry) Assets() []Asset {
 	assets := []Asset{e.ROM}
 	if e.Log != (Asset{}) {
@@ -113,6 +118,15 @@ func blargg(path, sha256 string) Asset {
 		URL:    BlarggURL(path),
 		SHA256: sha256,
 	}
+}
+
+// holyMapperel returns the Asset for name, a ROM from Holy Mapperel 0.02's
+// release (github.com/pinobatch/holy-mapperel, zlib licensed). It is
+// committed under testdata/roms/holy-mapperel/ with its LICENSE, since the
+// release ships as a .7z the fetcher can't unpack. The hashes were computed
+// once, when the ROMs were added.
+func holyMapperel(name, sha256 string) Asset {
+	return Asset{Path: "holy-mapperel/" + name, SHA256: sha256}
 }
 
 // blargg6000 returns the entry for a blargg ROM judged by $6000 status.
@@ -203,4 +217,18 @@ var Manifest = []Entry{
 		blargg("blargg_ppu_tests_2005.09.15b/vbl_clear_time.nes", "1a1d3ae8062ce0d4f1f3eafa35bf3c3e5df94fe198e7630a09678a60b03b73a0")),
 	blargg6000("blargg/ppu_open_bus", Landmark,
 		blargg("ppu_open_bus/ppu_open_bus.nes", "d4208a3ff6340532dd0fced7f9d408d5b6585853a0ddc9c1f64ee1722ef08e67")),
+
+	// Milestone 4's Gate, a Landmark until it passes.
+	{
+		Name:  "holy-mapperel/M0_P32K_C8K_V",
+		ROM:   holyMapperel("M0_P32K_C8K_V.nes", "16ad2760079963170df9f4f0ad60b87419402fd89ab832037639fe8b54e6d6fc"),
+		Kind:  Landmark,
+		Judge: JudgeFrameHash,
+	},
+
+	// Landmarks: the odd-frame Dot skip.
+	blargg6000("blargg/ppu_vbl_nmi/09-even_odd_frames", Landmark,
+		blargg("ppu_vbl_nmi/rom_singles/09-even_odd_frames.nes", "1ac04283021ddd9294cc74ee709c55e20a350dc4815c15a8a93b3654837e858d")),
+	blargg6000("blargg/ppu_vbl_nmi/10-even_odd_timing", Landmark,
+		blargg("ppu_vbl_nmi/rom_singles/10-even_odd_timing.nes", "7217d2d172ce11ad45c4da40c2f22201cf0eb758bc2cd8dd39d2cf0a7d4ca83e")),
 }
