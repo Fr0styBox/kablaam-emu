@@ -186,3 +186,53 @@ func checkRead(t *testing.T, tt readTest) {
 	}
 	checkCart(t, cart, tt.cart, tt.wantCart)
 }
+
+// stalePixel marks a frame buffer pixel nothing has drawn: it has emphasis
+// bits set and is no colour a test draws, so a skipped pixel can't pass for
+// a drawn one.
+const stalePixel = 0x1FF
+
+// staleFrame returns a frame buffer with every pixel stale.
+func staleFrame() (fb [240][256]uint16) {
+	for y := range fb {
+		fillRow(&fb, y, stalePixel)
+	}
+	return fb
+}
+
+// fillRow sets every pixel of row y of fb to v.
+func fillRow(fb *[240][256]uint16, y int, v uint16) {
+	for x := range fb[y] {
+		fb[y][x] = v
+	}
+}
+
+// drawTest is one table row for background drawing: a starting PPU and
+// cartridge, one Advance, and the expected result.
+type drawTest struct {
+	name  string
+	start ppu.PPU
+	cart  fakeCartridge // the cartridge connected to start
+	dots  int
+	want  func(p *ppu.PPU) // changes Advance should make to start, besides Dots
+}
+
+// checkDraw runs tt.start.Advance(tt.dots) with tt.cart connected and expects
+// the PPU to end as tt.start changed by tt.want, with every other field the
+// same. Like checkAdvance, it adds the Dots itself.
+func checkDraw(t *testing.T, tt drawTest) {
+	t.Helper()
+
+	cart := tt.cart
+	got := tt.start
+	got.Connect(&cart)
+	want := got // connected to the same cartridge, so the wiring compares equal
+	want.Dots += uint64(tt.dots)
+	tt.want(&want)
+
+	got.Advance(tt.dots)
+	if got != want {
+		t.Errorf("Advance(%d) mismatch:\n%s", tt.dots, diff(got, want))
+	}
+	checkCart(t, cart, tt.cart, nil)
+}
