@@ -28,16 +28,17 @@ const (
 )
 
 const (
-	dotsPerScanline    = 341
-	scanlinesPerFrame  = 262
-	postRenderIdleLine = 240
-	vblankLine         = 241 // the first Scanline of vblank
-	vblankDot          = 1   // the Dot on which vblank is set, and later cleared
-	preRenderLine      = 261 // the last Scanline of a Frame; vblank ends here
-	screenWidth        = 256
-	pixelsPerTile      = 8
-	tilesPerLine       = 32
-	preFetchOffset     = 2
+	dotsPerScanline     = 341
+	scanlinesPerFrame   = 262
+	postRenderIdleLine  = 240
+	vblankLine          = 241 // the first Scanline of vblank
+	vblankDot           = 1   // the Dot on which vblank is set, and later cleared
+	preRenderLine       = 261 // the last Scanline of a Frame; vblank ends here
+	screenWidth         = 256
+	pixelsPerTile       = 8
+	tilesPerLine        = 32
+	tilesFetchedPerLine = tilesPerLine + 1
+	preFetchOffset      = 2
 
 	// Register bits.
 	ctrlNametable            = 0x03 // $2000 bits 0-1: the base nametable
@@ -45,7 +46,11 @@ const (
 	ctrlBackgroundTileSelect = 0x10
 	ctrlNMIEnable            = 0x80 // $2000 bit 7: NMI at the start of vblank
 
-	maskBackgroundEnable = 0x08
+	maskLeftColumnBackgroundShow = 0x02
+	maskLeftColumnSpritesShow    = 0x04
+	maskBackgroundRenderEnable   = 0x08
+	maskSpriteRenderingEnable    = 0x10
+	maskColorEmphasisBits        = 0xE0
 
 	statusVBlank = 0x80 // $2002 bit 7: vblank
 
@@ -207,12 +212,12 @@ func (p *PPU) drawScanlineBackground() {
 		nametable ^= 0x1 //flip bit 1
 	}
 
-	if p.Mask&maskBackgroundEnable == 0 {
+	if p.Mask&maskBackgroundRenderEnable == 0 {
 		for i := range screenWidth {
-			p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0])
+			p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[0]) + uint16(p.Mask)&maskColorEmphasisBits<<1
 		}
 	} else {
-		for tile := range tilesPerLine + 1 {
+		for tile := range tilesFetchedPerLine {
 			tileIndex := uint16(p.read(nametableAddressSpaceStart | (nametable<<tNametableShift | coarseY<<tCoarseYShift | coarseX)))
 			plane0Address := uint16(p.Ctrl&ctrlBackgroundTileSelect)<<8 | (tileIndex)<<4 | (fineY)
 			plane1Address := plane0Address + 8
@@ -232,11 +237,15 @@ func (p *PPU) drawScanlineBackground() {
 				plane0Bit := plane0Data >> (7 - pixel) & 1
 				plane1Bit := plane1Data >> (7 - pixel) & 1
 				pixelColor := plane1Bit<<1 | plane0Bit
+				if xPos < 8 && p.Mask&maskLeftColumnBackgroundShow == 0 {
+					pixelColor = 0
+				}
 				if pixelColor == 0 {
 					p.FrameBuffer[p.Scanline][xPos] = uint16(p.Palette[0])
 				} else {
 					p.FrameBuffer[p.Scanline][xPos] = uint16(p.Palette[paletteID<<2|pixelColor])
 				}
+				p.FrameBuffer[p.Scanline][xPos] += uint16(p.Mask) & maskColorEmphasisBits << 1
 			}
 			coarseX++
 			if coarseX >= tilesPerLine {

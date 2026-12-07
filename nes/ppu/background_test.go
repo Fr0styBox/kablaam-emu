@@ -639,3 +639,137 @@ func TestBackgroundScroll(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+func TestBackgroundMask(t *testing.T) {
+	tests := []drawTest{
+		{
+			// Tile 1 at the start of the row would draw colours if the
+			// background were shown. Mask $02 sets only the left-column bit,
+			// which alone doesn't show the background.
+			name: "background off draws the backdrop",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        0x02,
+				V:           0x0002,
+				Nametables:  [2048]byte{0: 1},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+			},
+		},
+		{
+			// Mask $16: sprites shown (bit 4), in the left column too (bits 1
+			// and 2), so rendering is on, but the background (bit 3) isn't.
+			name: "sprites shown with the background off still draw the backdrop",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        0x16,
+				V:           0x0002,
+				Nametables:  [2048]byte{0: 1},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+			},
+		},
+		{
+			// Mask $08: the background shown, but not in the left 8 pixels.
+			// Tile 1 fills pixels 0-7 and tile 2 pixels 8-15.
+			name: "Mask bit 1 clear draws the backdrop in pixels 0-7",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        0x08,
+				V:           0x0002,
+				Nametables:  [2048]byte{0: 1, 1: 2},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x20: 0x0F, 0x28: 0x3C}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][8:], []uint16{backdrop, backdrop, 0x22, 0x22, 0x33, 0x33, 0x11, 0x11})
+			},
+		},
+		{
+			// Fine X 3 puts tile 1's last 5 pixels at 0-4 and tile 2 at
+			// 5-12, so the clip ends 3 pixels into tile 2: pixel 7 would be
+			// its colour 2 if the clip followed the first tile instead, and
+			// pixel 8 is its 4th pixel, colour 2. Vertical mirroring keeps
+			// the 33rd tile, nametable 1's coarse X 0, blank.
+			name: "with fine X 3 and bit 1 clear, the backdrop covers exactly pixels 0-7",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        0x08,
+				V:           0x0002,
+				X:           3,
+				Nametables:  [2048]byte{0: 1, 1: 2},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{
+				CHR:    [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x20: 0x0F, 0x28: 0x3C},
+				Mirror: ppu.Vertical,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, backdrop)
+				copy(p.FrameBuffer[5][8:], []uint16{0x22, 0x33, 0x33, 0x11, 0x11}) // tile 2's pixels 3-7
+			},
+		},
+		{
+			// Mask $A0: emphasis bits 5 and 7, the background off. Each
+			// pixel is the backdrop $21 with Mask bits 5-7 (%101) in bits 6-8:
+			// $21 | $140 = $161. The stale pixels have all three emphasis
+			// bits set, so a pixel that kept bit 7 (Mask bit 6) fails.
+			name: "emphasis bits 5 and 7 go into every backdrop pixel, replacing stale emphasis bits",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        0xA0,
+				Palette:     [32]byte{0: backdrop},
+				FrameBuffer: staleFrame(),
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, 0x161)
+			},
+		},
+		{
+			// Mask $4A: emphasis bit 6 with the background shown. Mask bits
+			// 5-7 are %010, so every pixel gains $080: tile 1's $33, $11 and
+			// $22 become $B3, $91 and $A2, and the backdrop $21 becomes $A1.
+			// The stale pixels' bits 6 and 8 must clear.
+			name: "emphasis bit 6 goes into tile pixels",
+			start: ppu.PPU{
+				Scanline:    5,
+				Mask:        0x4A,
+				V:           0x0002,
+				Nametables:  [2048]byte{0: 1},
+				Palette:     [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33},
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 5, 0xA1)
+				copy(p.FrameBuffer[5][:], []uint16{0xB3, 0xB3, 0x91, 0x91, 0xA2, 0xA2, 0xA1, 0xA1})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
