@@ -2,6 +2,8 @@ package testroms_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"os"
@@ -13,9 +15,12 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
 
-// cacheDir is testdata/cache from this package's directory, where go test
-// runs it.
-var cacheDir = filepath.Join("..", "..", "testdata", "cache")
+// cacheDir and romsDir are testdata/cache and testdata/roms from this
+// package's directory, where go test runs it.
+var (
+	cacheDir = filepath.Join("..", "..", "testdata", "cache")
+	romsDir  = filepath.Join("..", "..", "testdata", "roms")
+)
 
 // TestROMs runs every Manifest entry as a parallel subtest, named by the
 // entry: go test ./internal/testroms -run TestROMs/nestest runs nestest's.
@@ -50,6 +55,9 @@ func runEntry(t *testing.T, e testroms.Entry) error {
 		return testroms.Status6000(c, e.FrameBudget())
 	case testroms.JudgeZeroPage:
 		return testroms.ZeroPage(c, e.Result, e.FrameBudget())
+	case testroms.JudgeFrameHash:
+		t.Skip("frame-hash judge not built yet (#116)")
+		return nil
 	default:
 		t.Fatalf("unknown judge %d", e.Judge)
 		return nil
@@ -70,12 +78,18 @@ func report(t *testing.T, e testroms.Entry, err error) {
 	}
 }
 
-// readAsset returns a's cached content. It skips t when the file is missing,
-// unless KABLAAM_TESTDATA is "require" (as in scripts/check.sh's full run),
-// where it fails instead.
+// readAsset returns a's content, from testdata/roms if it is Committed and
+// from the cache otherwise. It skips t when a cached file is missing, unless
+// KABLAAM_TESTDATA is "require" (as in scripts/check.sh's full run), where it
+// fails instead. A missing committed file is caught by
+// TestCommittedAssetsMatchPins.
 func readAsset(t *testing.T, a testroms.Asset) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(cacheDir, filepath.FromSlash(a.Path)))
+	dir := cacheDir
+	if a.Committed() {
+		dir = romsDir
+	}
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(a.Path)))
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && os.Getenv("KABLAAM_TESTDATA") == "require":
 		t.Fatalf("%s missing and KABLAAM_TESTDATA=require; run go run ./cmd/fetchtestdata", a.Path)
@@ -85,4 +99,28 @@ func readAsset(t *testing.T, a testroms.Asset) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// TestCommittedAssetsMatchPins checks every Committed asset in the Manifest:
+// it is in testdata/roms, matches its pinned SHA-256, and has a LICENSE
+// file beside it. It reads no ROM through the Core, so it runs under -short.
+func TestCommittedAssetsMatchPins(t *testing.T) {
+	for _, a := range testroms.ManifestAssets() {
+		if !a.Committed() {
+			continue
+		}
+		path := filepath.Join(romsDir, filepath.FromSlash(a.Path))
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("%s: %v", a.Path, err)
+			continue
+		}
+		sum := sha256.Sum256(b)
+		if got := hex.EncodeToString(sum[:]); got != a.SHA256 {
+			t.Errorf("%s: sha256 %s, want %s", a.Path, got, a.SHA256)
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(path), "LICENSE")); err != nil {
+			t.Errorf("%s: no LICENSE beside it: %v", a.Path, err)
+		}
+	}
 }

@@ -40,3 +40,6 @@ testdata/cache/
 
 # Delve debug binaries left by VS Code
 __debug_bin*
+
+# Frames the Test-ROM harness writes as PNGs
+testdata/out/

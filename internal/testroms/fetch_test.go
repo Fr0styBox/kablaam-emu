@@ -2,6 +2,7 @@ package testroms_test
 
 import (
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -206,5 +207,26 @@ func TestFetchAssetsRefusesHashMismatch(t *testing.T) {
 
 	if _, ok := errors.AsType[*testroms.HashMismatchError](err); !ok {
 		t.Fatalf("FetchAssets error = %v, want a *HashMismatchError", err)
+	}
+}
+
+// A committed asset (one with no URL) is already in testdata/roms, so
+// FetchAssets leaves it alone and fetches the rest.
+func TestFetchAssetsSkipsCommitted(t *testing.T) {
+	_, url := serve(t, map[string]string{"/a9.json": ldaBody})
+	committed := testroms.Asset{Path: "suite/committed.nes", SHA256: staFile.SHA256}
+	fetched := testroms.Asset{Path: "suite/a9.json", URL: url + "/a9.json", SHA256: ldaFile.SHA256}
+	dir := t.TempDir()
+
+	got, err := testroms.FetchAssets(t.Context(), http.DefaultClient, []testroms.Asset{committed, fetched}, dir)
+	if err != nil {
+		t.Fatalf("FetchAssets error: %v", err)
+	}
+
+	if want := (testroms.Report{Downloaded: 1, Bytes: int64(len(ldaBody))}); got != want {
+		t.Errorf("FetchAssets report = %+v, want %+v", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "suite", "committed.nes")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("committed asset in the cache: Stat error = %v, want fs.ErrNotExist", err)
 	}
 }
