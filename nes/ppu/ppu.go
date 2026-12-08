@@ -90,6 +90,14 @@ type PPU struct {
 // and reports A12 to. Call it before any $2006 or $2007 access.
 func (p *PPU) Connect(cart Cartridge) { p.cart = cart }
 
+// NMI reports the PPU's NMI output: high while vblank is set and Ctrl enables
+// NMI. It is computed from that state on each call, so enabling NMI during
+// vblank raises it again. The Console turns its rising edge into the CPU's
+// NMI.
+func (p *PPU) NMI() bool {
+	return p.Ctrl&ctrlNMIEnable != 0 && p.VBlank
+}
+
 // Advance runs the PPU for dots Dots, one at a time, so that every event
 // fires on its own Dot even when one call spans many, as an OAM DMA stall
 // does.
@@ -113,6 +121,7 @@ func (p *PPU) Advance(dots int) {
 		// either one; only then does V move by itself.
 		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
 			p.scrollV()
+			p.checkA12()
 		}
 
 		// Move to the next Dot. The wraps use >= so that a position past the
@@ -145,20 +154,11 @@ func (p *PPU) scrollV() {
 	}
 	// Coarse X steps after each tile fetch: this line's tiles end on Dots
 	// 8-256, the next line's first two on Dots 328 and 336.
+
 	if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
 		tilePixel := p.Dot % pixelsPerTile
-		switch tilePixel {
-		case 0:
+		if tilePixel == tilePixel8 {
 			p.incrementCoarseX()
-			if p.A12 {
-				p.A12 = false
-				p.cart.A12(false, p.Dots)
-			}
-		case 4:
-			if p.Ctrl&ctrlBackgroundTileSelect != 0 {
-				p.A12 = true
-				p.cart.A12(true, p.Dots)
-			}
 		}
 	}
 	if p.Dot == yIncrementDot {
@@ -217,11 +217,26 @@ func (p *PPU) incrementCoarseX() {
 		p.V++
 	}
 }
+func (p *PPU) checkA12() {
+	if p.Scanline >= visibleScanlines && p.Scanline < preRenderLine {
+		return
+	}
+	if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
+		tilePixel := p.Dot % pixelsPerTile
+		switch tilePixel {
+		case tilePixel8:
+			p.setLevelReportChange(false)
+		case tilePixel4:
+			if p.Ctrl&ctrlBackgroundTileSelect != 0 {
+				p.setLevelReportChange(true)
+			}
+		}
+	}
+}
 
-// NMI reports the PPU's NMI output: high while vblank is set and Ctrl enables
-// NMI. It is computed from that state on each call, so enabling NMI during
-// vblank raises it again. The Console turns its rising edge into the CPU's
-// NMI.
-func (p *PPU) NMI() bool {
-	return p.Ctrl&ctrlNMIEnable != 0 && p.VBlank
+func (p *PPU) setLevelReportChange(newA12 bool) {
+	if p.A12 != newA12 {
+		p.A12 = newA12
+		p.cart.A12(newA12, p.Dots)
+	}
 }

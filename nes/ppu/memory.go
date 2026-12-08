@@ -147,7 +147,6 @@ func (p *PPU) reportA12(oldV uint16) {
 	a12End := p.V & vramA12
 	if a12End != a12Start {
 		newA12 := a12End != 0
-		p.cart.A12(newA12, p.Dots)
-		p.A12 = newA12
+		p.setLevelReportChange(newA12)
 	}
 }
