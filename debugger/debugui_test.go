@@ -34,7 +34,7 @@ func TestUpdateWithEveryPanelOpenLeavesTheConsoleAlone(t *testing.T) {
 	}
 }
 
-func TestUpdateWithoutAConsole(t *testing.T) {
+func TestUpdateWithoutAConsoleReturnsNil(t *testing.T) {
 	// A ROM that didn't load leaves the Frontend with no Console; the control
 	// window still works, and the panels have nothing to show.
 	d := debugger.Debugger{Controls: true, CPU: true, PPU: true, Palette: true, OAM: true}

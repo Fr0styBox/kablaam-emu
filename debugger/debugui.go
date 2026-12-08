@@ -19,7 +19,7 @@ const ToggleKey = ebiten.KeyF1
 var (
 	controlBounds = image.Rect(8, 8, 168, 136)
 	cpuBounds     = image.Rect(8, 144, 208, 248)
-	ppuBounds     = image.Rect(8, 256, 368, 392)
+	ppuBounds     = image.Rect(8, 256, 408, 424)
 	paletteBounds = image.Rect(376, 8, 760, 104)
 	oamBounds     = image.Rect(456, 112, 760, 712)
 )
@@ -79,18 +79,10 @@ func (d *Debugger) layout(ctx *debugui.Context, console *nes.Console) {
 		return
 	}
 	if d.CPU {
-		ctx.Window("CPU", cpuBounds, func(debugui.ContainerLayout) {
-			for _, line := range CPULines(console.CPU, console.Cycles) {
-				ctx.Text(line)
-			}
-		})
+		textWindow(ctx, "CPU", cpuBounds, CPULines(&console.CPU, console.Cycles))
 	}
 	if d.PPU {
-		ctx.Window("PPU", ppuBounds, func(debugui.ContainerLayout) {
-			for _, line := range PPULines(&console.PPU) {
-				ctx.Text(line)
-			}
-		})
+		textWindow(ctx, "PPU", ppuBounds, PPULines(&console.PPU))
 	}
 	if d.Palette {
 		ctx.Window("Palette", paletteBounds, func(debugui.ContainerLayout) {
@@ -98,12 +90,21 @@ func (d *Debugger) layout(ctx *debugui.Context, console *nes.Console) {
 		})
 	}
 	if d.OAM {
-		ctx.Window("OAM", oamBounds, func(debugui.ContainerLayout) {
-			for _, row := range OAMRows(&console.PPU) {
-				ctx.Text(row)
+		textWindow(ctx, "OAM", oamBounds, OAMRows(&console.PPU))
+	}
+}
+
+// textWindow lays out a panel that is only lines of text. debugui names a
+// window by where Window is called from, which is the same line here for
+// every panel, so each one gets its own ID scope, named by its title.
+func textWindow(ctx *debugui.Context, title string, bounds image.Rectangle, lines []string) {
+	ctx.IDScope(title, func() {
+		ctx.Window(title, bounds, func(debugui.ContainerLayout) {
+			for _, line := range lines {
+				ctx.Text(line)
 			}
 		})
-	}
+	})
 }
 
 // swatchGrid lays out the swatches as filled squares, swatchColumns to a row,

@@ -42,7 +42,7 @@ func TestCPULines(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := debugger.CPULines(tt.cpu, tt.cycles)
+			got := debugger.CPULines(&tt.cpu, tt.cycles)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("CPULines() =\n%q\nwant\n%q", got, tt.want)
 			}
@@ -65,12 +65,15 @@ func TestPPULines(t *testing.T) {
 				"BG patterns $0000  Sprites $0000 8x8",
 				"Mask $00  BG off, left off  Sprites off, left off",
 				"Greyscale off  Emphasis ---",
-				"V $0000  T $0000  X 0  W 0",
+				"V $0000  NT 0  coarse X 0 Y 0  fine Y 0",
+				"T $0000  NT 0  coarse X 0 Y 0  fine Y 0",
+				"X 0  W 0",
 			},
 		},
 		{
 			// Ctrl bit 6 (EXT) does nothing on the NES, so the raw byte is
-			// its only trace.
+			// its only trace. 8x16 sprites ignore bit 3: each tile number's
+			// bit 0 picks their pattern table.
 			name: "every bit set",
 			ppu: ppu.PPU{
 				Scanline: 241, Dot: 1, Frame: 60,
@@ -80,10 +83,27 @@ func TestPPULines(t *testing.T) {
 			want: []string{
 				"Scanline 241  Dot 1  Frame 60",
 				"Ctrl $FF  NMI on  Nametable $2C00  V += 32",
-				"BG patterns $1000  Sprites $1000 8x16",
+				"BG patterns $1000  Sprites 8x16, tile bit 0 picks patterns",
 				"Mask $FF  BG on, left on  Sprites on, left on",
 				"Greyscale on  Emphasis RGB",
-				"V $7FFF  T $23C0  X 7  W 1",
+				"V $7FFF  NT 3  coarse X 31 Y 31  fine Y 7",
+				"T $23C0  NT 0  coarse X 0 Y 30  fine Y 2", // the attribute table's address
+				"X 7  W 1",
+			},
+		},
+		{
+			// 8x8 sprites take their patterns from bit 3.
+			name: "8x8 sprites at $1000",
+			ppu:  ppu.PPU{Ctrl: 0x08, V: 0x1065, T: 0x0800},
+			want: []string{
+				"Scanline 0  Dot 0  Frame 0",
+				"Ctrl $08  NMI off  Nametable $2000  V += 1",
+				"BG patterns $0000  Sprites $1000 8x8",
+				"Mask $00  BG off, left off  Sprites off, left off",
+				"Greyscale off  Emphasis ---",
+				"V $1065  NT 0  coarse X 5 Y 3  fine Y 1",
+				"T $0800  NT 2  coarse X 0 Y 0  fine Y 0",
+				"X 0  W 0",
 			},
 		},
 		{
@@ -101,7 +121,9 @@ func TestPPULines(t *testing.T) {
 				"BG patterns $1000  Sprites $0000 8x8",
 				"Mask $4A  BG on, left on  Sprites off, left off",
 				"Greyscale off  Emphasis -G-",
-				"V $0400  T $0400  X 3  W 0",
+				"V $0400  NT 1  coarse X 0 Y 0  fine Y 0",
+				"T $0400  NT 1  coarse X 0 Y 0  fine Y 0",
+				"X 3  W 0",
 			},
 		},
 	}
@@ -124,27 +146,35 @@ func TestSwatches(t *testing.T) {
 	// Entry 16 is sprite palette 0's colour 0, which shares the backdrop's
 	// byte, so whatever sits in its own slot is never read.
 	p.Palette[16] = 0x30
+	// Palette RAM holds 6 bits. Bits 6-7 of a byte must not be read as the
+	// frame buffer's emphasis bits, which would dim the swatch.
+	p.Palette[3] = 0xF0 // colour $30 with bits 6-7 set
 
 	got := debugger.Swatches(&p)
 
 	black := color.RGBA{0x00, 0x00, 0x00, 0xFF}
+	white := color.RGBA{0xFF, 0xFE, 0xFF, 0xFF}
 	grey := color.RGBA{0x66, 0x66, 0x66, 0xFF} // colour $00, what untouched entries hold
 	tests := []struct {
+		name  string
 		entry int
 		want  debugger.Swatch
 	}{
-		{0, debugger.Swatch{Value: 0x0F, RGBA: black}},
-		{1, debugger.Swatch{Value: 0x30, RGBA: color.RGBA{0xFF, 0xFE, 0xFF, 0xFF}}},
-		{2, debugger.Swatch{Value: 0x00, RGBA: grey}},
-		{5, debugger.Swatch{Value: 0x16, RGBA: color.RGBA{0xB5, 0x31, 0x20, 0xFF}}},
-		{16, debugger.Swatch{Value: 0x0F, RGBA: black}},
-		{17, debugger.Swatch{Value: 0x2A, RGBA: color.RGBA{0x5C, 0xE4, 0x30, 0xFF}}},
-		{31, debugger.Swatch{Value: 0x00, RGBA: grey}},
+		{"backdrop", 0, debugger.Swatch{Value: 0x0F, RGBA: black}},
+		{"background colour", 1, debugger.Swatch{Value: 0x30, RGBA: white}},
+		{"untouched entry", 2, debugger.Swatch{Value: 0x00, RGBA: grey}},
+		{"bits above the colour ignored", 3, debugger.Swatch{Value: 0x30, RGBA: white}},
+		{"second background palette", 5, debugger.Swatch{Value: 0x16, RGBA: color.RGBA{0xB5, 0x31, 0x20, 0xFF}}},
+		{"sprite colour 0 shows the backdrop", 16, debugger.Swatch{Value: 0x0F, RGBA: black}},
+		{"sprite colour", 17, debugger.Swatch{Value: 0x2A, RGBA: color.RGBA{0x5C, 0xE4, 0x30, 0xFF}}},
+		{"last entry", 31, debugger.Swatch{Value: 0x00, RGBA: grey}},
 	}
 	for _, tt := range tests {
-		if got[tt.entry] != tt.want {
-			t.Errorf("Swatches()[%d] = %+v, want %+v", tt.entry, got[tt.entry], tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			if got[tt.entry] != tt.want {
+				t.Errorf("Swatches()[%d] = %+v, want %+v", tt.entry, got[tt.entry], tt.want)
+			}
+		})
 	}
 }
 
@@ -159,30 +189,19 @@ func TestOAMRows(t *testing.T) {
 		t.Fatalf("len(OAMRows()) = %d, want 64, one per sprite", len(got))
 	}
 	tests := []struct {
+		name   string
 		sprite int
 		want   string
 	}{
-		{0, " 0  Y $10  Tile $A2  Attr $03  X $50"},
-		{1, " 1  Y $00  Tile $00  Attr $00  X $00"},
-		{63, "63  Y $EF  Tile $FF  Attr $E3  X $F8"},
+		{"first sprite", 0, " 0  Y $10  Tile $A2  Attr $03  X $50"},
+		{"untouched sprite", 1, " 1  Y $00  Tile $00  Attr $00  X $00"},
+		{"last sprite", 63, "63  Y $EF  Tile $FF  Attr $E3  X $F8"},
 	}
 	for _, tt := range tests {
-		if got[tt.sprite] != tt.want {
-			t.Errorf("OAMRows()[%d] = %q, want %q", tt.sprite, got[tt.sprite], tt.want)
-		}
-	}
-}
-
-func TestSwatchesIgnoreBitsAboveTheColour(t *testing.T) {
-	// Palette RAM holds 6 bits. Bits 6-7 of a byte must not be read as the
-	// frame buffer's emphasis bits, which would dim the swatch.
-	var p ppu.PPU
-	p.Palette[3] = 0xF0 // colour $30 with bits 6-7 set
-
-	got := debugger.Swatches(&p)[3]
-
-	want := debugger.Swatch{Value: 0x30, RGBA: color.RGBA{0xFF, 0xFE, 0xFF, 0xFF}}
-	if got != want {
-		t.Errorf("Swatches()[3] = %+v, want %+v", got, want)
+		t.Run(tt.name, func(t *testing.T) {
+			if got[tt.sprite] != tt.want {
+				t.Errorf("OAMRows()[%d] = %q, want %q", tt.sprite, got[tt.sprite], tt.want)
+			}
+		})
 	}
 }
