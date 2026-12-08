@@ -291,7 +291,7 @@ func TestPPUADDR(t *testing.T) {
 			// bits set and cleared both show; bit 14 starts set and must
 			// clear; the low byte $A5 must stay.
 			name:  "first write stores bits 0-5 in T bits 8-13, clears T bit 14, and sets w",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, V: 0x1234, T: 0x4AA5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, V: 0x1234, A12: true, T: 0x4AA5, X: 4, ReadBuffer: 0x56},
 			reg:   6,
 			v:     0xF5,
 			want: func(p *ppu.PPU) {
@@ -305,7 +305,7 @@ func TestPPUADDR(t *testing.T) {
 			// no byte with the result. V bit 12 is set before and after,
 			// so A12 doesn't change.
 			name:  "second write stores the byte in T's low byte, copies T to V, and clears w",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3BCD, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3BCD, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			reg:   6,
 			v:     0x5A,
 			want: func(p *ppu.PPU) {
@@ -324,6 +324,7 @@ func TestPPUADDR(t *testing.T) {
 				p.T = 0x155A
 				p.V = 0x155A
 				p.W = false
+				p.A12 = true
 			},
 			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 1, true, 5000 },
 		},
@@ -332,7 +333,7 @@ func TestPPUADDR(t *testing.T) {
 			// fake starts with a high report on record, so a call that
 			// leaves A12High alone still fails.
 			name:  "second write that clears V bit 12 reports A12 low with Dots",
-			start: ppu.PPU{Dots: 7777, W: true, V: 0x1BCD, T: 0x05A5},
+			start: ppu.PPU{Dots: 7777, W: true, V: 0x1BCD, A12: true, T: 0x05A5},
 			cart:  fakeCartridge{A12Calls: 3, A12High: true, A12Dots: 1234},
 			reg:   6,
 			v:     0x5A,
@@ -340,6 +341,7 @@ func TestPPUADDR(t *testing.T) {
 				p.T = 0x055A
 				p.V = 0x055A
 				p.W = false
+				p.A12 = false
 			},
 			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 4, false, 7777 },
 		},
@@ -360,7 +362,7 @@ func TestPPUADDR(t *testing.T) {
 			// V goes from $1BCD to $155A: bit 12 stays set, so there is no
 			// change to report.
 			name:  "second write that leaves V bit 12 high reports nothing",
-			start: ppu.PPU{Dots: 2468, W: true, V: 0x1BCD, T: 0x15A5},
+			start: ppu.PPU{Dots: 2468, W: true, V: 0x1BCD, A12: true, T: 0x15A5},
 			reg:   6,
 			v:     0x5A,
 			want: func(p *ppu.PPU) {
@@ -380,7 +382,7 @@ func TestPPUADDR(t *testing.T) {
 			// checked here. W starts set: unlike a $2002 read, this read
 			// must not reset it.
 			name:  "reading register 6 changes nothing",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2BCD, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2BCD, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			reg:   6,
 			want:  func(p *ppu.PPU) {},
 		},
@@ -396,7 +398,7 @@ func TestPPUDATA(t *testing.T) {
 			// CHR $0123 starts at $00, so the write must reach the
 			// cartridge at exactly that address.
 			name:     "writing at V $0123 writes CHR $0123 and adds 1 to V",
-			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start:    ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			reg:      7,
 			v:        0xA7,
 			want:     func(p *ppu.PPU) { p.V = 0x0124 },
@@ -406,7 +408,7 @@ func TestPPUDATA(t *testing.T) {
 			// Ctrl $16 is $12, as in the row above, plus bit 2: the
 			// increment goes from 1 to 32, across a row of nametable tiles.
 			name:     "writing with Ctrl bit 2 set adds 32 to V",
-			start:    ppu.PPU{Ctrl: 0x16, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start:    ppu.PPU{Scanline: 241, Ctrl: 0x16, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			reg:      7,
 			v:        0xA7,
 			want:     func(p *ppu.PPU) { p.V = 0x0143 },
@@ -419,7 +421,7 @@ func TestPPUDATA(t *testing.T) {
 			start:    ppu.PPU{Dots: 4242, V: 0x0FFF},
 			reg:      7,
 			v:        0x9A,
-			want:     func(p *ppu.PPU) { p.V = 0x1000 },
+			want:     func(p *ppu.PPU) { p.V, p.A12 = 0x1000, true },
 			wantCart: func(c *fakeCartridge) { c.CHR[0x0FFF], c.A12Calls, c.A12High, c.A12Dots = 0x9A, 1, true, 4242 },
 		},
 		{
@@ -429,14 +431,14 @@ func TestPPUDATA(t *testing.T) {
 			start:    ppu.PPU{Dots: 6060, Ctrl: 0x04, V: 0x0FF0},
 			reg:      7,
 			v:        0x3C,
-			want:     func(p *ppu.PPU) { p.V = 0x1010 },
+			want:     func(p *ppu.PPU) { p.V, p.A12 = 0x1010, true },
 			wantCart: func(c *fakeCartridge) { c.CHR[0x0FF0], c.A12Calls, c.A12High, c.A12Dots = 0x3C, 1, true, 6060 },
 		},
 		{
 			// Horizontal mirroring shares $2000 and $2400: both are the
 			// first 1 KiB of Nametables. The cartridge must not change.
 			name:  "writing at V $2412 with horizontal mirroring stores Nametables $012",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0xA7,
@@ -448,7 +450,7 @@ func TestPPUDATA(t *testing.T) {
 		{
 			// Horizontal: $2800 and $2C00 are the second 1 KiB.
 			name:  "writing at V $2812 with horizontal mirroring stores Nametables $412",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0xA7,
@@ -461,7 +463,7 @@ func TestPPUDATA(t *testing.T) {
 			// Vertical: $2000 and $2800 are the first 1 KiB, $2400 and
 			// $2C00 the second.
 			name:  "writing at V $2412 with vertical mirroring stores Nametables $412",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Vertical},
 			reg:   7,
 			v:     0xA7,
@@ -472,7 +474,7 @@ func TestPPUDATA(t *testing.T) {
 		},
 		{
 			name:  "writing at V $2812 with vertical mirroring stores Nametables $012",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Vertical},
 			reg:   7,
 			v:     0xA7,
@@ -485,7 +487,7 @@ func TestPPUDATA(t *testing.T) {
 			// $3000-$3EFF mirrors $2000-$2EFF, so $3812 is $2812: with
 			// horizontal mirroring, the second 1 KiB.
 			name:  "writing at V $3812 mirrors $2812",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3812, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3812, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0xA7,
@@ -497,7 +499,7 @@ func TestPPUDATA(t *testing.T) {
 		{
 			// $3412 is $2412: with horizontal mirroring, the first 1 KiB.
 			name:  "writing at V $3412 with horizontal mirroring mirrors $2412",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3412, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0xA7,
@@ -510,7 +512,7 @@ func TestPPUDATA(t *testing.T) {
 			// $3000 is the first address of the mirror, and is $2000: with
 			// horizontal mirroring, the start of the first 1 KiB.
 			name:  "writing at V $3000 with horizontal mirroring stores Nametables $000",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3000, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3000, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0xA7,
@@ -524,7 +526,7 @@ func TestPPUDATA(t *testing.T) {
 			// it: $4123 is $0123. V itself keeps bit 14; incrementing V
 			// past $3FFF gets there.
 			name:     "writing at V $4123 writes CHR $0123",
-			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x4123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start:    ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x4123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			reg:      7,
 			v:        0xA7,
 			want:     func(p *ppu.PPU) { p.V = 0x4124 },
@@ -534,7 +536,7 @@ func TestPPUDATA(t *testing.T) {
 			// Dropping bit 14 makes $6412 $2412, a nametable address: with
 			// horizontal mirroring, the first 1 KiB.
 			name:  "writing at V $6412 with horizontal mirroring stores Nametables $012",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x6412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x6412, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0xA7,
@@ -550,7 +552,7 @@ func TestPPUDATA(t *testing.T) {
 			// under $3F05 stays as it was, which the whole-struct compare
 			// checks.
 			name:  "writing at V $3F05 stores Palette $05 and adds 1 to V",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F05, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x05: 0x15}},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F05, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x05: 0x15}},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0x2A,
@@ -565,7 +567,7 @@ func TestPPUDATA(t *testing.T) {
 			// 1, 3 and 5, the opposite of the row above. Entry $1E also needs
 			// index bit 4, so a 4-bit index fails.
 			name:  "writing $D5 at V $3F1E stores $15, only bits 0-5",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1E, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x1E: 0x2A}},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1E, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x1E: 0x2A}},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0xD5,
@@ -578,7 +580,7 @@ func TestPPUDATA(t *testing.T) {
 			// The 32 bytes repeat up to $3FFF, so $3FF7 is entry $17. $17
 			// isn't one of the entries $3F10-$3F1C share with $3F00-$3F0C.
 			name:  "writing at V $3FF7 mirrors $3F17",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3FF7, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x17: 0x03}},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3FF7, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x17: 0x03}},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0x2C,
@@ -591,7 +593,7 @@ func TestPPUDATA(t *testing.T) {
 			// $3F10 is the same byte as $3F00, so the write lands in entry
 			// $00. Entry $10 starts with its own value, which must stay.
 			name:  "writing at V $3F10 stores Palette $00",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F10, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x00: 0x0F, 0x10: 0x21}},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F10, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x00: 0x0F, 0x10: 0x21}},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0x31,
@@ -604,7 +606,7 @@ func TestPPUDATA(t *testing.T) {
 			// $3F1C is the same byte as $3F0C, so a case for $3F10 alone
 			// fails here.
 			name:  "writing at V $3F1C stores Palette $0C",
-			start: ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1C, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x0C: 0x1A, 0x1C: 0x07}},
+			start: ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1C, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56, Palette: [32]byte{0x0C: 0x1A, 0x1C: 0x07}},
 			cart:  fakeCartridge{Mirror: ppu.Horizontal},
 			reg:   7,
 			v:     0x26,
@@ -624,7 +626,7 @@ func TestPPUDATA(t *testing.T) {
 			// fetches the byte at V, $C3, for the next one.
 			name: "reading returns the buffer and loads the buffer from the nametable byte at V, adding 1 to V",
 			start: ppu.PPU{
-				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56,
 				Nametables: [2048]byte{0x012: 0xC3},
 			},
 			cart:     fakeCartridge{Mirror: ppu.Horizontal},
@@ -638,7 +640,7 @@ func TestPPUDATA(t *testing.T) {
 		},
 		{
 			name:     "reading at V $0123 loads the buffer from CHR $0123",
-			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start:    ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x0123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:     fakeCartridge{CHR: [0x2000]byte{0x0123: 0xC3}},
 			reg:      7,
 			bits:     0xFF,
@@ -651,7 +653,7 @@ func TestPPUDATA(t *testing.T) {
 		{
 			name: "reading with Ctrl bit 2 set adds 32 to V",
 			start: ppu.PPU{
-				Ctrl: 0x16, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Scanline: 241, Ctrl: 0x16, Mask: 0x34, VBlank: true, W: true, V: 0x2412, T: 0x35A5, X: 4, ReadBuffer: 0x56,
 				Nametables: [2048]byte{0x012: 0xC3},
 			},
 			cart:     fakeCartridge{Mirror: ppu.Horizontal},
@@ -668,7 +670,7 @@ func TestPPUDATA(t *testing.T) {
 			// $2000: bit 12 falls, so A12 goes low. The fake starts with a
 			// high report on record, as A12 would be at V $1FFF.
 			name:     "reading at V $1FFF reports A12 low as V steps to $2000",
-			start:    ppu.PPU{Dots: 9090, V: 0x1FFF, ReadBuffer: 0x56},
+			start:    ppu.PPU{Dots: 9090, V: 0x1FFF, A12: true, ReadBuffer: 0x56},
 			cart:     fakeCartridge{CHR: [0x2000]byte{0x1FFF: 0xE1}, A12Calls: 2, A12High: true, A12Dots: 8080},
 			reg:      7,
 			bits:     0xFF,
@@ -676,6 +678,7 @@ func TestPPUDATA(t *testing.T) {
 			want: func(p *ppu.PPU) {
 				p.ReadBuffer = 0xE1
 				p.V = 0x2000
+				p.A12 = false
 			},
 			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 3, false, 9090 },
 		},
@@ -683,7 +686,7 @@ func TestPPUDATA(t *testing.T) {
 			// V goes from $1234 to $1235: bit 12 stays set, so there is no
 			// change to report.
 			name:     "reading at V $1234 reports nothing as V steps to $1235",
-			start:    ppu.PPU{Dots: 3131, V: 0x1234, ReadBuffer: 0x56},
+			start:    ppu.PPU{Dots: 3131, V: 0x1234, A12: true, ReadBuffer: 0x56},
 			cart:     fakeCartridge{CHR: [0x2000]byte{0x1234: 0x4B}},
 			reg:      7,
 			bits:     0xFF,
@@ -701,7 +704,7 @@ func TestPPUDATA(t *testing.T) {
 			// are open bus, a Landmark, so only bits 0-5 are checked.
 			name: "reading at V $3F05 returns Palette $05 at once and loads the buffer from the nametable byte at V $2F05, adding 1 to V",
 			start: ppu.PPU{
-				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F05, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F05, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56,
 				Nametables: [2048]byte{0x705: 0xC3},
 				Palette:    [32]byte{0x05: 0x2B},
 			},
@@ -720,7 +723,7 @@ func TestPPUDATA(t *testing.T) {
 			// Nametables $71C.
 			name: "reading at V $3F1C returns Palette $0C",
 			start: ppu.PPU{
-				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1C, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3F1C, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56,
 				Nametables: [2048]byte{0x71C: 0x9E},
 				Palette:    [32]byte{0x0C: 0x1B, 0x1C: 0x2D},
 			},
@@ -738,7 +741,7 @@ func TestPPUDATA(t *testing.T) {
 			// buffer takes $2FF7, Nametables $7F7.
 			name: "reading at V $3FF7 returns Palette $17",
 			start: ppu.PPU{
-				Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3FF7, T: 0x35A5, X: 4, ReadBuffer: 0x56,
+				Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x3FF7, A12: true, T: 0x35A5, X: 4, ReadBuffer: 0x56,
 				Nametables: [2048]byte{0x7F7: 0x4D},
 				Palette:    [32]byte{0x17: 0x39},
 			},
@@ -755,7 +758,7 @@ func TestPPUDATA(t *testing.T) {
 			// V bit 14 doesn't reach memory, so $4123 is CHR $0123, not
 			// palette RAM: the read is buffered like any CHR read.
 			name:     "reading at V $4123 is buffered, as at $0123",
-			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x4123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
+			start:    ppu.PPU{Scanline: 241, Ctrl: 0x12, Mask: 0x34, VBlank: true, W: true, V: 0x4123, T: 0x35A5, X: 4, ReadBuffer: 0x56},
 			cart:     fakeCartridge{CHR: [0x2000]byte{0x0123: 0xC3}},
 			reg:      7,
 			bits:     0xFF,

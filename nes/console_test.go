@@ -455,6 +455,7 @@ func TestPPUCartridge(t *testing.T) {
 				c.Cycles = 4
 				c.PPU.W = false
 				c.PPU.T, c.PPU.V = 0x1023, 0x1023
+				c.PPU.A12 = true
 				c.PPU.Dot, c.PPU.Dots = 12, 1012
 			},
 			cycles: 4,
