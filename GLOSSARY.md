@@ -52,6 +52,10 @@ _Avoid_: playtest, smoke test
 A recorded sequence of player inputs, power cycles and resets that reproduces a session on the Core from power-on, without a player.
 _Avoid_: movie, TAS, demo
 
+**Story note**:
+A per-milestone record of the human side of the build (firsts, hard parts, insights, Go learned, quotes), kept for a narrated video after v1. Drafted by the agent at Gate close, finished by the author.
+_Avoid_: journal, diary, devlog
+
 ### Time
 
 **CPU cycle**:

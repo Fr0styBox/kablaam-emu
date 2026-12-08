@@ -26,6 +26,7 @@ Tooling issues (`ready-for-agent`: the agent writes code and tests): see `docs/a
 Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.
 Game acceptance checks (routes, Replays, ROM dumps): see `docs/agents/game-acceptance-checks.md`.
 Starting or closing a milestone (Units of work, the Gate issue, Tooling issues, Gate close): see `docs/agents/milestone-kickoff.md`.
+Story notes (one per milestone, plus footage of firsts, for a video after v1): see `docs/story/README.md`.
 
 ### Teaching Go
 
