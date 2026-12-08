@@ -78,6 +78,52 @@ func TestAdvance(t *testing.T) {
 	}
 }
 
+// TestOddFrameSkip pins the odd-frame Dot skip: on an odd Frame, while
+// rendering is on, the pre-render line skips Dot 339, so that Frame is one
+// Dot short. Frame counts completed Frames, so Frame 0 is even.
+func TestOddFrameSkip(t *testing.T) {
+	tests := []advanceTest{
+		{
+			// One Dot runs (Dot 338), so Dots grows by 1, not 2.
+			name:  "on an odd Frame with the background on, one Dot from Scanline 261 Dot 338 moves to Dot 340",
+			start: ppu.PPU{Scanline: 261, Dot: 338, Frame: 5, Mask: 0x08},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot = 340 },
+		},
+		{
+			// Three Dots run (337, 338, 340): one CPU cycle's worth, crossing
+			// both the skip and the Frame wrap.
+			name:  "on an odd Frame with only sprites on, three Dots from Scanline 261 Dot 337 move to Scanline 0 Dot 0 of the next Frame",
+			start: ppu.PPU{Scanline: 261, Dot: 337, Frame: 7, Mask: 0x10},
+			dots:  3,
+			want:  func(p *ppu.PPU) { p.Scanline, p.Dot, p.Frame = 0, 0, 8 },
+		},
+		{
+			name:  "on an even Frame with rendering on, three Dots from Scanline 261 Dot 337 move to Dot 340",
+			start: ppu.PPU{Scanline: 261, Dot: 337, Frame: 6, Mask: 0x18},
+			dots:  3,
+			want:  func(p *ppu.PPU) { p.Dot = 340 },
+		},
+		{
+			// $E7 sets every Mask bit but the two rendering bits, so a skip
+			// gated on Mask being non-zero fails.
+			name:  "on an odd Frame with rendering off, one Dot from Scanline 261 Dot 338 moves to Dot 339",
+			start: ppu.PPU{Scanline: 261, Dot: 338, Frame: 5, Mask: 0xE7},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot = 339 },
+		},
+		{
+			name:  "on an odd Frame with rendering on, one Dot from Scanline 260 Dot 338 moves to Dot 339",
+			start: ppu.PPU{Scanline: 260, Dot: 338, Frame: 5, Mask: 0x08},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot = 339 },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })
+	}
+}
+
 func TestVBlank(t *testing.T) {
 	tests := []advanceTest{
 		{
