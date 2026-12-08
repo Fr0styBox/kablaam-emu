@@ -33,6 +33,9 @@ const (
 	verticalCopyRangeEnd   = 304
 	prefetchRangeStart     = 321 // the ends of the next line's first two tile fetches (Dots 321-336)
 	prefetchRangeEnd       = 336
+
+	tileGroup4thDot = 4
+	tileGroup8thDot = 0
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -156,9 +159,8 @@ func (p *PPU) scrollV() {
 
 	// Coarse X steps after each tile fetch: this line's tiles end on Dots
 	// 8-256, the next line's first two on Dots 328 and 336.
-	if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
-		tilePixel := p.Dot % pixelsPerTile
-		if tilePixel == tileGroup8thDot {
+	if p.inFetchGroup() {
+		if p.Dot%pixelsPerTile == tileGroup8thDot {
 			p.incrementCoarseX()
 		}
 	}
@@ -173,6 +175,10 @@ func (p *PPU) scrollV() {
 	if p.Dot >= verticalCopyRangeStart && p.Dot <= verticalCopyRangeEnd && p.Scanline == preRenderLine {
 		p.copyFromT(vramVerticalBits)
 	}
+}
+
+func (p *PPU) inFetchGroup() bool {
+	return (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd)
 }
 
 func (p *PPU) isFetching() bool {
@@ -226,30 +232,30 @@ func (p *PPU) incrementCoarseX() {
 func (p *PPU) checkA12() {
 	if p.Scanline == visibleScanlines {
 		if p.Dot == 0 {
-			p.setLevelReportChange(p.V&vramA12 != 0)
+			p.setA12(p.V&vramA12 != 0)
 		}
 		return
 	}
 
 	if p.isFetching() {
-		if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
+		if p.inFetchGroup() {
 			tilePixel := p.Dot % pixelsPerTile
 			switch tilePixel {
 			case tileGroup8thDot:
-				p.setLevelReportChange(false)
+				p.setA12(false)
 			case tileGroup4thDot:
 				if p.Ctrl&ctrlBackgroundTileSelect != 0 {
-					p.setLevelReportChange(true)
+					p.setA12(true)
 				}
 			}
 		}
 		if p.Scanline == preRenderLine && p.Dot == 0 {
-			p.setLevelReportChange(false)
+			p.setA12(false)
 		}
 	}
 }
 
-func (p *PPU) setLevelReportChange(newA12 bool) {
+func (p *PPU) setA12(newA12 bool) {
 	if p.A12 != newA12 {
 		p.A12 = newA12
 		p.cart.A12(newA12, p.Dots)

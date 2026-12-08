@@ -136,7 +136,7 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
 			if !p.isFetching() {
-				p.setLevelReportChange(p.V&vramA12 != 0)
+				p.setA12(p.V&vramA12 != 0)
 			}
 		} else {
 			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
@@ -158,5 +158,5 @@ func (p *PPU) incrementV() {
 		step = tilesPerLine
 	}
 	p.V += step
-	p.setLevelReportChange(p.V&vramA12 != 0)
+	p.setA12(p.V&vramA12 != 0)
 }
