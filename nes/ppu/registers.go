@@ -136,7 +136,7 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 			oldV := p.V
 			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
-			if !p.renderingOn() || (p.Scanline >= visibleScanlines && p.Scanline < preRenderLine) {
+			if !p.isFetching() {
 				p.reportA12(oldV)
 			}
 		} else {
