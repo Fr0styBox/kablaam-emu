@@ -117,11 +117,19 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
+		if p.Scanline == visibleScanlines && p.Dot == 0 {
+			p.setLevelReportChange(p.V&vramA12 != 0)
+		}
+
 		// Rendering is on when Mask shows the background or the sprites,
 		// either one; only then does V move by itself.
 		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
 			p.scrollV()
 			p.checkA12()
+		}
+
+		if p.Scanline == preRenderLine && p.Dot == 0 && p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
+			p.setLevelReportChange(false)
 		}
 
 		// Move to the next Dot. The wraps use >= so that a position past the
@@ -154,10 +162,9 @@ func (p *PPU) scrollV() {
 	}
 	// Coarse X steps after each tile fetch: this line's tiles end on Dots
 	// 8-256, the next line's first two on Dots 328 and 336.
-
 	if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
 		tilePixel := p.Dot % pixelsPerTile
-		if tilePixel == tilePixel8 {
+		if tilePixel == tileGroup8thDot {
 			p.incrementCoarseX()
 		}
 	}
@@ -217,6 +224,7 @@ func (p *PPU) incrementCoarseX() {
 		p.V++
 	}
 }
+
 func (p *PPU) checkA12() {
 	if p.Scanline >= visibleScanlines && p.Scanline < preRenderLine {
 		return
@@ -224,9 +232,9 @@ func (p *PPU) checkA12() {
 	if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
 		tilePixel := p.Dot % pixelsPerTile
 		switch tilePixel {
-		case tilePixel8:
+		case tileGroup8thDot:
 			p.setLevelReportChange(false)
-		case tilePixel4:
+		case tileGroup4thDot:
 			if p.Ctrl&ctrlBackgroundTileSelect != 0 {
 				p.setLevelReportChange(true)
 			}

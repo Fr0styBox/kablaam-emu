@@ -244,6 +244,72 @@ func TestBackgroundA12(t *testing.T) {
 				p.V = 0x1400
 			},
 		},
+		{
+			// Scanline 239's last Dot is still fetching, and A12 is low
+			// there. On Scanline 240 the fetches stop and A12 is V bit 12
+			// again: set in V $1000 (fine Y 1), so A12 rises on Dot 0, the
+			// 2nd Dot run (Dots 160001).
+			name: "entering Scanline 240 with V bit 12 set reports A12 high on its Dot 0",
+			start: ppu.PPU{
+				Scanline: 239,
+				Dot:      340,
+				Dots:     160000,
+				Ctrl:     ctrlBackground1000,
+				Mask:     maskBackground,
+				V:        0x1000,
+			},
+			dots: 2,
+			want: func(p *ppu.PPU) {
+				p.Scanline, p.Dot = 240, 1
+				p.A12 = true
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 1, true, 160001 },
+		},
+		{
+			// Row 13 the other way round: through vblank A12 is V bit 12,
+			// high in V $1000, and the cartridge has that rise on record.
+			// The pre-render line fetches, and its Dot 0 falls between
+			// groups, so A12 drops there, the 2nd Dot run (Dots 170001).
+			name: "entering the pre-render line with A12 high reports A12 low on its Dot 0",
+			start: ppu.PPU{
+				Scanline: 260,
+				Dot:      340,
+				Dots:     170000,
+				VBlank:   true,
+				Ctrl:     ctrlBackground1000,
+				Mask:     maskBackground,
+				V:        0x1000,
+				A12:      true,
+			},
+			cart: fakeCartridge{A12Calls: 5, A12High: true, A12Dots: 150000},
+			dots: 2,
+			want: func(p *ppu.PPU) {
+				p.Scanline, p.Dot = 261, 1
+				p.A12 = false
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 6, false, 170001 },
+		},
+		{
+			// Row 14 with rendering off: the pre-render line fetches
+			// nothing, so A12 stays V bit 12, high in V $1000, and the
+			// cartridge hears nothing.
+			name: "entering the pre-render line with rendering off leaves A12 at V bit 12",
+			start: ppu.PPU{
+				Scanline: 260,
+				Dot:      340,
+				Dots:     180000,
+				VBlank:   true,
+				Ctrl:     ctrlBackground1000,
+				Mask:     maskNoRendering,
+				V:        0x1000,
+				A12:      true,
+			},
+			cart: fakeCartridge{A12Calls: 5, A12High: true, A12Dots: 150000},
+			dots: 2,
+			want: func(p *ppu.PPU) {
+				p.Scanline, p.Dot = 261, 1
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })

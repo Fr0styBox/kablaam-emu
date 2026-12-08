@@ -4,7 +4,8 @@ package ppu
 // and an attribute byte covers a cell of 4×4 tiles.
 const (
 	pixelsPerTile              = 8
-	tilePixel4, tilePixel8     = 4, 0
+	tileGroup4thDot            = 4
+	tileGroup8thDot            = 0
 	tilesPerLine               = 32               // also the nametable bytes in a row of tiles
 	rowsPerNametable           = 30               // rows of tiles; the attribute table fills rows 30 and 31
 	totalCoarseYRows           = 32               // the rows coarse Y's 5 bits can count
