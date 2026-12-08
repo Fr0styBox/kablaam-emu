@@ -117,20 +117,9 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
-		if p.Scanline == visibleScanlines && p.Dot == 0 {
-			p.setLevelReportChange(p.V&vramA12 != 0)
-		}
+		p.scrollV()
 
-		// Rendering is on when Mask shows the background or the sprites,
-		// either one; only then does V move by itself.
-		if p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
-			p.scrollV()
-			p.checkA12()
-		}
-
-		if p.Scanline == preRenderLine && p.Dot == 0 && p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0 {
-			p.setLevelReportChange(false)
-		}
+		p.checkA12()
 
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
@@ -147,6 +136,10 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
+func (p *PPU) renderingOn() bool {
+	return p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0
+}
+
 // scrollV makes V's moves while rendering, on the Dot about to run: on the
 // visible Scanlines and the pre-render line, which fetch tiles, and not on
 // Scanlines 240-260. V follows the fetches: a step right after each tile, a
@@ -157,9 +150,13 @@ func (p *PPU) Advance(dots int) {
 // The moves leave A12 unreported, though fine Y can flip V's bit 12: while
 // rendering the fetches drive the address bus, not V.
 func (p *PPU) scrollV() {
+	if !p.renderingOn() {
+		return
+	}
 	if p.Scanline >= visibleScanlines && p.Scanline < preRenderLine {
 		return
 	}
+
 	// Coarse X steps after each tile fetch: this line's tiles end on Dots
 	// 8-256, the next line's first two on Dots 328 and 336.
 	if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
@@ -226,18 +223,31 @@ func (p *PPU) incrementCoarseX() {
 }
 
 func (p *PPU) checkA12() {
-	if p.Scanline >= visibleScanlines && p.Scanline < preRenderLine {
+	if p.Scanline > visibleScanlines && p.Scanline < preRenderLine {
 		return
 	}
-	if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
-		tilePixel := p.Dot % pixelsPerTile
-		switch tilePixel {
-		case tileGroup8thDot:
-			p.setLevelReportChange(false)
-		case tileGroup4thDot:
-			if p.Ctrl&ctrlBackgroundTileSelect != 0 {
-				p.setLevelReportChange(true)
+
+	if p.Scanline == visibleScanlines {
+		if p.Dot == 0 {
+			p.setLevelReportChange(p.V&vramA12 != 0)
+		}
+		return
+	}
+
+	if p.renderingOn() {
+		if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
+			tilePixel := p.Dot % pixelsPerTile
+			switch tilePixel {
+			case tileGroup8thDot:
+				p.setLevelReportChange(false)
+			case tileGroup4thDot:
+				if p.Ctrl&ctrlBackgroundTileSelect != 0 {
+					p.setLevelReportChange(true)
+				}
 			}
+		}
+		if p.Scanline == preRenderLine && p.Dot == 0 {
+			p.setLevelReportChange(false)
 		}
 	}
 }
