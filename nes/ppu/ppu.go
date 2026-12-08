@@ -150,10 +150,8 @@ func (p *PPU) renderingOn() bool {
 // The moves leave A12 unreported, though fine Y can flip V's bit 12: while
 // rendering the fetches drive the address bus, not V.
 func (p *PPU) scrollV() {
-	if !p.renderingOn() {
-		return
-	}
-	if p.Scanline >= visibleScanlines && p.Scanline < preRenderLine {
+
+	if !p.isFetching() {
 		return
 	}
 
@@ -176,6 +174,13 @@ func (p *PPU) scrollV() {
 	if p.Dot >= verticalCopyRangeStart && p.Dot <= verticalCopyRangeEnd && p.Scanline == preRenderLine {
 		p.copyFromT(vramVerticalBits)
 	}
+}
+
+func (p *PPU) isFetching() bool {
+	if p.renderingOn() && (p.Scanline < visibleScanlines || p.Scanline == preRenderLine) {
+		return true
+	}
+	return false
 }
 
 // copyFromT sets the bits of V that mask selects to T's, leaving the rest.
@@ -223,10 +228,6 @@ func (p *PPU) incrementCoarseX() {
 }
 
 func (p *PPU) checkA12() {
-	if p.Scanline > visibleScanlines && p.Scanline < preRenderLine {
-		return
-	}
-
 	if p.Scanline == visibleScanlines {
 		if p.Dot == 0 {
 			p.setLevelReportChange(p.V&vramA12 != 0)
@@ -234,7 +235,7 @@ func (p *PPU) checkA12() {
 		return
 	}
 
-	if p.renderingOn() {
+	if p.isFetching() {
 		if (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd) {
 			tilePixel := p.Dot % pixelsPerTile
 			switch tilePixel {
