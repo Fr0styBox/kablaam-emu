@@ -371,6 +371,37 @@ func TestPPUADDR(t *testing.T) {
 				p.W = false
 			},
 		},
+		{
+			// The write that reports A12 high, made on Scanline 30 with
+			// rendering on. The fetches drive A12 there, not V, and with
+			// the background at $0000 they hold it low: V bit 12 rising
+			// is no change to report.
+			name:  "second write while rendering on Scanline 30 reports no A12",
+			start: ppu.PPU{Scanline: 30, Dot: 98, Dots: 190000, Mask: maskBackground, W: true, V: 0x0BCD, T: 0x15A5},
+			reg:   6,
+			v:     0x5A,
+			want: func(p *ppu.PPU) {
+				p.T = 0x155A
+				p.V = 0x155A
+				p.W = false
+			},
+		},
+		{
+			// The same write on Scanline 240: rendering is on, but the line
+			// fetches nothing, so V drives A12 and its bit 12 rising is
+			// reported, with Dots.
+			name:  "second write on Scanline 240 with rendering on reports A12 from V",
+			start: ppu.PPU{Scanline: 240, Dot: 98, Dots: 200000, Mask: maskBackground, W: true, V: 0x0BCD, T: 0x15A5},
+			reg:   6,
+			v:     0x5A,
+			want: func(p *ppu.PPU) {
+				p.T = 0x155A
+				p.V = 0x155A
+				p.W = false
+				p.A12 = true
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 1, true, 200000 },
+		},
 	}
 	for _, tt := range writes {
 		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
