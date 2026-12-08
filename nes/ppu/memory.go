@@ -137,16 +137,3 @@ func (p *PPU) write(addr uint16, v byte) {
 		p.Palette[paletteIndex(addr)] = v & paletteColorBits
 	}
 }
-
-// reportA12 tells the cartridge A12's new level, with Dots, when V moving on
-// from oldV changed bit 12. Only changes are reported (ADR 0005). The
-// background draw's fetches don't report A12 yet: once they do, A12 will
-// follow the fetches while rendering, not V.
-func (p *PPU) reportA12(oldV uint16) {
-	a12Start := oldV & vramA12
-	a12End := p.V & vramA12
-	if a12End != a12Start {
-		newA12 := a12End != 0
-		p.setLevelReportChange(newA12)
-	}
-}

@@ -133,11 +133,10 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 		// changes V, so the address takes effect whole, and only the second
 		// can move A12.
 		if p.W {
-			oldV := p.V
 			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
 			if !p.isFetching() {
-				p.reportA12(oldV)
+				p.setLevelReportChange(p.V&vramA12 != 0)
 			}
 		} else {
 			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
@@ -158,7 +157,6 @@ func (p *PPU) incrementV() {
 	if p.Ctrl&ctrlVAddrIncrement != 0 {
 		step = tilesPerLine
 	}
-	oldV := p.V
 	p.V += step
-	p.reportA12(oldV)
+	p.setLevelReportChange(p.V&vramA12 != 0)
 }
