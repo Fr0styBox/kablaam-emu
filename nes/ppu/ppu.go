@@ -31,9 +31,13 @@ const (
 	horizontalCopyDot      = 257 // T's horizontal bits go back into V, for the next line
 	verticalCopyRangeStart = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
 	verticalCopyRangeEnd   = 304
-	prefetchRangeStart     = 321 // the ends of the next line's first two tile fetches (Dots 321-336)
+	prefetchRangeStart     = 321 // Dots 321-336 fetch the next line's first two tiles
 	prefetchRangeEnd       = 336
 
+	// Where a Dot falls in its 8-Dot fetch group, as Dot % 8: each group
+	// fetches one tile, Dots 1-8, 9-16, and so on. A12 takes the group's
+	// pattern table on its 4th Dot and goes low on its 8th, where coarse X
+	// also steps (ADR 0005).
 	tileGroup4thDot = 4
 	tileGroup8thDot = 0
 )
@@ -79,7 +83,7 @@ type PPU struct {
 	Palette    [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
 	OAMAddress byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
 	OAM        [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
-	A12        bool
+	A12        bool       // the A12 level last reported to the cartridge: from the fetches while fetching, V bit 12 otherwise
 
 	// FrameBuffer is the picture, indexed [y][x]. Each pixel is a colour
 	// from Palette in bits 0-5, with Mask's emphasis bits 5-7 in bits 6-8
@@ -120,8 +124,9 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
+		// While the PPU is fetching, V moves by itself and the fetches
+		// drive A12; each checks for itself whether it is.
 		p.scrollV()
-
 		p.checkA12()
 
 		// Move to the next Dot. The wraps use >= so that a position past the
@@ -139,6 +144,8 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
+// renderingOn reports whether Mask shows the background or the sprites,
+// either one: then the PPU fetches on the lines that draw.
 func (p *PPU) renderingOn() bool {
 	return p.Mask&(maskBackgroundRenderEnable|maskSpriteRenderingEnable) != 0
 }
@@ -177,10 +184,16 @@ func (p *PPU) scrollV() {
 	}
 }
 
+// inFetchGroup reports whether the Dot about to run is in one of the
+// background's fetch groups: the line's 32 tiles at Dots 1-256, or the next
+// line's first two at Dots 321-336.
 func (p *PPU) inFetchGroup() bool {
 	return (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd)
 }
 
+// isFetching reports whether the PPU is fetching tiles: rendering is on, and
+// the Scanline is a visible one or the pre-render line. Then V moves by
+// itself and the fetches, not V, drive A12 (ADR 0005).
 func (p *PPU) isFetching() bool {
 	return p.renderingOn() && (p.Scanline < visibleScanlines || p.Scanline == preRenderLine)
 }
@@ -229,7 +242,12 @@ func (p *PPU) incrementCoarseX() {
 	}
 }
 
+// checkA12 moves A12 on the Dot about to run, where its source switches or
+// a fetch group moves it. Off the fetching lines, register accesses move it
+// instead (see WriteRegister).
 func (p *PPU) checkA12() {
+	// Scanline 240 fetches nothing, so A12 goes back to V bit 12. With
+	// rendering off it already is, and this is no change.
 	if p.Scanline == visibleScanlines {
 		if p.Dot == 0 {
 			p.setA12(p.V&vramA12 != 0)
@@ -238,6 +256,10 @@ func (p *PPU) checkA12() {
 	}
 
 	if p.isFetching() {
+		// Each group raises A12 on its 4th Dot when the background's
+		// pattern table is $1000, and drops it on its 8th. A $2000 write
+		// between the two can't strand it high: the 8th Dot drops it
+		// whatever Ctrl says.
 		if p.inFetchGroup() {
 			tilePixel := p.Dot % pixelsPerTile
 			switch tilePixel {
@@ -249,12 +271,17 @@ func (p *PPU) checkA12() {
 				}
 			}
 		}
+		// The fetches take A12 over from V on the pre-render line, and its
+		// Dot 0 is between groups, where they hold it low.
 		if p.Scanline == preRenderLine && p.Dot == 0 {
 			p.setA12(false)
 		}
 	}
 }
 
+// setA12 sets A12 to newA12 and tells the cartridge, with Dots, if that
+// changes it. Only changes are reported (ADR 0005), so every report is an
+// edge.
 func (p *PPU) setA12(newA12 bool) {
 	if p.A12 != newA12 {
 		p.A12 = newA12
