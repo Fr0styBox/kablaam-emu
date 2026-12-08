@@ -6,8 +6,8 @@
 // milestone 8. A ROM that doesn't load, or an opcode the CPU doesn't
 // implement, is shown in the window, which stays open until it is closed.
 //
-// F1 shows the Debugger's controls, whose checkboxes open its panels over the
-// picture: CPU, PPU, palette and OAM.
+// F1 slides the Debugger's trays open around the picture, and shut again:
+// the CPU's on the left, the PPU's on the right, and the PPU's memory below.
 package main
 
 import (

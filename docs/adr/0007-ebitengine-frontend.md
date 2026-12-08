@@ -6,7 +6,7 @@ The author chose it after trying a spike (branch `prototype/frontend-ebitengine`
 
 - **Pure Go on Windows**: no cgo, no DLLs, no C toolchain. It needs no change to `scripts/check.sh`.
 - **It fits ADR 0006**: Ebitengine's fixed 60 Hz `Update` runs one `RunFrame`. The audio `Player` pulls stereo `float32` from an `io.Reader` on its own goroutine, and that reader is the ring buffer.
-- **The Debugger lives in the same window**: `debugui` panels are drawn over the game screen, as #63 decided.
+- **The Debugger lives in the same window**, as #63 decided: its `debugui` panels sit in trays around the game screen, as the spike's panel sat beside it. The CPU's tray is on the left, the PPU's on the right, and views of the PPU's memory below. The window grows around the picture as the trays slide open, so the picture stays still on screen. Panels drawn over the game screen were tried first (#119) and dropped: they hid the picture they were there to explain.
 - **Presentation effects have a home**: Kage shaders, Ebitengine's pure-Go shader language, can do display filters later without new dependencies.
 
 ## Considered Options

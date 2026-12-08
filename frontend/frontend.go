@@ -10,6 +10,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
@@ -20,7 +21,9 @@ import (
 // Scale is how many window pixels wide and high each NES pixel is drawn.
 const Scale = 3
 
-// The window's size in its own pixels: the NES picture at Scale.
+// The window's size in its own pixels with the Debugger's trays shut: the
+// NES picture at Scale. Open trays add debugger.SideTrayWidth each side and
+// debugger.BottomTrayHeight below.
 const (
 	WindowWidth  = palette.Width * Scale
 	WindowHeight = palette.Height * Scale
@@ -36,7 +39,11 @@ type Game struct {
 	err      error             // why emulation stopped, or never started; nil while it runs
 	picture  *image.RGBA       // the last Frame in colour; nil before the first
 	texture  *ebiten.Image     // the picture on the GPU, made by the first Draw that has one
-	debugger debugger.Debugger // the Debugger's panels, drawn over the picture
+	canvas   *ebiten.Image     // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
+	debugger debugger.Debugger // the panels in the trays
+	drawer   drawer            // how far the trays are out, and where they are heading
+	window   window            // the OS window, which the trays move and resize
+	shifted  int               // how far left the window has moved to make room for the left tray
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -45,11 +52,14 @@ var _ ebiten.Game = (*Game)(nil)
 // NewGame powers on a Console with the iNES file rom plugged in. A ROM that
 // doesn't load leaves Console nil, and Err returns why, for the window to show.
 func NewGame(rom []byte) *Game {
+	g := &Game{window: ebitenWindow{}}
 	cart, err := cartridge.Load(rom)
 	if err != nil {
-		return &Game{err: fmt.Errorf("load ROM: %w", err)}
+		g.err = fmt.Errorf("load ROM: %w", err)
+		return g
 	}
-	return &Game{Console: nes.New(cart)}
+	g.Console = nes.New(cart)
+	return g
 }
 
 // Err returns why emulation stopped: the ROM didn't load, or the CPU hit an
@@ -61,11 +71,13 @@ func (g *Game) Err() error { return g.err }
 // redraws the same image, so copy it to keep a Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
-// Update runs one Frame, unless emulation has stopped, then lays out the
-// Debugger's panels from the state the Frame left, so they match the picture
-// Draw shows. On the CPU's error it stops emulation for good and keeps the
-// error for Draw to show; the picture still takes the part of the Frame drawn
-// before it, and the panels keep showing the state it stopped in.
+// Update runs one Frame, unless emulation has stopped, then slides the
+// Debugger's trays a tick, opening or shutting them on debugger.ToggleKey.
+// While any tray shows, it lays out the panels from the state the Frame
+// left, so they match the picture Draw shows. On the CPU's error it stops
+// emulation for good and keeps the error for Draw to show; the picture still
+// takes the part of the Frame drawn before it, and the panels keep showing
+// the state it stopped in.
 //
 // It returns nil even then, because a non-nil error makes Ebitengine close
 // the window, and the window is where the error is shown. Only a Debugger
@@ -77,8 +89,14 @@ func (g *Game) Update() error {
 		}
 		g.colour()
 	}
-	if err := g.debugger.Update(g.Console); err != nil {
-		return fmt.Errorf("debugger: %w", err)
+	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
+		g.ToggleDebugger()
+	}
+	g.slideTrays()
+	if g.drawer.showing() {
+		if err := g.debugger.Update(g.Console, trays); err != nil {
+			return fmt.Errorf("debugger: %w", err)
+		}
 	}
 	return nil
 }
@@ -97,8 +115,18 @@ func (g *Game) colour() {
 }
 
 // Draw draws the last Frame at Scale, with the error that stopped emulation,
-// if any, written over it, and the Debugger's open panels on top.
+// if any, written over it, and the Debugger's trays around it as far as they
+// are out.
+//
+// Everything is drawn onto a canvas with the trays all the way open, and
+// the screen shows the part of it the trays' slide has reached, centred on
+// the picture. The trays so slide out from behind the picture, and debugui's
+// windows keep one place in the canvas whatever the slide.
 func (g *Game) Draw(screen *ebiten.Image) {
+	if g.canvas == nil {
+		g.canvas = ebiten.NewImage(openCanvasWidth, openCanvasHeight)
+	}
+	g.canvas.Clear()
 	if g.picture != nil {
 		if g.texture == nil {
 			g.texture = ebiten.NewImage(palette.Width, palette.Height)
@@ -106,16 +134,27 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.texture.WritePixels(g.picture.Pix)
 		var op ebiten.DrawImageOptions
 		op.GeoM.Scale(Scale, Scale) // the default filter is nearest, so pixels stay sharp
-		screen.DrawImage(g.texture, &op)
+		op.GeoM.Translate(debugger.SideTrayWidth, 0)
+		g.canvas.DrawImage(g.texture, &op)
 	}
 	if g.err != nil {
-		ebitenutil.DebugPrint(screen, g.err.Error())
+		ebitenutil.DebugPrintAt(g.canvas, g.err.Error(), debugger.SideTrayWidth, 0)
 	}
-	g.debugger.Draw(screen)
+	if g.drawer.showing() {
+		g.debugger.Draw(g.canvas)
+	}
+
+	side, _ := g.drawer.extent()
+	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(float64(side-debugger.SideTrayWidth), 0)
+	screen.DrawImage(g.canvas, &op)
 }
 
-// Layout returns the window's fixed size, whatever size the window is: the
-// picture is drawn at Scale, and Ebitengine scales the result to fit.
+// Layout returns the canvas size the screen shows, whatever size the window
+// is: the picture at Scale, with the Debugger's trays around it as far as
+// they are out. The trays' slide keeps the window the same size, so nothing
+// is scaled.
 func (g *Game) Layout(_, _ int) (int, int) {
-	return WindowWidth, WindowHeight
+	side, bottom := g.drawer.extent()
+	return WindowWidth + 2*side, WindowHeight + bottom
 }
