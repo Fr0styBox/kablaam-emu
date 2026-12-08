@@ -217,7 +217,7 @@ func TestPPURegisters(t *testing.T) {
 			name: "STA $3FFF reaches PPUDATA through the last mirror",
 			start: nes.Console{
 				CPU: cpu.CPU{A: 0x2A, PC: 0x8000},
-				PPU: ppu.PPU{V: 0x3F01},
+				PPU: ppu.PPU{V: 0x3F01, A12: true},
 			},
 			program: []uint8{0x8D, 0xFF, 0x3F}, // STA $3FFF
 			want: func(c *nes.Console) {
@@ -455,6 +455,7 @@ func TestPPUCartridge(t *testing.T) {
 				c.Cycles = 4
 				c.PPU.W = false
 				c.PPU.T, c.PPU.V = 0x1023, 0x1023
+				c.PPU.A12 = true
 				c.PPU.Dot, c.PPU.Dots = 12, 1012
 			},
 			cycles: 4,

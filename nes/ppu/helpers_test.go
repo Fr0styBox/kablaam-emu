@@ -240,16 +240,18 @@ func fillRow(fb *[240][256]uint16, y int, v uint16) {
 // drawTest is one table row for background drawing: a starting PPU and
 // cartridge, one Advance, and the expected result.
 type drawTest struct {
-	name  string
-	start ppu.PPU
-	cart  fakeCartridge // the cartridge connected to start
-	dots  int
-	want  func(p *ppu.PPU) // changes Advance should make to start, besides Dots
+	name     string
+	start    ppu.PPU
+	cart     fakeCartridge // the cartridge connected to start
+	dots     int
+	want     func(p *ppu.PPU)       // changes Advance should make to start, besides Dots
+	wantCart func(c *fakeCartridge) // changes to cart; nil for none
 }
 
 // checkDraw runs tt.start.Advance(tt.dots) with tt.cart connected and expects
-// the PPU to end as tt.start changed by tt.want, with every other field the
-// same. Like checkAdvance, it adds the Dots itself.
+// the PPU to end as tt.start changed by tt.want, and the cartridge as tt.cart
+// changed by tt.wantCart, with every other field the same. Like checkAdvance,
+// it adds the Dots itself.
 func checkDraw(t *testing.T, tt drawTest) {
 	t.Helper()
 
@@ -264,5 +266,5 @@ func checkDraw(t *testing.T, tt drawTest) {
 	if got != want {
 		t.Errorf("Advance(%d) mismatch:\n%s", tt.dots, diff(got, want))
 	}
-	checkCart(t, cart, tt.cart, nil)
+	checkCart(t, cart, tt.cart, tt.wantCart)
 }

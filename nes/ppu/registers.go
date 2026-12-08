@@ -131,12 +131,14 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 	case AddressRegister:
 		// Two writes, high part then low byte, toggling W. Only the second
 		// changes V, so the address takes effect whole, and only the second
-		// can move A12.
+		// can move A12: V bit 12 drives it, unless the PPU is fetching, when
+		// the fetches do.
 		if p.W {
-			oldV := p.V
 			p.T = p.T&^tLowByte | uint16(v)
 			p.V = p.T
-			p.reportA12(oldV)
+			if !p.isFetching() {
+				p.setA12(p.V&vramA12 != 0)
+			}
 		} else {
 			p.T = p.T&^tHigh | uint16(v&addrHigh)<<tHighShift
 		}
@@ -150,13 +152,14 @@ func (p *PPU) WriteRegister(reg Register, v byte) {
 
 // incrementV moves V on after a $2007 access: by 1, the next byte, or with
 // Ctrl bit 2 set by 32, the next row of nametable tiles. A step can carry
-// into bit 12 or out of it, so it reports A12.
+// into bit 12 or out of it, so it sets A12 from V. Unlike a $2006 write, it
+// does so while fetching too: $2007 accesses during rendering, which also
+// move V oddly, are not emulated yet.
 func (p *PPU) incrementV() {
 	var step uint16 = 1
 	if p.Ctrl&ctrlVAddrIncrement != 0 {
 		step = tilesPerLine
 	}
-	oldV := p.V
 	p.V += step
-	p.reportA12(oldV)
+	p.setA12(p.V&vramA12 != 0)
 }
