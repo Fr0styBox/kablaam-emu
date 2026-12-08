@@ -11,7 +11,8 @@
 // pattern table, for MMC3's Scanline counter (ADR 0005).
 package ppu
 
-// The PPU's timing and picture size. A Frame is 262 Scanlines of 341 Dots;
+// The PPU's timing and picture size. A Frame is 262 Scanlines of 341 Dots,
+// one fewer on an odd Frame while rendering (see skipsOddFrameDot);
 // Scanlines 0-239 are drawn, 240 is idle, vblank runs from 241, and 261,
 // the pre-render line, ends it.
 const (
@@ -25,15 +26,15 @@ const (
 	screenWidth      = 256 // pixels per Scanline, and FrameBuffer's columns
 	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
 
-	// The Dots on which V moves while rendering (see scrollV). Coarse X
-	// also steps on every 8th Dot from 8 to 256.
+	// The Dots of the events while rendering: V's moves (see scrollV), and
+	// the odd-frame skip. Coarse X also steps on every 8th Dot from 8 to 256.
 	yIncrementDot             = 256 // V moves down a pixel row
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
 	verticalCopyRangeStart    = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
 	verticalCopyRangeEnd      = 304
 	prefetchRangeStart        = 321 // Dots 321-336 fetch the next line's first two tiles
 	prefetchRangeEnd          = 336
-	oddFrameLastDotBeforeSkip = 338
+	oddFrameLastDotBeforeSkip = 338 // on the pre-render line of an odd Frame, the PPU goes from this Dot straight to 340, skipping 339
 
 	// Where a Dot falls in its 8-Dot fetch group, as Dot % 8: each group
 	// fetches one tile, Dots 1-8, 9-16, and so on. A12 takes the group's
@@ -71,7 +72,7 @@ type PPU struct {
 	Scanline   int        // the Scanline of the next Dot to run, 0-261
 	Dot        int        // the next Dot to run on Scanline, 0-340
 	Dots       uint64     // Dots run since power-on; it only grows, so the A12 reports can time edges
-	Frame      uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries
+	Frame      uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries, and its odd values mark the Frames that may skip a Dot
 	VBlank     bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
 	Ctrl       byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
 	Mask       byte       // the last byte written to $2001 (PPUMASK)
@@ -130,6 +131,8 @@ func (p *PPU) Advance(dots int) {
 		p.scrollV()
 		p.checkA12()
 
+		// Step past Dot 339 when this Frame skips it. Dot 339 never runs,
+		// so it adds nothing to Dots.
 		if p.skipsOddFrameDot() {
 			p.Dot++
 		}
@@ -149,6 +152,11 @@ func (p *PPU) Advance(dots int) {
 	}
 }
 
+// skipsOddFrameDot reports whether the Dot about to run is the last before
+// the odd-frame skip: the pre-render line's Dot 338, on an odd Frame, with
+// rendering on. Then that Frame is one Dot short. Rendering is checked on
+// this Dot, so a $2001 write just before it decides the skip. Frame counts
+// completed Frames, so the power-on Frame, 0, is even.
 func (p *PPU) skipsOddFrameDot() bool {
 	return p.renderingOn() && p.Scanline == preRenderLine && p.Dot == oddFrameLastDotBeforeSkip && p.Frame%2 == 1
 }
