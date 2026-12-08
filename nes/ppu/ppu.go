@@ -132,6 +132,9 @@ func (p *PPU) Advance(dots int) {
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
 		p.Dot++
+		if p.renderingOn() && p.Scanline == preRenderLine && p.Dot == 339 && p.Frame%2 == 1 {
+			p.Dot++
+		}
 		p.Dots++
 		if p.Dot >= dotsPerScanline {
 			p.Scanline++
