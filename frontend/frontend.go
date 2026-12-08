@@ -11,6 +11,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
@@ -32,9 +33,10 @@ type Game struct {
 	// It is nil when the ROM didn't load.
 	Console *nes.Console
 
-	err     error         // why emulation stopped, or never started; nil while it runs
-	picture *image.RGBA   // the last Frame in colour; nil before the first
-	texture *ebiten.Image // the picture on the GPU, made by the first Draw that has one
+	err      error             // why emulation stopped, or never started; nil while it runs
+	picture  *image.RGBA       // the last Frame in colour; nil before the first
+	texture  *ebiten.Image     // the picture on the GPU, made by the first Draw that has one
+	debugger debugger.Debugger // the Debugger's panels, drawn over the picture
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -59,20 +61,25 @@ func (g *Game) Err() error { return g.err }
 // redraws the same image, so copy it to keep a Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
-// Update runs one Frame, unless emulation has stopped. On the CPU's error it
-// stops emulation for good and keeps the error for Draw to show; the picture
-// still takes the part of the Frame drawn before it.
+// Update runs one Frame, unless emulation has stopped, then lays out the
+// Debugger's panels from the state the Frame left, so they match the picture
+// Draw shows. On the CPU's error it stops emulation for good and keeps the
+// error for Draw to show; the picture still takes the part of the Frame drawn
+// before it, and the panels keep showing the state it stopped in.
 //
 // It returns nil even then, because a non-nil error makes Ebitengine close
-// the window, and the window is where the error is shown.
+// the window, and the window is where the error is shown. Only a Debugger
+// error, a bug in its layout, closes the window.
 func (g *Game) Update() error {
-	if g.err != nil {
-		return nil
+	if g.err == nil {
+		if err := g.Console.RunFrame(); err != nil {
+			g.err = fmt.Errorf("emulation stopped: %w", err)
+		}
+		g.colour()
 	}
-	if err := g.Console.RunFrame(); err != nil {
-		g.err = fmt.Errorf("emulation stopped: %w", err)
+	if err := g.debugger.Update(g.Console); err != nil {
+		return fmt.Errorf("debugger: %w", err)
 	}
-	g.colour()
 	return nil
 }
 
@@ -90,7 +97,7 @@ func (g *Game) colour() {
 }
 
 // Draw draws the last Frame at Scale, with the error that stopped emulation,
-// if any, written over it.
+// if any, written over it, and the Debugger's open panels on top.
 func (g *Game) Draw(screen *ebiten.Image) {
 	if g.picture != nil {
 		if g.texture == nil {
@@ -104,6 +111,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	if g.err != nil {
 		ebitenutil.DebugPrint(screen, g.err.Error())
 	}
+	g.debugger.Draw(screen)
 }
 
 // Layout returns the window's fixed size, whatever size the window is: the

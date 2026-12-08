@@ -5,6 +5,9 @@
 // It is video only for now: no input until milestone 7, no audio until
 // milestone 8. A ROM that doesn't load, or an opcode the CPU doesn't
 // implement, is shown in the window, which stays open until it is closed.
+//
+// F1 shows the Debugger's controls, whose checkboxes open its panels over the
+// picture: CPU, PPU, palette and OAM.
 package main
 
 import (
