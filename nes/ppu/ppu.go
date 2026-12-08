@@ -261,8 +261,7 @@ func (p *PPU) checkA12() {
 		// between the two can't strand it high: the 8th Dot drops it
 		// whatever Ctrl says.
 		if p.inFetchGroup() {
-			tilePixel := p.Dot % pixelsPerTile
-			switch tilePixel {
+			switch p.Dot % pixelsPerTile {
 			case tileGroup8thDot:
 				p.setA12(false)
 			case tileGroup4thDot:
