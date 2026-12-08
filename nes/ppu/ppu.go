@@ -27,12 +27,13 @@ const (
 
 	// The Dots on which V moves while rendering (see scrollV). Coarse X
 	// also steps on every 8th Dot from 8 to 256.
-	yIncrementDot          = 256 // V moves down a pixel row
-	horizontalCopyDot      = 257 // T's horizontal bits go back into V, for the next line
-	verticalCopyRangeStart = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
-	verticalCopyRangeEnd   = 304
-	prefetchRangeStart     = 321 // Dots 321-336 fetch the next line's first two tiles
-	prefetchRangeEnd       = 336
+	yIncrementDot             = 256 // V moves down a pixel row
+	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
+	verticalCopyRangeStart    = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
+	verticalCopyRangeEnd      = 304
+	prefetchRangeStart        = 321 // Dots 321-336 fetch the next line's first two tiles
+	prefetchRangeEnd          = 336
+	oddFrameLastDotBeforeSkip = 338
 
 	// Where a Dot falls in its 8-Dot fetch group, as Dot % 8: each group
 	// fetches one tile, Dots 1-8, 9-16, and so on. A12 takes the group's
@@ -129,12 +130,13 @@ func (p *PPU) Advance(dots int) {
 		p.scrollV()
 		p.checkA12()
 
+		if p.skipsOddFrameDot() {
+			p.Dot++
+		}
+
 		// Move to the next Dot. The wraps use >= so that a position past the
 		// end, such as one loaded from a bad Save state, still recovers.
 		p.Dot++
-		if p.renderingOn() && p.Scanline == preRenderLine && p.Dot == 339 && p.Frame%2 == 1 {
-			p.Dot++
-		}
 		p.Dots++
 		if p.Dot >= dotsPerScanline {
 			p.Scanline++
@@ -145,6 +147,10 @@ func (p *PPU) Advance(dots int) {
 			}
 		}
 	}
+}
+
+func (p *PPU) skipsOddFrameDot() bool {
+	return p.renderingOn() && p.Scanline == preRenderLine && p.Dot == oddFrameLastDotBeforeSkip && p.Frame%2 == 1
 }
 
 // renderingOn reports whether Mask shows the background or the sprites,
