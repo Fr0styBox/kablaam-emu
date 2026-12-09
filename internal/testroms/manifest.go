@@ -233,9 +233,9 @@ var Manifest = []Entry{
 		Hash:  "1fa34edd1b5084cf6b8712b703ccc8e12fbbdec22c18066efcfc17b59a0cefb5",
 	},
 
-	// Landmarks: the odd-frame Dot skip.
-	blargg6000("blargg/ppu_vbl_nmi/09-even_odd_frames", Landmark,
+	// The odd-frame Dot skip. Planned as Landmarks, promoted once they passed.
+	blargg6000("blargg/ppu_vbl_nmi/09-even_odd_frames", Gate,
 		blargg("ppu_vbl_nmi/rom_singles/09-even_odd_frames.nes", "1ac04283021ddd9294cc74ee709c55e20a350dc4815c15a8a93b3654837e858d")),
-	blargg6000("blargg/ppu_vbl_nmi/10-even_odd_timing", Landmark,
+	blargg6000("blargg/ppu_vbl_nmi/10-even_odd_timing", Gate,
 		blargg("ppu_vbl_nmi/rom_singles/10-even_odd_timing.nes", "7217d2d172ce11ad45c4da40c2f22201cf0eb758bc2cd8dd39d2cf0a7d4ca83e")),
 }
