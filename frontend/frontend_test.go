@@ -76,6 +76,40 @@ func TestUpdateStopsAtAnUnknownOpcode(t *testing.T) {
 	}
 }
 
+func TestUpdateRunsNoFrameWhilePaused(t *testing.T) {
+	g := frontend.NewGame(nromFile(loopForever))
+	g.RunControl().Pause()
+	paused := *g.Console
+
+	for tick := 1; tick <= 3; tick++ {
+		if err := g.Update(); err != nil {
+			t.Fatalf("tick %d: Update() = %v, want nil", tick, err)
+		}
+	}
+	// Comparing whole Consoles works because the copy and g.Console share
+	// their wiring: the copy's bus still points at g.Console.
+	if *g.Console != paused {
+		t.Errorf("Update() while paused moved the Console: Frame %d, Cycles %d, want Frame %d, Cycles %d",
+			g.Console.PPU.Frame, g.Console.Cycles, paused.PPU.Frame, paused.Cycles)
+	}
+	if err := g.Err(); err != nil {
+		t.Errorf("Err() = %v, want nil", err)
+	}
+}
+
+func TestUpdateKeepsAStepsError(t *testing.T) {
+	// A step, from the Run panel or a key, can hit the CPU's error too.
+	g := frontend.NewGame(nromFile(unknownOpcode))
+	g.RunControl().StepFrame(g.Console)
+
+	if err := g.Update(); err != nil {
+		t.Fatalf("Update() = %v, want nil", err)
+	}
+	if _, ok := errors.AsType[*cpu.UnknownOpcodeError](g.Err()); !ok {
+		t.Errorf("Err() = %v, want one wrapping a *cpu.UnknownOpcodeError", g.Err())
+	}
+}
+
 func TestUpdateWithoutAROMDoesNothing(t *testing.T) {
 	g := frontend.NewGame(nil)
 	loadErr := g.Err()

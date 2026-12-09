@@ -205,3 +205,50 @@ func TestOAMRows(t *testing.T) {
 		})
 	}
 }
+
+func TestBreakpointsLine(t *testing.T) {
+	tests := []struct {
+		name string
+		pcs  []uint16
+		want string
+	}{
+		{"none", nil, "Breakpoints: none"},
+		{"one", []uint16{0x8002}, "Breakpoints: $8002"},
+		{"several", []uint16{0x0000, 0x8002, 0xFFFF}, "Breakpoints: $0000 $8002 $FFFF"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := debugger.BreakpointsLine(tt.pcs); got != tt.want {
+				t.Errorf("BreakpointsLine(%04X) = %q, want %q", tt.pcs, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParsePC(t *testing.T) {
+	tests := []struct {
+		text   string
+		want   uint16
+		wantOK bool
+	}{
+		{"8002", 0x8002, true},
+		{"$8002", 0x8002, true},
+		{"c000", 0xC000, true},
+		{" C000 ", 0xC000, true},
+		{"0", 0x0000, true},
+		{"FFFF", 0xFFFF, true},
+		{"", 0, false},
+		{"$", 0, false},
+		{"10000", 0, false}, // past the CPU's 16-bit address space
+		{"80G2", 0, false},
+		{"-1", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.text, func(t *testing.T) {
+			got, ok := debugger.ParsePC(tt.text)
+			if got != tt.want || ok != tt.wantOK {
+				t.Errorf("ParsePC(%q) = $%04X, %t, want $%04X, %t", tt.text, got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}

@@ -37,19 +37,26 @@ type Trays struct {
 }
 
 // Debugger is the Debugger's panels, laid out in the trays the Frontend
-// makes room for. Each panel is a section of its tray, collapsed or expanded
-// by its header. The zero Debugger is ready to use.
+// makes room for, and the run control they drive. Each panel is a section of
+// its tray, collapsed or expanded by its header. The zero Debugger is ready
+// to use.
 type Debugger struct {
-	ui debugui.DebugUI
+	// Run decides how far the Console runs. The Frontend runs its Frames
+	// and maps its keys; the Run panel's buttons drive it too.
+	Run RunControl
+
+	ui           debugui.DebugUI
+	runToFrame   int    // the Run panel's Frame field
+	breakpointPC string // the Run panel's breakpoint field, as typed
 }
 
-// Update lays out the panels from console's state in trays. It only reads
-// console, which may be nil (no ROM loaded): then the trays have nothing to
-// show. Call it once per tick while the trays show, from the Frontend's
-// Update.
+// Update lays out the panels from console's state in trays. The panels only
+// read console, which may be nil (no ROM loaded): then the trays have
+// nothing to show. The Run panel's buttons drive console through Run. Call
+// it once per tick while the trays show, from the Frontend's Update.
 func (d *Debugger) Update(console *nes.Console, trays Trays) error {
 	_, err := d.ui.Update(func(ctx *debugui.Context) error {
-		layoutTrays(ctx, console, trays)
+		d.layoutTrays(ctx, console, trays)
 		return nil
 	})
 	return err
@@ -65,12 +72,13 @@ func (d *Debugger) Draw(screen *ebiten.Image) {
 // panel. debugui has no fixed windows, so a tray can still be dragged or
 // resized; trays is only where they first open, and debugui keeps wherever
 // they are moved to after that.
-func layoutTrays(ctx *debugui.Context, console *nes.Console, trays Trays) {
+func (d *Debugger) layoutTrays(ctx *debugui.Context, console *nes.Console, trays Trays) {
 	ctx.Window("CPU", trays.Left, func(debugui.ContainerLayout) {
 		if console == nil {
 			ctx.Text("No ROM loaded.")
 			return
 		}
+		d.runSection(ctx, console)
 		textSection(ctx, "Registers", CPULines(&console.CPU, console.Cycles))
 	})
 	ctx.Window("PPU", trays.Right, func(debugui.ContainerLayout) {
@@ -99,6 +107,53 @@ func textSection(ctx *debugui.Context, title string, lines []string) {
 			for _, line := range lines {
 				ctx.Text(line)
 			}
+		})
+	})
+}
+
+// runFieldWidths is the grid for the Run panel's two field rows, a label, a
+// field and a button, so the two rows line up.
+var runFieldWidths = []int{-2, -2, -1}
+
+// runSection lays out the Run panel: run control's state, a button for
+// each step with its key, run to Frame N, and the breakpoints. The buttons
+// act as they are laid out, so the state line shows them from the next
+// tick.
+func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
+	run := &d.Run
+	ctx.IDScope("Run", func() {
+		ctx.Header("Run", true, func() {
+			ctx.Text(run.Status(console))
+
+			ctx.SetGridLayout([]int{-1, -1, -1, -1}, nil)
+			pause := "Pause  F5"
+			if run.State() != Running {
+				pause = "Resume  F5"
+			}
+			ctx.Button(pause).On(run.TogglePause)
+			ctx.Button("Step  F10").On(func() { run.StepInstruction(console) })
+			ctx.Button("Scanline  F11").On(func() { run.StepScanline(console) })
+			ctx.Button("Frame  F12").On(func() { run.StepFrame(console) })
+
+			ctx.SetGridLayout(runFieldWidths, nil)
+			ctx.Text("Run to Frame")
+			ctx.NumberField(&d.runToFrame, 1)
+			ctx.Button("Run").On(func() {
+				if d.runToFrame > 0 {
+					run.RunToFrame(console, uint64(d.runToFrame))
+				}
+			})
+
+			ctx.Text("Breakpoint at $")
+			ctx.TextField(&d.breakpointPC)
+			ctx.Button("Toggle").On(func() {
+				if pc, ok := ParsePC(d.breakpointPC); ok {
+					run.ToggleBreakpoint(pc)
+				}
+			})
+
+			ctx.SetGridLayout(nil, nil)
+			ctx.Text(BreakpointsLine(run.Breakpoints()))
 		})
 	})
 }

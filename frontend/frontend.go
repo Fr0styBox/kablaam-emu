@@ -71,23 +71,24 @@ func (g *Game) Err() error { return g.err }
 // redraws the same image, so copy it to keep a Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
-// Update runs one Frame, unless emulation has stopped, then slides the
-// Debugger's trays a tick, opening or shutting them on debugger.ToggleKey.
-// While any tray shows, it lays out the panels from the state the Frame
-// left, so they match the picture Draw shows. On the CPU's error it stops
-// emulation for good and keeps the error for Draw to show; the picture still
-// takes the part of the Frame drawn before it, and the panels keep showing
-// the state it stopped in.
+// Update runs one Frame through the Debugger's run control, which runs
+// nothing while paused and steps on the run control keys. Then it slides
+// the Debugger's trays a tick, opening or shutting them on
+// debugger.ToggleKey, and while any tray shows, it lays out the panels from
+// the state the Frame left, so they match the picture Draw shows. Last it
+// colours the picture, so a step made from the panels shows at once, part
+// of a Frame and all.
 //
-// It returns nil even then, because a non-nil error makes Ebitengine close
-// the window, and the window is where the error is shown. Only a Debugger
-// error, a bug in its layout, closes the window.
+// On the CPU's error, run control stops emulation for good, and Update keeps
+// the error for Draw to show; the picture still takes the part of the Frame
+// drawn before it, and the panels keep showing the state it stopped in. It
+// returns nil even then, because a non-nil error makes Ebitengine close the
+// window, and the window is where the error is shown. Only a Debugger error,
+// a bug in its layout, closes the window.
 func (g *Game) Update() error {
-	if g.err == nil {
-		if err := g.Console.RunFrame(); err != nil {
-			g.err = fmt.Errorf("emulation stopped: %w", err)
-		}
-		g.colour()
+	if g.Console != nil {
+		g.runKeys()
+		g.debugger.Run.RunFrame(g.Console)
 	}
 	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
 		g.ToggleDebugger()
@@ -98,7 +99,29 @@ func (g *Game) Update() error {
 			return fmt.Errorf("debugger: %w", err)
 		}
 	}
+	if g.Console != nil {
+		if err := g.debugger.Run.Err(); err != nil && g.err == nil {
+			g.err = fmt.Errorf("emulation stopped: %w", err)
+		}
+		g.colour()
+	}
 	return nil
+}
+
+// runKeys pauses, resumes and steps on the run control's keys, one action
+// per key press.
+func (g *Game) runKeys() {
+	run := &g.debugger.Run
+	switch {
+	case inpututil.IsKeyJustPressed(debugger.PauseKey):
+		run.TogglePause()
+	case inpututil.IsKeyJustPressed(debugger.StepInstructionKey):
+		run.StepInstruction(g.Console)
+	case inpututil.IsKeyJustPressed(debugger.StepScanlineKey):
+		run.StepScanline(g.Console)
+	case inpututil.IsKeyJustPressed(debugger.StepFrameKey):
+		run.StepFrame(g.Console)
+	}
 }
 
 // colour converts the frame buffer into picture, which is made on the first
