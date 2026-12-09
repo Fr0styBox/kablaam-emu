@@ -218,3 +218,37 @@ func checkSingleStepCase(t *testing.T, tc singleStepCase) {
 		t.Errorf("bus accesses:\n got %v\nwant %v", bus.log, tc.Cycles)
 	}
 }
+
+// modeNames names each cpu.Mode, so Decode failures print ZeroPageY, not 5.
+var modeNames = map[cpu.Mode]string{
+	cpu.Implied:     "Implied",
+	cpu.Accumulator: "Accumulator",
+	cpu.Immediate:   "Immediate",
+	cpu.ZeroPage:    "ZeroPage",
+	cpu.ZeroPageX:   "ZeroPageX",
+	cpu.ZeroPageY:   "ZeroPageY",
+	cpu.Absolute:    "Absolute",
+	cpu.AbsoluteX:   "AbsoluteX",
+	cpu.AbsoluteY:   "AbsoluteY",
+	cpu.Indirect:    "Indirect",
+	cpu.IndirectX:   "IndirectX",
+	cpu.IndirectY:   "IndirectY",
+	cpu.Relative:    "Relative",
+}
+
+func instructionString(in cpu.Instruction) string {
+	mode, ok := modeNames[in.Mode]
+	if !ok {
+		mode = fmt.Sprintf("Mode(%d)", in.Mode)
+	}
+	return fmt.Sprintf("{%q %s}", in.Mnemonic, mode)
+}
+
+// checkDecode fails t unless Decode(opcode) returns want, wantOK.
+func checkDecode(t *testing.T, opcode uint8, want cpu.Instruction, wantOK bool) {
+	t.Helper()
+	got, ok := cpu.Decode(opcode)
+	if got != want || ok != wantOK {
+		t.Errorf("Decode($%02X) = %s, %t; want %s, %t", opcode, instructionString(got), ok, instructionString(want), wantOK)
+	}
+}
