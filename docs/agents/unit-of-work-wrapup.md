@@ -9,8 +9,8 @@ The wrap-up starts when the author asks for it ("wrap up", "finish up", or simil
 ## The procedure
 
 1. **Full check.** Run `scripts/check.sh` (gofmt, vet, staticcheck, and the full suite with SingleStepTests). Done when it prints `check: ok` and `go run ./cmd/tick -issue <n>` reports every item ticked. If Defender blocks a test binary, see `docs/agents/windows.md`.
-2. **Review.** Review the Unit's Core diff against `main` (`git diff main -- nes/`): bugs, non-idiomatic Go, misleading names, dead code, and comments the code has outgrown. `staticcheck` already covers naming and mechanical style, so spend the review on judgement. Report the findings in the session, most important first. The author makes any changes. Done when the author says the refactor is finished, or that there is none.
-3. **Recheck.** Run `scripts/check.sh` again on the refactored code. Done when it prints `check: ok`.
+2. **Review.** Review the Unit's Core diff against `main` (`git diff main -- nes/`): bugs, non-idiomatic Go, misleading names, dead code, and comments the code has outgrown. `staticcheck` already covers naming and mechanical style, so spend the review on judgement, following **Review notes** in `docs/agents/unit-tests.md`. Report the findings in the session, most important first. The author makes any changes. Done when the author says the refactor is finished, or that there is none.
+3. **Recheck.** Run `scripts/check.sh` again on the refactored code. Done when it prints `check: ok`. Then run each Landmark the Unit's behavior covers (the milestone's **Landmarks** line in `docs/plan/milestones.md`), one ROM per run: `go test ./internal/testroms -run 'TestROMs/<suite>/<rom>' -v`. Done when each one has been run. A pass logs "Landmark now passes; consider promoting": report it, and ask the author whether to promote it in this PR. A Landmark's skip message is its result on `main`, so no comparison run is needed.
 4. **Code commit.** Commit everything still uncommitted for the Unit (implementation, tests, refactor) on the Unit's branch. The message names the instructions or registers and what they do, as earlier Unit commits do. This commit is the baseline the comment pass is checked against.
 5. **Comment pass.** Add and update comments in the Unit's Core files. See **Comment pass** below. Done when `go run ./cmd/codeonly <file>...` reports `code unchanged since HEAD` for every Core file the pass touched, and `go run ./cmd/codeonly -docs` reports nothing.
 6. **Comment commit.** Commit the comments on their own: `<pkg>: document <the Unit>`, with a body that starts "Comments only; no code changes."
@@ -18,6 +18,8 @@ The wrap-up starts when the author asks for it ("wrap up", "finish up", or simil
 8. **Hand over.** Stop with the PR link once CI is green (`gh pr checks <n> --watch`). The author reviews the PR and merges it. Merge only when the author asks for it.
 
 Steps 1–3 run even when the Unit's code is already committed (at mechanism boundaries, or because the author asked for an early commit). Review the whole Unit's diff against `main`, and commit any refactor on its own. Skip the review only when the author says so.
+
+The author's uncommitted work stays in the working tree for the whole wrap-up. To run something against `main`, check it out beside the tree with `git worktree add <scratch> main`, so nothing in it is stashed or switched away.
 
 If the author struggled with a Go topic during the Unit, deepen that part of `docs/idiomatic-go.md` on this branch, project-agnostic as always, and say so in the PR body.
 
