@@ -285,7 +285,7 @@ func (c *CPU) Step() (int, error) {
 	}
 
 	opcode := c.fetch()
-	if opcodes[opcode].Instruction.Mnemonic == "" {
+	if !validOpCode(opcode) {
 		c.PC = pc
 		c.IRQDelay = irqBackup
 		return 0, &UnknownOpcodeError{opcode, c.PC}
