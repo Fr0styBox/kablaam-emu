@@ -1,6 +1,8 @@
 // Package debugger is the Debugger: panels in the Frontend's window that show
-// the Core's state (ADR 0007). It only reads the Core's exported state, so
-// opening a panel never changes how the Core emulates.
+// the Core's state (ADR 0007), and run control, which decides how far the
+// Console runs (run.go). Its panels only read the Core's exported state, and
+// run control drives the Console only through Step, so neither changes how
+// the Core emulates.
 //
 // This file turns that state into what each panel shows, as plain values the
 // tests can check; panel drawing lives in debugui.go.
