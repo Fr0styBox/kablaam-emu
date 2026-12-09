@@ -285,7 +285,7 @@ func (c *CPU) Step() (int, error) {
 	}
 
 	opcode := c.fetch()
-	if !validOpCode(opcode) {
+	if !validOpcode(opcode) {
 		c.PC = pc
 		c.IRQDelay = irqBackup
 		return 0, &UnknownOpcodeError{opcode, c.PC}
