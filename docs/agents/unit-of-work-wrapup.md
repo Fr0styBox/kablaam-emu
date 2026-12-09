@@ -27,7 +27,7 @@ The wrap-up leaves the Wayfinder map (#1) alone; Gate close updates it (see `doc
 
 This is the one time an agent edits Core's non-test files, and it edits only comments. The same rules and check apply when the author asks for a comment fix mid-loop.
 
-- **Baseline for style:** the comments already in the file and in earlier Units' code. Match their density, voice and group-label pattern (`// Loads`, `// Stack` in `Step`'s switch; a group comment above each set of operations).
+- **Baseline for style:** the comments already in the file and in earlier Units' code. Match their density, voice and group-label pattern (`// ADC - Add with Carry` in the opcode table; a group comment above each set of operations).
 - **What to cover:** a doc comment on every new function, a group comment for each new set of operations or switch cases, the reason behind anything a reader couldn't work out from the code (a dummy read or write, an order that matters, a bit trick), and any existing comment the Unit's code made wrong.
 - **Code changes you notice** (dead code, a bug) go to the author in the session. The comment pass leaves every code token as it is.
 - **If the author changes code during the pass**, commit their change on its own first (stage it with `git add -p` when it is a separate hunk), then rerun `codeonly` against the new `HEAD`. Better still, ask for code changes before the pass starts.
