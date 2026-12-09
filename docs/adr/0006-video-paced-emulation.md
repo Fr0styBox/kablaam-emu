@@ -23,6 +23,7 @@ Everything after the mixer is Tooling, in the Frontend:
 ## Consequences
 
 - From milestone 4 to milestone 7 the Frontend is video-only: one `RunFrame` per tick, and pausing or stepping is just not calling it.
+- The catch-up is Ebitengine's own, not a loop of ours: when frames come late, it calls `Update` once per tick due before one `Draw`, and each `Update` runs a Frame. It catches up at most 5 ticks (about 83 ms) per frame and drops any lag beyond that, so a longer stall, such as a slow load, loses that time rather than racing through it (#118).
 - Milestone 8 adds the Core's per-Frame batch of levels (Core), and the filters, resampler, ring buffer and rate control (Tooling, agent-written).
 - Ebitengine's fixed tick and pull audio fit this model. The pull happens on another goroutine, so the ring buffer is the one place where goroutines meet.
 - Fast-forward isn't planned. If it is ever wanted, the Frontend calls `RunFrame` several times per tick and discards the audio, with no change to the Core.
