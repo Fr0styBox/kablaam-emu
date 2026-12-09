@@ -49,6 +49,38 @@ func TestUpdateRunsOneFramePerTick(t *testing.T) {
 	}
 }
 
+func TestUpdateCatchesUpAFramePerExtraTick(t *testing.T) {
+	// When the Frontend falls behind, Ebitengine calls Update up to 5 times
+	// before one Draw (maxCatchUpTicks, in v2.10.6's internal/clock). Each
+	// of those ticks must run a Frame of its own, and the picture Draw then
+	// shows must be the last one's.
+	const catchUpTicks = 5
+	g := frontend.NewGame(nromFile(loopForever))
+
+	// The program never turns the background on, so each Frame is all
+	// backdrop, palette entry 0: a new backdrop each tick tells the Frames
+	// apart.
+	backdrops := [catchUpTicks]uint8{0x16, 0x1A, 0x12, 0x28, 0x14}
+	for tick, backdrop := range backdrops {
+		g.Console.PPU.Palette[0] = backdrop
+		if err := g.Update(); err != nil {
+			t.Fatalf("tick %d: Update() = %v, want nil", tick+1, err)
+		}
+	}
+
+	if got := g.Console.PPU.Frame; got != catchUpTicks {
+		t.Errorf("PPU.Frame after %d ticks = %d, want %d", catchUpTicks, got, catchUpTicks)
+	}
+	picture := g.Picture()
+	if picture == nil {
+		t.Fatalf("Picture() = nil, want the last Frame's picture")
+	}
+	last := backdrops[catchUpTicks-1]
+	if got, want := picture.RGBAAt(0, 0), palette.RGBA(uint16(last)); got != want {
+		t.Errorf("Picture() at (0, 0) = %v, want the last Frame's backdrop %v", got, want)
+	}
+}
+
 func TestUpdateStopsAtAnUnknownOpcode(t *testing.T) {
 	g := frontend.NewGame(nromFile(unknownOpcode))
 
