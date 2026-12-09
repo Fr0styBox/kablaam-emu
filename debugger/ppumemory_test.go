@@ -37,10 +37,10 @@ var backdrop = rgb(testPalette[0])
 // bit and plane 1, 8 bytes on, its high bit.
 var tileRow0 = [16]byte{0: 0b1010_0000, 8: 0b0110_0000}
 
-// newConsole returns a Console on an NROM board with chr as its CHR-ROM,
+// newViewConsole returns a Console on an NROM board with chr as its CHR-ROM,
 // wired with mirroring, and testPalette in palette RAM. The views only read
 // the PPU, so it is never reset or run.
-func newConsole(chr []byte, mirroring cartridge.Mirroring) *nes.Console {
+func newViewConsole(chr []byte, mirroring cartridge.Mirroring) *nes.Console {
 	var c nes.Console
 	c.Connect(cartridge.NewNROM(make([]byte, 0x4000), chr, mirroring))
 	c.PPU.Palette = testPalette
@@ -149,7 +149,7 @@ func TestDrawNametables(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := newConsole(tt.chr, tt.mirroring)
+			c := newViewConsole(tt.chr, tt.mirroring)
 			c.PPU.Ctrl = tt.ctrl
 			for i, v := range tt.nametables {
 				c.PPU.Nametables[i] = v
@@ -222,7 +222,7 @@ func TestDrawPatternTable(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := newConsole(tt.chr, cartridge.Horizontal)
+			c := newViewConsole(tt.chr, cartridge.Horizontal)
 			before := c.PPU
 			img := image.NewRGBA(image.Rect(0, 0, debugger.PatternTableSize, debugger.PatternTableSize))
 
@@ -259,7 +259,7 @@ func TestScrollWindow(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := newConsole(nil, cartridge.Horizontal)
+			c := newViewConsole(nil, cartridge.Horizontal)
 			c.PPU.T, c.PPU.X = tt.t, tt.fineX
 			c.PPU.V = 0x2C00 // V is where the PPU is now, not the scroll
 

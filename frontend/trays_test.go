@@ -7,10 +7,10 @@ import (
 )
 
 // The Debugger's trays: 400 pixels on each side of the 768x720 picture and
-// 250 below it, opened and shut by F1 over 18 ticks (0.3 s at 60 Hz).
+// 274 below it, opened and shut by F1 over 18 ticks (0.3 s at 60 Hz).
 const (
 	closedWidth, closedHeight = 768, 720
-	openWidth, openHeight     = 400 + 768 + 400, 720 + 250
+	openWidth, openHeight     = 400 + 768 + 400, 720 + 274
 	traySlideTicks            = 18
 )
 
@@ -93,9 +93,9 @@ func TestTraysEaseInAndOut(t *testing.T) {
 
 	// ...is symmetric, so halfway through it is halfway out...
 	tick(t, g, traySlideTicks/2-1)
-	if w, h := layout(g); w != closedWidth+400 || h != closedHeight+125 {
+	if w, h := layout(g); w != closedWidth+400 || h != closedHeight+137 {
 		t.Errorf("halfway Layout() = %d, %d, want %d, %d: each tray half out",
-			w, h, closedWidth+400, closedHeight+125)
+			w, h, closedWidth+400, closedHeight+137)
 	}
 
 	// ...and finishes as slowly as it started.

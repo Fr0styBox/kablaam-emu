@@ -3,6 +3,7 @@ package debugger
 import (
 	"fmt"
 	"image"
+	"image/color"
 
 	"github.com/ebitengine/debugui"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -15,10 +16,18 @@ const ToggleKey = ebiten.KeyF1
 
 // The trays' sizes, in window pixels. A side tray has room for the widest
 // panel line, with the padding and scroll bar around it; the bottom tray has
-// room for four nametables at half size, 256x240.
+// room for four nametables at half size, 256x240, under debugui's title bar
+// and inside its padding.
 const (
 	SideTrayWidth    = 400
-	BottomTrayHeight = 250
+	BottomTrayHeight = titleBarHeight + padding + NametablesHeight/nametablesScale + padding
+)
+
+// debugui's own sizes, from its default style, which it doesn't export.
+const (
+	titleBarHeight = 24 // a window's title bar
+	padding        = 5  // around a window's contents
+	cellSpacing    = 4  // between grid cells
 )
 
 // Swatch grid: the background palettes on one row, the sprite palettes on
@@ -46,16 +55,20 @@ type Debugger struct {
 	Run RunControl
 
 	ui         debugui.DebugUI
-	runToFrame int // the Run panel's Frame field
+	runToFrame int         // the Run panel's Frame field
+	memory     memoryViews // the bottom tray, which keeps its images from tick to tick
 }
 
 // Update lays out the panels from console's state in trays. The panels only
 // read console, which may be nil (no ROM loaded): then the trays have
-// nothing to show. The Run panel's buttons drive console through Run. Call
-// it once per tick while the trays show, from the Frontend's Update.
+// nothing to show. A non-nil console must have its cartridge connected,
+// because the PPU memory views read CHR through it. The Run panel's buttons
+// drive console through Run. Call it once per tick while the trays show,
+// from the Frontend's Update.
 func (d *Debugger) Update(console *nes.Console, trays Trays) error {
 	_, err := d.ui.Update(func(ctx *debugui.Context) error {
 		d.layoutTrays(ctx, console, trays)
+		d.memory.layout(ctx, console, trays.Bottom)
 		return nil
 	})
 	return err
@@ -67,7 +80,7 @@ func (d *Debugger) Draw(screen *ebiten.Image) {
 	d.ui.Draw(screen)
 }
 
-// layoutTrays lays out each tray as a debugui window, with a section per
+// layoutTrays lays out the side trays as debugui windows, with a section per
 // panel. debugui has no fixed windows, so a tray can still be dragged or
 // resized; trays is only where they first open, and debugui keeps wherever
 // they are moved to after that.
@@ -90,9 +103,6 @@ func (d *Debugger) layoutTrays(ctx *debugui.Context, console *nes.Console, trays
 			swatchGrid(ctx, Swatches(&console.PPU))
 		})
 		textSection(ctx, "OAM", OAMRows(&console.PPU))
-	})
-	ctx.Window("PPU memory", trays.Bottom, func(debugui.ContainerLayout) {
-		ctx.Text("Nametables and pattern tables go here (#121).")
 	})
 }
 
@@ -182,4 +192,145 @@ func swatchGrid(ctx *debugui.Context, swatches [paletteEntries]Swatch) {
 		}
 		ctx.Text(line)
 	}
+}
+
+// The PPU memory tray, in window pixels: the nametables at half size on the
+// left, and beside them the palette picker over both pattern tables at 1x,
+// each named by its address.
+const (
+	nametablesScale = 2  // the nametables are drawn at 1/nametablesScale size
+	pickerLabel     = 60 // the width of the picker's label
+)
+
+// patternPalettes names the palettes the pattern tables can be drawn in, as
+// the palette panel names its rows.
+var patternPalettes = []string{"BG 0", "BG 1", "BG 2", "BG 3", "SPR 0", "SPR 1", "SPR 2", "SPR 3"}
+
+// The scroll window's outline: a light line with a dark one inside it, so
+// it shows over any picture.
+var (
+	outlineLight = color.RGBA{0xFF, 0xFF, 0xFF, 0xFF}
+	outlineDark  = color.RGBA{0x00, 0x00, 0x00, 0xFF}
+)
+
+// memoryViews is the PPU memory tray: the nametables with the scroll window
+// outlined, and the pattern tables in the palette picked for them.
+type memoryViews struct {
+	pal        int // the pattern tables' palette, an index into patternPalettes
+	nametables view
+	patterns   [2]view
+	scroll     image.Rectangle // ScrollWindow, from the last layout
+}
+
+// layout draws the views from console's state, and lays them out in the
+// tray at bounds for the next Draw.
+func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds image.Rectangle) {
+	ctx.Window("PPU memory", bounds, func(debugui.ContainerLayout) {
+		if console == nil {
+			ctx.Text("No ROM loaded.")
+			return
+		}
+		p := &console.PPU
+		DrawNametables(m.nametables.canvas(NametablesWidth, NametablesHeight), p)
+		for table := range m.patterns {
+			DrawPatternTable(m.patterns[table].canvas(PatternTableSize, PatternTableSize), p, table, m.pal)
+		}
+		m.scroll = ScrollWindow(p)
+
+		patternsWidth := 2*PatternTableSize + cellSpacing
+		ctx.SetGridLayout([]int{NametablesWidth / nametablesScale, patternsWidth}, []int{NametablesHeight / nametablesScale})
+		ctx.GridCell(func(bounds image.Rectangle) {
+			ctx.DrawOnlyWidget(func(screen *ebiten.Image) {
+				m.nametables.draw(screen, bounds.Min, 1.0/nametablesScale)
+				m.outlineScroll(screen, bounds)
+			})
+		})
+		ctx.GridCell(func(image.Rectangle) {
+			// The picker goes above the pattern tables: debugui opens a
+			// dropdown downwards, and below them it would open past the
+			// window's bottom edge.
+			ctx.SetGridLayout([]int{pickerLabel, -1}, nil)
+			ctx.Text("Palette")
+			ctx.Dropdown(&m.pal, patternPalettes)
+
+			ctx.SetGridLayout([]int{PatternTableSize, PatternTableSize}, []int{PatternTableSize})
+			for table := range m.patterns {
+				ctx.GridCell(func(bounds image.Rectangle) {
+					ctx.DrawOnlyWidget(func(screen *ebiten.Image) {
+						m.patterns[table].draw(screen, bounds.Min, 1)
+					})
+				})
+			}
+			ctx.SetGridLayout([]int{PatternTableSize, PatternTableSize}, nil)
+			ctx.Text("$0000")
+			ctx.Text("$1000")
+		})
+	})
+}
+
+// outlineScroll outlines the scroll window on the nametables drawn at
+// bounds. Where the window runs past the right or bottom edge it wraps
+// round to the left or top, so it is outlined again one view to the left,
+// above, and both, and bounds clips away what lies outside.
+func (m *memoryViews) outlineScroll(screen *ebiten.Image, bounds image.Rectangle) {
+	window := image.Rect(m.scroll.Min.X/nametablesScale, m.scroll.Min.Y/nametablesScale,
+		m.scroll.Max.X/nametablesScale, m.scroll.Max.Y/nametablesScale).Add(bounds.Min)
+	size := bounds.Size()
+	for _, wrap := range [...]image.Point{{0, 0}, {size.X, 0}, {0, size.Y}, size} {
+		w := window.Sub(wrap)
+		strokeRect(screen, w, bounds, outlineLight)
+		strokeRect(screen, w.Inset(1), bounds, outlineDark)
+	}
+}
+
+// strokeRect draws r's edges, one pixel wide, in c, clipped to clip.
+func strokeRect(screen *ebiten.Image, r, clip image.Rectangle, c color.RGBA) {
+	edges := [...]image.Rectangle{
+		image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1), // top
+		image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), // bottom
+		image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), // left
+		image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y), // right
+	}
+	for _, edge := range edges {
+		if edge = edge.Intersect(clip); !edge.Empty() {
+			screen.SubImage(edge).(*ebiten.Image).Fill(c)
+		}
+	}
+}
+
+// view is one of the tray's pictures. Update draws it into pixels on the
+// CPU, and the Draw after uploads pixels to texture, the GPU's copy. Both
+// are made once and reused, so a tick allocates no images.
+type view struct {
+	pixels  *image.RGBA
+	texture *ebiten.Image
+	fresh   bool // pixels has changed since texture was uploaded
+}
+
+// canvas returns pixels for the caller to draw into, made width by height
+// on the first call, and marks it to be uploaded by the next draw.
+func (v *view) canvas(width, height int) *image.RGBA {
+	if v.pixels == nil {
+		v.pixels = image.NewRGBA(image.Rect(0, 0, width, height))
+	}
+	v.fresh = true
+	return v.pixels
+}
+
+// draw draws the view onto screen at scale, its top-left corner at at.
+func (v *view) draw(screen *ebiten.Image, at image.Point, scale float64) {
+	if v.pixels == nil {
+		return
+	}
+	if v.texture == nil {
+		v.texture = ebiten.NewImage(v.pixels.Rect.Dx(), v.pixels.Rect.Dy())
+	}
+	if v.fresh {
+		v.texture.WritePixels(v.pixels.Pix)
+		v.fresh = false
+	}
+	var op ebiten.DrawImageOptions
+	op.GeoM.Scale(scale, scale) // the default filter is nearest, so pixels stay sharp
+	op.GeoM.Translate(float64(at.X), float64(at.Y))
+	screen.DrawImage(v.texture, &op)
 }

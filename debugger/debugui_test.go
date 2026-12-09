@@ -6,6 +6,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
 
 // The panels' drawing is checked by eye in the window. These tests only
@@ -16,11 +17,14 @@ import (
 var trays = debugger.Trays{
 	Left:   image.Rect(0, 0, 400, 720),
 	Right:  image.Rect(400+768, 0, 400+768+400, 720),
-	Bottom: image.Rect(0, 720, 400+768+400, 720+250),
+	Bottom: image.Rect(0, 720, 400+768+400, 720+274),
 }
 
 func TestUpdateLeavesTheConsoleAlone(t *testing.T) {
+	// The PPU memory views read CHR and the nametables through the
+	// cartridge, so the Console needs one plugged in.
 	var console nes.Console
+	console.Connect(cartridge.NewNROM(make([]byte, 0x4000), nil, cartridge.Vertical))
 	console.CPU.PC = 0x8000
 	console.PPU.Scanline = 241
 	console.PPU.Palette[0] = 0x0F
