@@ -223,12 +223,14 @@ var Manifest = []Entry{
 	blargg6000("blargg/ppu_open_bus", Landmark,
 		blargg("ppu_open_bus/ppu_open_bus.nes", "d4208a3ff6340532dd0fced7f9d408d5b6585853a0ddc9c1f64ee1722ef08e67")),
 
-	// Milestone 4's Gate, a Landmark until it passes.
+	// Milestone 4's Gate. The hash is the NROM pass screen, approved by the
+	// author; its full-width line on row 212 is the ROM's own (tile $1F).
 	{
 		Name:  "holy-mapperel/M0_P32K_C8K_V",
 		ROM:   holyMapperel("M0_P32K_C8K_V.nes", "16ad2760079963170df9f4f0ad60b87419402fd89ab832037639fe8b54e6d6fc"),
-		Kind:  Landmark,
+		Kind:  Gate,
 		Judge: JudgeFrameHash,
+		Hash:  "1fa34edd1b5084cf6b8712b703ccc8e12fbbdec22c18066efcfc17b59a0cefb5",
 	},
 
 	// Landmarks: the odd-frame Dot skip.
