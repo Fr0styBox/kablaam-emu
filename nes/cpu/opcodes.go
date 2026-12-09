@@ -38,7 +38,7 @@ func (m Mode) Length() int {
 	case Absolute, AbsoluteX, AbsoluteY, Indirect:
 		return 3
 	default:
-		panic("unsupported opcode")
+		panic("unsupported addressing mode")
 	}
 }
 
