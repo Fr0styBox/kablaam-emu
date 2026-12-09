@@ -1,6 +1,8 @@
 package cpu_test
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -102,6 +104,33 @@ func TestModeLength(t *testing.T) {
 			t.Run(modeNames[tt.mode], func(t *testing.T) {
 				if got := tt.mode.Length(); got != tt.want {
 					t.Errorf("%s.Length() = %d, want %d", modeNames[tt.mode], got, tt.want)
+				}
+			})
+		}
+	})
+}
+
+// TestDecodeMatchesStep checks the opcode table's two consumers against each
+// other: the disassembler's Decode and the CPU's Step must agree on which
+// opcodes exist (ADR 0004).
+func TestDecodeMatchesStep(t *testing.T) {
+	t.Run("Step returns UnknownOpcodeError exactly for the opcodes Decode rejects", func(t *testing.T) {
+		for i := range 256 {
+			opcode := uint8(i)
+			t.Run(fmt.Sprintf("$%02X", opcode), func(t *testing.T) {
+				bus := &fakeBus{}
+				bus.mem[0x8000] = opcode
+				c := cpu.CPU{PC: 0x8000}
+				c.Connect(bus)
+
+				_, err := c.Step()
+				_, unknown := errors.AsType[*cpu.UnknownOpcodeError](err)
+				_, decoded := cpu.Decode(opcode)
+				if unknown == decoded {
+					t.Errorf("Decode($%02X) ok = %t, but Step() error = %v", opcode, decoded, err)
+				}
+				if err != nil && !unknown {
+					t.Errorf("Step() error = %v, want nil or *cpu.UnknownOpcodeError", err)
 				}
 			})
 		}
