@@ -2,6 +2,15 @@
 // Frame per 60 Hz tick (ADR 0006) and draws the PPU's frame buffer through the
 // shared palette. It is video only for now: input arrives in milestone 7 and
 // audio in milestone 8.
+//
+// The catch-up ADR 0006 asks for, extra Frames when emulation falls behind,
+// is Ebitengine's: its clock counts the real time since the last frame and
+// calls Update once for each 60 Hz tick due before it draws (internal/clock's
+// Clock.UpdateFrame, run by internal/ui's context.updateFrameImpl). Each
+// Update runs one Frame, so each extra tick is an extra Frame. One frame
+// catches up at most 5 ticks, about 83 ms (maxCatchUpTicks), and Ebitengine
+// drops any lag beyond that: after a longer stall the game loses the rest
+// of the time rather than racing to make it up.
 package frontend
 
 import (
@@ -78,6 +87,10 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // the state the Frame left, so they match the picture Draw shows. Last it
 // colours the picture, so a step made from the panels shows at once, part
 // of a Frame and all.
+//
+// Update keeps no clock of its own: catching up is Ebitengine calling it
+// several times before one Draw (see the package doc), and each call runs
+// its own Frame and leaves the picture at the last one.
 //
 // On the CPU's error, run control stops emulation for good, and Update keeps
 // the error for Draw to show; the picture still takes the part of the Frame
