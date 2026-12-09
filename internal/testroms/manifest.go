@@ -27,8 +27,8 @@ const (
 	// reads its result byte at the entry's Result; see ZeroPage.
 	JudgeZeroPage
 	// JudgeFrameHash runs a screen-only ROM for its frame budget and
-	// compares a hash of the frame buffer with one a human approved. Until
-	// the judge is built (#116), the harness skips these entries.
+	// compares a hash of the frame buffer with the entry's Hash, which a
+	// human approved; see FrameHash.
 	JudgeFrameHash
 )
 
@@ -51,6 +51,11 @@ type Entry struct {
 
 	// For JudgeZeroPage.
 	Result uint16 // the result byte's address: $F0 or $F8
+
+	// For JudgeFrameHash: the frame buffer's SHA-256 (see HashFrame), in
+	// hex. A human pastes it in after looking at the PNG the harness
+	// writes; "" means none is approved yet, and the entry fails.
+	Hash string
 }
 
 // FrameBudget returns e's frame budget: Frames, or DefaultFrames when it is 0.
