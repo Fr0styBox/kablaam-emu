@@ -15,12 +15,26 @@ Everything that reads or drives the Core without changing how it emulates: save 
 _Avoid_: extras, add-ons
 
 **Frontend**:
-The Tooling that presents the Core to a player: window, frame drawing, controller input, audio output.
+The Tooling that presents the Core to a player: window, frame drawing, controller input, audio output. Shared across Systems; each System supplies its own picture, input and frame art.
 _Avoid_: UI, shell, host
 
 **Debugger**:
-The Tooling inside the Frontend's window that pauses, steps and inspects the running Core.
+The Tooling inside the Frontend's window that pauses, steps and inspects the running Core. Shared across Systems; each System supplies its own panels.
 _Avoid_: debugger UI, monitor, inspector
+
+### Systems and views
+
+**System**:
+An emulated console or handheld, each with its own Core. The NES is the first; others may follow.
+_Avoid_: platform, machine, emulator
+
+**System picker**:
+The Frontend's first screen, where the player chooses a System.
+_Avoid_: launcher, menu, home screen
+
+**Console view**:
+The Frontend's default view: the System's picture inside its TV or handheld frame, with display effects. Opening the Debugger leaves it for the plain picture.
+_Avoid_: TV mode, CRT view, play mode
 
 ### Working method
 
