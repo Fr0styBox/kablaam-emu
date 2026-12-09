@@ -71,8 +71,12 @@ func TestUpdateCatchesUpAFramePerExtraTick(t *testing.T) {
 	if got := g.Console.PPU.Frame; got != catchUpTicks {
 		t.Errorf("PPU.Frame after %d ticks = %d, want %d", catchUpTicks, got, catchUpTicks)
 	}
+	picture := g.Picture()
+	if picture == nil {
+		t.Fatalf("Picture() = nil, want the last Frame's picture")
+	}
 	last := backdrops[catchUpTicks-1]
-	if got, want := g.Picture().RGBAAt(0, 0), palette.RGBA(uint16(last)); got != want {
+	if got, want := picture.RGBAAt(0, 0), palette.RGBA(uint16(last)); got != want {
 		t.Errorf("Picture() at (0, 0) = %v, want the last Frame's backdrop %v", got, want)
 	}
 }

@@ -8,9 +8,9 @@
 // calls Update once for each 60 Hz tick due before it draws (internal/clock's
 // Clock.UpdateFrame, run by internal/ui's context.updateFrameImpl). Each
 // Update runs one Frame, so each extra tick is an extra Frame. One frame
-// catches up at most 5 ticks, about 83 ms (maxCatchUpTicks); Ebitengine
-// drops any lag beyond that, so after a longer stall the game resumes where
-// it stopped rather than racing to make up the lost time.
+// catches up at most 5 ticks, about 83 ms (maxCatchUpTicks), and Ebitengine
+// drops any lag beyond that: after a longer stall the game loses the rest
+// of the time rather than racing to make it up.
 package frontend
 
 import (
