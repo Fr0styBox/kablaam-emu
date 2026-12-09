@@ -24,9 +24,9 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 ## On the tracker
 
 - Titles: `<package>: <Name>` for Units and Tooling (`cpu: Addressing modes`, `cmd/fetchtestdata: SingleStepTests data`); `Gate: <N>. <Milestone>` for the Gate issue.
-- Every issue is assigned to the milestone's GitHub Milestone and added to the Project board: `gh project item-add 1 --owner seanscott00 --url <issue url>`.
+- Every issue is assigned to the milestone's GitHub Milestone and added to the Project board: `gh project item-add 1 --owner seanscott00 --url <issue url>`. The board may already have added an issue on its own. "Content already exists in this project" means it's on the board.
 - The Gate issue is the parent. Units and Tooling are its sub-issues (see `docs/agents/issue-tracker.md`).
-- Create each sub-issue with `gh issue create --milestone "<N>. <Title>" --label <label> --parent <gate number>` (gh 2.103+). Wire an edge with `gh api -X POST repos/{owner}/{repo}/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker's numeric id>`; the numeric id comes from `gh api repos/{owner}/{repo}/issues/<n> --jq .id`, not the issue number.
+- Create each sub-issue with `gh issue create --milestone "<N>. <Title>" --label <label> --parent <gate number> --body-file <scratch>/<name>.md` (sub-issues: see `docs/agents/issue-tracker.md`). Run `gh` from the repo root, since it reads `{owner}/{repo}` and the milestone from the checkout, and keep the bodies in a scratch folder. Wire an edge with `gh api -X POST repos/{owner}/{repo}/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker's numeric id>`; the numeric id comes from `gh api repos/{owner}/{repo}/issues/<n> --jq .id`, not the issue number.
 - Order uses GitHub's native `blocked_by` edges, added only for real dependencies. Unit titles carry no numbers, and Units with no edge between them can be taken in either order.
 
 ## Closing a Gate
