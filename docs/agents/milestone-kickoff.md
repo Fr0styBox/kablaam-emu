@@ -44,7 +44,7 @@ The author asks for it once the last sub-issue's PR is merged. It runs in a plai
 4. **Close the Milestone**: `gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed`, with the number from `gh api repos/{owner}/{repo}/milestones --jq '.[] | {number, title}'`. If the issues sit on a GitHub Project, check each one's Status reads Done.
 5. **Wayfinder map.** Append a pointer to the map's (#1) Decisions-so-far: `Milestone <N> closed: <Gate issue link>`.
 6. **Offer the retro**: `/mattpocock-skills:retro` with "Milestone <N> retro: read the session logs that worked the milestone's issues, one agent per session, then merge the findings by severity".
-7. **Story note.** In the same pass over the session logs, draft the milestone's Story note (`docs/story/README.md`), then hand it to the author to correct and add to. It is the one Gate-close output that is a file, so it goes on a `story-<N>` branch with its own PR.
+7. **Story note.** In the same pass over the session logs, write the milestone's Story note (`docs/story/README.md`). It needs nothing from the author. It is the one Gate-close output that is a file, so it goes on a `story-<N>` branch with its own PR.
 
 ## Worked example: milestone 1 (CPU)
 
