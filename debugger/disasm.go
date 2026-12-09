@@ -1,5 +1,9 @@
 package debugger
 
+// This file disassembles the code around PC for the Disassembly panel, from
+// the CPU's opcode table (cpu.Decode, ADR 0004). It reads memory only
+// through a peek function, so disassembling changes nothing the game sees.
+
 import (
 	"fmt"
 
