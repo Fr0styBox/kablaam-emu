@@ -11,7 +11,6 @@ package debugger
 import (
 	"fmt"
 	"image/color"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -183,32 +182,4 @@ func OAMRows(p *ppu.PPU) []string {
 		rows = append(rows, fmt.Sprintf("%2d  Y $%02X  Tile $%02X  Attr $%02X  X $%02X", sprite, b[0], b[1], b[2], b[3]))
 	}
 	return rows
-}
-
-// BreakpointsLine is the Run panel's list of breakpoints: their PCs in hex,
-// in the order given.
-func BreakpointsLine(pcs []uint16) string {
-	if len(pcs) == 0 {
-		return "Breakpoints: none"
-	}
-	var b strings.Builder
-	b.WriteString("Breakpoints:")
-	for _, pc := range pcs {
-		fmt.Fprintf(&b, " $%04X", pc)
-	}
-	return b.String()
-}
-
-// ParsePC reads a PC typed into the Run panel: hex, with or without a
-// leading $, with spaces around it ignored. It reports false for anything
-// that isn't a 16-bit address.
-func ParsePC(text string) (uint16, bool) {
-	digits := strings.TrimPrefix(strings.TrimSpace(text), "$")
-	// ParseUint takes no sign, so "-1" fails, and bitSize 16 rejects
-	// anything above $FFFF.
-	pc, err := strconv.ParseUint(digits, 16, 16)
-	if err != nil {
-		return 0, false
-	}
-	return uint16(pc), true
 }

@@ -45,9 +45,8 @@ type Debugger struct {
 	// and maps its keys; the Run panel's buttons drive it too.
 	Run RunControl
 
-	ui           debugui.DebugUI
-	runToFrame   int    // the Run panel's Frame field
-	breakpointPC string // the Run panel's breakpoint field, as typed
+	ui         debugui.DebugUI
+	runToFrame int // the Run panel's Frame field
 }
 
 // Update lays out the panels from console's state in trays. The panels only
@@ -111,12 +110,13 @@ func textSection(ctx *debugui.Context, title string, lines []string) {
 	})
 }
 
-// runFieldWidths is the grid for the Run panel's two field rows, a label, a
-// field and a button, so the two rows line up.
+// runFieldWidths is the grid for the Run panel's run-to-Frame row: a label, a
+// field and a button.
 var runFieldWidths = []int{-2, -2, -1}
 
 // runSection lays out the Run panel: run control's state, a button for
-// each step with its key, run to Frame N, and the breakpoints. The buttons
+// each step with its key, and run to Frame N. Breakpoints have no controls
+// here: the disassembly view sets them (#122). The buttons
 // act as they are laid out, so the state line shows them from the next
 // tick.
 func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
@@ -143,17 +143,6 @@ func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 					run.RunToFrame(console, uint64(d.runToFrame))
 				}
 			})
-
-			ctx.Text("Breakpoint at $")
-			ctx.TextField(&d.breakpointPC)
-			ctx.Button("Toggle").On(func() {
-				if pc, ok := ParsePC(d.breakpointPC); ok {
-					run.ToggleBreakpoint(pc)
-				}
-			})
-
-			ctx.SetGridLayout(nil, nil)
-			ctx.Text(BreakpointsLine(run.Breakpoints()))
 		})
 	})
 }
