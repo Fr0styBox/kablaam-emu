@@ -15,11 +15,13 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
 
-// cacheDir and romsDir are testdata/cache and testdata/roms from this
-// package's directory, where go test runs it.
+// cacheDir, romsDir and outDir are testdata/cache, testdata/roms and
+// testdata/out from this package's directory, where go test runs it. The
+// harness writes its PNGs to outDir.
 var (
 	cacheDir = filepath.Join("..", "..", "testdata", "cache")
 	romsDir  = filepath.Join("..", "..", "testdata", "roms")
+	outDir   = filepath.Join("..", "..", "testdata", "out")
 )
 
 // TestROMs runs every Manifest entry as a parallel subtest, named by the
@@ -56,8 +58,7 @@ func runEntry(t *testing.T, e testroms.Entry) error {
 	case testroms.JudgeZeroPage:
 		return testroms.ZeroPage(c, e.Result, e.FrameBudget())
 	case testroms.JudgeFrameHash:
-		t.Skip("frame-hash judge not built yet (#116)")
-		return nil
+		return testroms.FrameHash(c, e.FrameBudget(), e.Hash, outDir, e.Name)
 	default:
 		t.Fatalf("unknown judge %d", e.Judge)
 		return nil

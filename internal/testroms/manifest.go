@@ -27,8 +27,8 @@ const (
 	// reads its result byte at the entry's Result; see ZeroPage.
 	JudgeZeroPage
 	// JudgeFrameHash runs a screen-only ROM for its frame budget and
-	// compares a hash of the frame buffer with one a human approved. Until
-	// the judge is built (#116), the harness skips these entries.
+	// compares a hash of the frame buffer with the entry's Hash, which a
+	// human approved; see FrameHash.
 	JudgeFrameHash
 )
 
@@ -51,6 +51,11 @@ type Entry struct {
 
 	// For JudgeZeroPage.
 	Result uint16 // the result byte's address: $F0 or $F8
+
+	// For JudgeFrameHash: the frame buffer's SHA-256 (see HashFrame), in
+	// hex. A human pastes it in after looking at the PNG the harness
+	// writes; "" means none is approved yet, and the entry fails.
+	Hash string
 }
 
 // FrameBudget returns e's frame budget: Frames, or DefaultFrames when it is 0.
@@ -218,12 +223,14 @@ var Manifest = []Entry{
 	blargg6000("blargg/ppu_open_bus", Landmark,
 		blargg("ppu_open_bus/ppu_open_bus.nes", "d4208a3ff6340532dd0fced7f9d408d5b6585853a0ddc9c1f64ee1722ef08e67")),
 
-	// Milestone 4's Gate, a Landmark until it passes.
+	// Milestone 4's Gate. The hash is the NROM pass screen, approved by the
+	// author; its full-width line on row 212 is the ROM's own (tile $1F).
 	{
 		Name:  "holy-mapperel/M0_P32K_C8K_V",
 		ROM:   holyMapperel("M0_P32K_C8K_V.nes", "16ad2760079963170df9f4f0ad60b87419402fd89ab832037639fe8b54e6d6fc"),
-		Kind:  Landmark,
+		Kind:  Gate,
 		Judge: JudgeFrameHash,
+		Hash:  "1fa34edd1b5084cf6b8712b703ccc8e12fbbdec22c18066efcfc17b59a0cefb5",
 	},
 
 	// Landmarks: the odd-frame Dot skip.

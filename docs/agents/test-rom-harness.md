@@ -65,8 +65,9 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 
 ### Frame hash (screen-only ROMs, Holy Mapperel)
 
-- Run the entry's N frames, then take SHA-256 over the frame buffer (palette indices plus emphasis bits).
-- Expected hashes are **approved by a human**, never recorded automatically. If an entry has no hash, or the hash doesn't match, the harness writes the frame to `testdata/out/<name>.png` (`testroms.WritePNG`, through `internal/palette`), prints the actual hash, and fails. The author looks at the PNG and, if it shows a pass, pastes the hash into the manifest.
+- Run the entry's N frames (its frame budget), then take SHA-256 over the frame buffer (palette indices plus emphasis bits): `testroms.HashFrame`, which hashes each pixel as two bytes, low byte first, row by row from the top left.
+- Expected hashes are **approved by a human**, never recorded automatically. If an entry has no `Hash`, or the hash doesn't match, the harness writes the frame to `testdata/out/<name>.png` (`testroms.WritePNG`, through `internal/palette`), prints the actual hash, and fails. The author looks at the PNG and, if it shows a pass, pastes the hash into the entry's `Hash` in the manifest.
+- A Landmark's failure is a skip, so the hash and PNG path show in its `Landmark:` skip message: run it with `-v -run TestROMs/<name>` to see them.
 
 ### Report-only (AccuracyCoin)
 
