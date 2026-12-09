@@ -61,6 +61,7 @@ type pixel struct {
 	want color.RGBA
 }
 
+// checkPixels reports each of pixels that img doesn't show.
 func checkPixels(t *testing.T, img *image.RGBA, pixels []pixel) {
 	t.Helper()
 	for _, px := range pixels {
@@ -265,6 +266,43 @@ func TestScrollWindow(t *testing.T) {
 
 			if got := debugger.ScrollWindow(&c.PPU); got != tt.want {
 				t.Errorf("ScrollWindow() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWraps(t *testing.T) {
+	// The copies sit one view, 512x480, to the left, above, and both.
+	tests := []struct {
+		name   string
+		window image.Rectangle
+		want   [4]image.Rectangle
+	}{
+		{
+			name:   "inside the view: the copies all lie outside it",
+			window: image.Rect(0, 0, 256, 240),
+			want: [4]image.Rectangle{
+				image.Rect(0, 0, 256, 240),
+				image.Rect(-512, 0, -256, 240),
+				image.Rect(0, -480, 256, -240),
+				image.Rect(-512, -480, -256, -240),
+			},
+		},
+		{
+			name:   "past both edges: each copy brings a corner in",
+			window: image.Rect(271, 249, 527, 489),
+			want: [4]image.Rectangle{
+				image.Rect(271, 249, 527, 489),
+				image.Rect(-241, 249, 15, 489), // its left edge is off the view, its right edge at 15
+				image.Rect(271, -231, 527, 9),  // its bottom edge at 9
+				image.Rect(-241, -231, 15, 9),  // the top-left corner
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := debugger.Wraps(tt.window); got != tt.want {
+				t.Errorf("Wraps(%v) = %v, want %v", tt.window, got, tt.want)
 			}
 		})
 	}

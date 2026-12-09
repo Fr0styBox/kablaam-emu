@@ -52,7 +52,7 @@ func DrawNametables(dst *image.RGBA, p *ppu.PPU) {
 				tile := p.Peek(base + uint16(row*nametableColumns+column))
 				colors := paletteColors(p, attributePalette(p, base, row, column))
 				drawTile(dst, p, patterns+uint16(tile)*bytesPerTile,
-					left+column*tileSize, top+row*tileSize, &colors)
+					image.Pt(left+column*tileSize, top+row*tileSize), colors)
 			}
 		}
 	}
@@ -78,7 +78,7 @@ func DrawPatternTable(dst *image.RGBA, p *ppu.PPU, table, pal int) {
 	base := uint16(table * patternTableBytes)
 	for tile := range patternTableTiles * patternTableTiles {
 		drawTile(dst, p, base+uint16(tile)*bytesPerTile,
-			tile%patternTableTiles*tileSize, tile/patternTableTiles*tileSize, &colors)
+			image.Pt(tile%patternTableTiles*tileSize, tile/patternTableTiles*tileSize), colors)
 	}
 }
 
@@ -98,8 +98,8 @@ func paletteColors(p *ppu.PPU, pal int) [colorsPerPalette]color.RGBA {
 }
 
 // drawTile draws the tile at addr in CHR into dst with its top-left corner
-// at (left, top), each pixel in its colour from colors.
-func drawTile(dst *image.RGBA, p *ppu.PPU, addr uint16, left, top int, colors *[colorsPerPalette]color.RGBA) {
+// at at, each pixel in its colour from colors.
+func drawTile(dst *image.RGBA, p *ppu.PPU, addr uint16, at image.Point, colors [colorsPerPalette]color.RGBA) {
 	for y := range tileSize {
 		plane0 := p.Peek(addr + uint16(y))
 		plane1 := p.Peek(addr + uint16(y) + tileSize)
@@ -107,7 +107,7 @@ func drawTile(dst *image.RGBA, p *ppu.PPU, addr uint16, left, top int, colors *[
 			// A plane byte's bit 7 is the tile's leftmost pixel.
 			bit := 7 - x
 			c := plane0>>bit&1 | plane1>>bit&1<<1
-			dst.SetRGBA(left+x, top+y, colors[c])
+			dst.SetRGBA(at.X+x, at.Y+y, colors[c])
 		}
 	}
 }
@@ -119,15 +119,30 @@ func drawTile(dst *image.RGBA, p *ppu.PPU, addr uint16, left, top int, colors *[
 //
 // The window is a screen's size, in the nametable view's pixels. Past the
 // view's right or bottom edge it wraps round to the left or top, as the
-// PPU's fetches do, so it can run past them: drawing it again one view to
-// the left, above, and both, covers the parts that wrap.
+// PPU's fetches do, so it can run past them: Wraps gives the copies that
+// cover the parts that wrap.
 //
 // A game that changes the scroll mid-Frame, for a status bar, shows only
-// the scroll it last set.
+// the scroll it last set. Coarse Y 30 and 31 point into the attribute
+// table, which only a misbehaving game scrolls to; the window then sits
+// lower than the rows the PPU fetches.
 func ScrollWindow(p *ppu.PPU) image.Rectangle {
 	nametable := int(p.T & vramNametable >> vramNametableShift)
 	x := nametable%2*palette.Width + int(p.T&vramCoarseX)*tileSize + int(p.X)
 	y := nametable/2*palette.Height + int(p.T&vramCoarseY>>vramCoarseYShift)*tileSize +
 		int(p.T&vramFineY>>vramFineYShift)
 	return image.Rect(x, y, x+palette.Width, y+palette.Height)
+}
+
+// Wraps returns window, a ScrollWindow, and its copies one nametable view
+// to the left, above, and both. Drawn clipped to the view, they show the
+// window wrapping round from its right and bottom edges to its left and
+// top, with no edge where it wraps.
+func Wraps(window image.Rectangle) [4]image.Rectangle {
+	return [4]image.Rectangle{
+		window,
+		window.Sub(image.Pt(NametablesWidth, 0)),
+		window.Sub(image.Pt(0, NametablesHeight)),
+		window.Sub(image.Pt(NametablesWidth, NametablesHeight)),
+	}
 }

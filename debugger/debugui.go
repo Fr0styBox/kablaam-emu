@@ -20,14 +20,14 @@ const ToggleKey = ebiten.KeyF1
 // and inside its padding.
 const (
 	SideTrayWidth    = 400
-	BottomTrayHeight = titleBarHeight + padding + NametablesHeight/nametablesScale + padding
+	BottomTrayHeight = uiTitleBarHeight + uiPadding + NametablesHeight/nametablesScale + uiPadding
 )
 
 // debugui's own sizes, from its default style, which it doesn't export.
 const (
-	titleBarHeight = 24 // a window's title bar
-	padding        = 5  // around a window's contents
-	cellSpacing    = 4  // between grid cells
+	uiTitleBarHeight = 24 // a window's title bar
+	uiPadding        = 5  // around a window's contents
+	uiCellSpacing    = 4  // between grid cells
 )
 
 // Swatch grid: the background palettes on one row, the sprite palettes on
@@ -202,8 +202,9 @@ const (
 	pickerLabel     = 60 // the width of the picker's label
 )
 
-// patternPalettes names the palettes the pattern tables can be drawn in, as
-// the palette panel names its rows.
+// patternPalettes names the palettes the pattern tables can be drawn in,
+// after the palette panel's rows: BG for the background's, SPR for the
+// sprites'.
 var patternPalettes = []string{"BG 0", "BG 1", "BG 2", "BG 3", "SPR 0", "SPR 1", "SPR 2", "SPR 3"}
 
 // The scroll window's outline: a light line with a dark one inside it, so
@@ -237,7 +238,7 @@ func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds 
 		}
 		m.scroll = ScrollWindow(p)
 
-		patternsWidth := 2*PatternTableSize + cellSpacing
+		patternsWidth := 2*PatternTableSize + uiCellSpacing
 		ctx.SetGridLayout([]int{NametablesWidth / nametablesScale, patternsWidth}, []int{NametablesHeight / nametablesScale})
 		ctx.GridCell(func(bounds image.Rectangle) {
 			ctx.DrawOnlyWidget(func(screen *ebiten.Image) {
@@ -268,16 +269,12 @@ func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds 
 	})
 }
 
-// outlineScroll outlines the scroll window on the nametables drawn at
-// bounds. Where the window runs past the right or bottom edge it wraps
-// round to the left or top, so it is outlined again one view to the left,
-// above, and both, and bounds clips away what lies outside.
+// outlineScroll outlines the scroll window, and its copies where it wraps,
+// on the nametables drawn at bounds; bounds clips away what lies outside.
 func (m *memoryViews) outlineScroll(screen *ebiten.Image, bounds image.Rectangle) {
-	window := image.Rect(m.scroll.Min.X/nametablesScale, m.scroll.Min.Y/nametablesScale,
-		m.scroll.Max.X/nametablesScale, m.scroll.Max.Y/nametablesScale).Add(bounds.Min)
-	size := bounds.Size()
-	for _, wrap := range [...]image.Point{{0, 0}, {size.X, 0}, {0, size.Y}, size} {
-		w := window.Sub(wrap)
+	for _, w := range Wraps(m.scroll) {
+		w = image.Rect(w.Min.X/nametablesScale, w.Min.Y/nametablesScale,
+			w.Max.X/nametablesScale, w.Max.Y/nametablesScale).Add(bounds.Min)
 		strokeRect(screen, w, bounds, outlineLight)
 		strokeRect(screen, w.Inset(1), bounds, outlineDark)
 	}
