@@ -1,0 +1,257 @@
+package debugger
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/seanscott00/kablaam-emu/nes"
+)
+
+// The run control's keys. F1 is ToggleKey.
+const (
+	PauseKey           = ebiten.KeyF5  // pause, or resume
+	StepInstructionKey = ebiten.KeyF10 // step one instruction
+	StepScanlineKey    = ebiten.KeyF11 // step one Scanline
+	StepFrameKey       = ebiten.KeyF12 // step one Frame
+)
+
+// State is whether run control lets the Console run.
+type State int
+
+const (
+	Running State = iota // the Frontend runs a Frame each tick
+	Paused               // no Frames run; the steps still do
+	Stopped              // the CPU returned an error: nothing runs again
+)
+
+func (s State) String() string {
+	switch s {
+	case Running:
+		return "Running"
+	case Paused:
+		return "Paused"
+	case Stopped:
+		return "Stopped"
+	default:
+		return fmt.Sprintf("State(%d)", int(s))
+	}
+}
+
+// Reason is why run control paused.
+type Reason int
+
+const (
+	PausedByUser       Reason = iota // Pause, or TogglePause
+	PausedAfterStep                  // a step finished
+	PausedAtBreakpoint               // the next instruction's PC is a breakpoint
+	PausedAtFrame                    // the Frame RunToFrame ran to has started
+)
+
+func (r Reason) String() string {
+	switch r {
+	case PausedByUser:
+		return "PausedByUser"
+	case PausedAfterStep:
+		return "PausedAfterStep"
+	case PausedAtBreakpoint:
+		return "PausedAtBreakpoint"
+	case PausedAtFrame:
+		return "PausedAtFrame"
+	default:
+		return fmt.Sprintf("Reason(%d)", int(r))
+	}
+}
+
+// RunControl decides how far the Console runs: a Frame per tick while
+// running, nothing while paused (ADR 0006), or one instruction, Scanline or
+// Frame per step. It also keeps the PC breakpoints, which stop the Console
+// before the instruction at their PC runs.
+//
+// It drives the Console only through Step, one instruction at a time, and
+// checks the breakpoints after each, when PC holds the next instruction's
+// address. An interrupt's Step runs no instruction, so a breakpoint at the
+// interrupted PC still stops once the handler returns to it.
+//
+// The zero RunControl is running, with no breakpoints.
+type RunControl struct {
+	state       State
+	reason      Reason
+	toFrame     uint64 // the Frame RunToFrame runs to, while running; 0 means none, since Frame 0 is never ahead
+	breakpoints map[uint16]bool
+	err         error // the CPU's error that stopped emulation
+}
+
+// State returns whether the Console is running, paused or stopped.
+func (r *RunControl) State() State { return r.state }
+
+// Reason returns why run control paused. It means nothing unless State is
+// Paused.
+func (r *RunControl) Reason() Reason { return r.reason }
+
+// Err returns the CPU's error that stopped emulation, or nil while it can
+// still run.
+func (r *RunControl) Err() error { return r.err }
+
+// RunFrame runs one Frame, as Console.RunFrame does, if run control is
+// running; otherwise it does nothing. The Frontend calls it once per tick.
+// A breakpoint stops it early and pauses, and so does the start of the
+// Frame RunToFrame runs to. The CPU's error stops it, and emulation, for
+// good.
+func (r *RunControl) RunFrame(c *nes.Console) {
+	if r.state != Running {
+		return
+	}
+	frame := c.PPU.Frame
+	if r.run(c, func() bool { return c.PPU.Frame != frame }) && r.toFrame != 0 && c.PPU.Frame >= r.toFrame {
+		r.pause(PausedAtFrame)
+	}
+}
+
+// StepInstruction pauses and runs one Step: an instruction, or a pending
+// reset or interrupt instead.
+func (r *RunControl) StepInstruction(c *nes.Console) {
+	r.step(c, func() bool { return true })
+}
+
+// StepScanline pauses and runs until the PPU moves on to another Scanline:
+// it stops after the Step whose Dots get there, a Dot or a few in.
+func (r *RunControl) StepScanline(c *nes.Console) {
+	scanline := c.PPU.Scanline
+	r.step(c, func() bool { return c.PPU.Scanline != scanline })
+}
+
+// StepFrame pauses and runs until the next Frame starts, stopping where
+// Console.RunFrame does.
+func (r *RunControl) StepFrame(c *nes.Console) {
+	frame := c.PPU.Frame
+	r.step(c, func() bool { return c.PPU.Frame != frame })
+}
+
+// RunToFrame runs the Console, a Frame per RunFrame, until Frame n starts,
+// then pauses. It does nothing if Frame n has started already.
+func (r *RunControl) RunToFrame(c *nes.Console, n uint64) {
+	if r.state == Stopped || n <= c.PPU.Frame {
+		return
+	}
+	r.state, r.toFrame = Running, n
+}
+
+// Pause stops the Console running Frames, if it is running.
+func (r *RunControl) Pause() {
+	if r.state == Running {
+		r.pause(PausedByUser)
+	}
+}
+
+// Resume runs Frames again, if run control is paused. It doesn't keep a
+// RunToFrame the pause interrupted.
+func (r *RunControl) Resume() {
+	if r.state == Paused {
+		r.state = Running
+	}
+}
+
+// TogglePause pauses if running and resumes if paused. PauseKey calls it.
+func (r *RunControl) TogglePause() {
+	switch r.state {
+	case Running:
+		r.Pause()
+	case Paused:
+		r.Resume()
+	}
+}
+
+// Status describes the state for the Run panel: running, paused at the next
+// instruction's PC and why, or stopped and why.
+func (r *RunControl) Status(c *nes.Console) string {
+	switch r.state {
+	case Running:
+		if r.toFrame != 0 {
+			return fmt.Sprintf("Running to Frame %d", r.toFrame)
+		}
+		return "Running"
+	case Stopped:
+		return "Stopped: " + r.err.Error()
+	}
+	paused := fmt.Sprintf("Paused at PC $%04X", c.CPU.PC)
+	switch r.reason {
+	case PausedAfterStep:
+		return paused + " (step)"
+	case PausedAtBreakpoint:
+		return paused + " (breakpoint)"
+	case PausedAtFrame:
+		return fmt.Sprintf("%s (reached Frame %d)", paused, c.PPU.Frame)
+	default:
+		return paused
+	}
+}
+
+// AddBreakpoint sets a breakpoint at pc.
+func (r *RunControl) AddBreakpoint(pc uint16) {
+	if r.breakpoints == nil {
+		r.breakpoints = make(map[uint16]bool)
+	}
+	r.breakpoints[pc] = true
+}
+
+// RemoveBreakpoint clears the breakpoint at pc, if there is one.
+func (r *RunControl) RemoveBreakpoint(pc uint16) {
+	delete(r.breakpoints, pc) // delete on a nil map does nothing
+}
+
+// ToggleBreakpoint sets a breakpoint at pc if there is none, and clears it
+// if there is. It reports whether one is set now.
+func (r *RunControl) ToggleBreakpoint(pc uint16) bool {
+	if r.HasBreakpoint(pc) {
+		r.RemoveBreakpoint(pc)
+		return false
+	}
+	r.AddBreakpoint(pc)
+	return true
+}
+
+// HasBreakpoint reports whether there is a breakpoint at pc.
+func (r *RunControl) HasBreakpoint(pc uint16) bool {
+	return r.breakpoints[pc] // a nil map reads as empty
+}
+
+// Breakpoints returns the breakpoints' PCs, lowest first.
+func (r *RunControl) Breakpoints() []uint16 {
+	return slices.Sorted(maps.Keys(r.breakpoints))
+}
+
+// step pauses, for a step, and runs until done.
+func (r *RunControl) step(c *nes.Console, done func() bool) {
+	if r.state == Stopped {
+		return
+	}
+	r.pause(PausedAfterStep)
+	r.run(c, done)
+}
+
+// run Steps the Console until done reports true after a Step. A breakpoint
+// at the next instruction pauses it first, and the CPU's error stops it. It
+// reports whether done ended it.
+func (r *RunControl) run(c *nes.Console, done func() bool) bool {
+	for {
+		if _, err := c.Step(); err != nil {
+			r.state, r.err = Stopped, err
+			return false
+		}
+		if r.HasBreakpoint(c.CPU.PC) {
+			r.pause(PausedAtBreakpoint)
+			return false
+		}
+		if done() {
+			return true
+		}
+	}
+}
+
+// pause pauses for reason, forgetting any Frame RunToFrame was running to.
+func (r *RunControl) pause(reason Reason) {
+	r.state, r.reason, r.toFrame = Paused, reason, 0
+}
