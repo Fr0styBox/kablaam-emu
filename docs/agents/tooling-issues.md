@@ -16,6 +16,9 @@ How an agent works a **Tooling** issue (`ready-for-agent`, e.g. `cmd/fetchtestda
 
 When one session runs several Tooling issues at once, each in its own agent and git worktree:
 
+- **Orchestrate from a fresh session.** Every call re-reads the whole conversation, so a wave run from a long session pays for that history on every turn. At milestone 4, a session at about 290k tokens of context launched one wave, and the wave took most of a usage window.
+- **Run the agents on a mid-tier model** (Sonnet, today), not the top one. Tooling issues rarely need more, and five top-tier agents at once cost about half of that same window. Move an agent up a tier only when its issue needs the stronger model.
+
 - **Each agent's prompt names its feature.** The agent puts new test helpers in a file named for that feature, with names that carry it (`newViewConsole`, not `newConsole`). Parallel branches in one package then never define the same helper, a clash git doesn't flag.
 - **An agent can't run `/code-review`**, because that spawns agents of its own. It reviews its own committed diff against both the repo's standards and the issue's text, and says in the PR body that it did.
 - **The orchestrator removes each worktree once its agent reports**, so the author can check the branch out: `git worktree remove --force <path>`. If Windows refuses with "Permission denied", delete the folder with `rm -rf <path>` from the Bash tool, then run `git worktree prune`.
