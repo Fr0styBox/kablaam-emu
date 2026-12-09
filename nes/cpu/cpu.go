@@ -61,6 +61,7 @@ type UnknownOpcodeError struct {
 	PC     uint16
 }
 
+// Error describes the opcode and where it was fetched, both in hex.
 func (e *UnknownOpcodeError) Error() string {
 	return fmt.Sprintf("unknown op $%02X at pc $%04X", e.Opcode, e.PC)
 }
@@ -267,10 +268,11 @@ func (c *CPU) pollReset() bool {
 // (ADR 0004). For an opcode it doesn't implement, Step returns 0 cycles and an
 // *UnknownOpcodeError, and leaves the CPU as it was.
 //
-// Each case is one opcode: an addressing mode works out where the operand is,
-// and the operation decides what to do with it. JSR, RTS, BRK and RTI are the
-// exception: they interleave their fetches with stack accesses, so they make
-// all their own (ADR 0004).
+// Step looks the opcode up in the opcodes table (opcodes.go) and runs its
+// entry: an addressing mode works out where the operand is, and the operation
+// decides what to do with it. JSR, RTS, BRK and RTI are the exception: they
+// interleave their fetches with stack accesses, so they make all their own
+// (ADR 0004).
 func (c *CPU) Step() (int, error) {
 	defer func() { c.cycles = 0 }() // cycles is 0 between Steps, on every return path
 	pc := c.PC                      // kept to undo the opcode fetch for an unknown opcode
@@ -285,7 +287,7 @@ func (c *CPU) Step() (int, error) {
 	}
 
 	opcode := c.fetch()
-	if !validOpcode(opcode) {
+	if !validOpcode(opcode) { // an unofficial opcode: undo the fetch and the interrupt check
 		c.PC = pc
 		c.IRQDelay = irqBackup
 		return 0, &UnknownOpcodeError{opcode, c.PC}
@@ -293,7 +295,7 @@ func (c *CPU) Step() (int, error) {
 
 	opcodes[opcode].op(c)
 
-	// fetch and the addressing mode have already moved PC past the instruction,
+	// fetch and the entry's addressing mode have already moved PC past the instruction,
 	// or a branch or jump has set it to its target.
 	return c.cycles, nil
 }
