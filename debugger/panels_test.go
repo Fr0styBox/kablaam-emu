@@ -227,24 +227,25 @@ func TestBreakpointsLine(t *testing.T) {
 
 func TestParsePC(t *testing.T) {
 	tests := []struct {
+		name   string
 		text   string
 		want   uint16
 		wantOK bool
 	}{
-		{"8002", 0x8002, true},
-		{"$8002", 0x8002, true},
-		{"c000", 0xC000, true},
-		{" C000 ", 0xC000, true},
-		{"0", 0x0000, true},
-		{"FFFF", 0xFFFF, true},
-		{"", 0, false},
-		{"$", 0, false},
-		{"10000", 0, false}, // past the CPU's 16-bit address space
-		{"80G2", 0, false},
-		{"-1", 0, false},
+		{"hex", "8002", 0x8002, true},
+		{"with a dollar", "$8002", 0x8002, true},
+		{"lower case", "c000", 0xC000, true},
+		{"spaces around", " C000 ", 0xC000, true},
+		{"one digit", "0", 0x0000, true},
+		{"highest address", "FFFF", 0xFFFF, true},
+		{"empty", "", 0, false},
+		{"dollar alone", "$", 0, false},
+		{"past 16 bits", "10000", 0, false},
+		{"not hex", "80G2", 0, false},
+		{"negative", "-1", 0, false},
 	}
 	for _, tt := range tests {
-		t.Run(tt.text, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			got, ok := debugger.ParsePC(tt.text)
 			if got != tt.want || ok != tt.wantOK {
 				t.Errorf("ParsePC(%q) = $%04X, %t, want $%04X, %t", tt.text, got, ok, tt.want, tt.wantOK)

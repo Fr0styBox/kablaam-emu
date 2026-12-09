@@ -137,6 +137,20 @@ func TestRunControl(t *testing.T) {
 			reason:  debugger.PausedAfterStep,
 		},
 		{
+			// LDA ends at Dot 27 with Cycles 9. STA $4014 takes 4 cycles,
+			// leaving Cycles odd, so the DMA stalls 514: 518 cycles, 1,554
+			// Dots, all in one Step. 27 + 1,554 is Dot 217 of Scanline 4.
+			name:    "step Scanline over an OAM DMA ends several Scanlines on",
+			program: oamDMA,
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				r.StepInstruction(c)
+				r.StepScanline(c)
+			},
+			want:   position{PC: 0x8005, Scanline: 4, Dot: 217, Frame: 0},
+			state:  debugger.Paused,
+			reason: debugger.PausedAfterStep,
+		},
+		{
 			name:    "step Frame stops just into the next Frame",
 			actions: func(r *debugger.RunControl, c *nes.Console) { r.StepFrame(c) },
 			want:    frame1,
@@ -318,11 +332,7 @@ func TestRunControl(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			program := tt.program
-			if program == nil {
-				program = loop
-			}
-			c := newConsole(t, program)
+			c := newConsole(t, tt.program)
 			var r debugger.RunControl
 
 			tt.actions(&r, c)
@@ -392,11 +402,7 @@ func TestRunControlStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			program := tt.program
-			if program == nil {
-				program = loop
-			}
-			c := newConsole(t, program)
+			c := newConsole(t, tt.program)
 			var r debugger.RunControl
 
 			tt.actions(&r, c)
@@ -470,16 +476,61 @@ func TestBreakpoints(t *testing.T) {
 	}
 }
 
-func TestToggleBreakpointReportsTheNewState(t *testing.T) {
-	var r debugger.RunControl
+func TestToggleBreakpoint(t *testing.T) {
+	tests := []struct {
+		name   string
+		set    bool // whether $8002 has a breakpoint before the toggle
+		wantOn bool
+	}{
+		{"sets one where there is none", false, true},
+		{"clears one that is set", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var r debugger.RunControl
+			if tt.set {
+				r.AddBreakpoint(0x8002)
+			}
 
-	if on := r.ToggleBreakpoint(0x8002); !on {
-		t.Errorf("first ToggleBreakpoint($8002) = false, want true: it set one")
+			on := r.ToggleBreakpoint(0x8002)
+
+			if on != tt.wantOn {
+				t.Errorf("ToggleBreakpoint($8002) = %t, want %t", on, tt.wantOn)
+			}
+			if got := r.HasBreakpoint(0x8002); got != tt.wantOn {
+				t.Errorf("HasBreakpoint($8002) = %t after the toggle, want %t", got, tt.wantOn)
+			}
+		})
 	}
-	if on := r.ToggleBreakpoint(0x8002); on {
-		t.Errorf("second ToggleBreakpoint($8002) = true, want false: it cleared it")
+}
+
+func TestBreakpointWaitsForAPendingNMI(t *testing.T) {
+	// nmiLoop spins on JMP $8005 with a breakpoint on it, so every resume
+	// runs the JMP and stops on it again, until vblank's NMI comes in. The
+	// Step that raises the NMI ends with PC $8005, but the next Step takes
+	// the NMI, not the JMP: stopping there would claim the JMP is next, and
+	// then stop at $8005 again when RTI comes back to it.
+	c := newConsole(t, nmiLoop)
+	var r debugger.RunControl
+	r.AddBreakpoint(0x8005)
+	r.AddBreakpoint(nmiHandler)
+
+	handlerStops := 0
+	for c.PPU.Frame == 0 {
+		r.Resume()
+		r.RunFrame(c)
+		if r.State() != debugger.Paused || r.Reason() != debugger.PausedAtBreakpoint {
+			t.Fatalf("at %+v: State() = %v, Reason() = %v, want a breakpoint stop", positionOf(c), r.State(), r.Reason())
+		}
+		if c.CPU.NMI {
+			t.Fatalf("stopped at PC $%04X with an NMI pending, want the stop held until the NMI is taken", c.CPU.PC)
+		}
+		if c.CPU.PC == nmiHandler {
+			handlerStops++
+		}
 	}
-	if r.HasBreakpoint(0x8002) {
-		t.Errorf("HasBreakpoint($8002) = true after toggling twice, want false")
+	// Frame 0's vblank raises the one NMI before Frame 1 starts.
+	if handlerStops != 1 {
+		t.Errorf("stopped at the NMI handler %d times in Frame 0, want 1", handlerStops)
 	}
 }

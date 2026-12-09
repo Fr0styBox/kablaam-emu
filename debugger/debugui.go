@@ -126,14 +126,14 @@ func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 			ctx.Text(run.Status(console))
 
 			ctx.SetGridLayout([]int{-1, -1, -1, -1}, nil)
-			pause := "Pause  F5"
+			pause := "Pause"
 			if run.State() != Running {
-				pause = "Resume  F5"
+				pause = "Resume"
 			}
-			ctx.Button(pause).On(run.TogglePause)
-			ctx.Button("Step  F10").On(func() { run.StepInstruction(console) })
-			ctx.Button("Scanline  F11").On(func() { run.StepScanline(console) })
-			ctx.Button("Frame  F12").On(func() { run.StepFrame(console) })
+			ctx.Button(keyLabel(pause, PauseKey)).On(run.TogglePause)
+			ctx.Button(keyLabel("Step", StepInstructionKey)).On(func() { run.StepInstruction(console) })
+			ctx.Button(keyLabel("Scanline", StepScanlineKey)).On(func() { run.StepScanline(console) })
+			ctx.Button(keyLabel("Frame", StepFrameKey)).On(func() { run.StepFrame(console) })
 
 			ctx.SetGridLayout(runFieldWidths, nil)
 			ctx.Text("Run to Frame")
@@ -156,6 +156,12 @@ func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 			ctx.Text(BreakpointsLine(run.Breakpoints()))
 		})
 	})
+}
+
+// keyLabel is a button's label: what it does, then the key that does the
+// same, such as "Step  F10".
+func keyLabel(action string, key ebiten.Key) string {
+	return action + "  " + key.String()
 }
 
 // swatchGrid lays out the swatches as filled squares, swatchColumns to a row,

@@ -8,6 +8,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/cpu"
 )
 
 // The run control's keys. F1 is ToggleKey.
@@ -27,6 +28,7 @@ const (
 	Stopped              // the CPU returned an error: nothing runs again
 )
 
+// String names s, as the constant does.
 func (s State) String() string {
 	switch s {
 	case Running:
@@ -50,6 +52,7 @@ const (
 	PausedAtFrame                    // the Frame RunToFrame ran to has started
 )
 
+// String names r, as the constant does.
 func (r Reason) String() string {
 	switch r {
 	case PausedByUser:
@@ -72,8 +75,9 @@ func (r Reason) String() string {
 //
 // It drives the Console only through Step, one instruction at a time, and
 // checks the breakpoints after each, when PC holds the next instruction's
-// address. An interrupt's Step runs no instruction, so a breakpoint at the
-// interrupted PC still stops once the handler returns to it.
+// address. When a reset or interrupt is pending, the next Step runs that
+// instead of the instruction at PC, so a breakpoint there waits: it stops
+// once the handler returns to it, and only then.
 //
 // The zero RunControl is running, with no breakpoints.
 type RunControl struct {
@@ -117,7 +121,9 @@ func (r *RunControl) StepInstruction(c *nes.Console) {
 }
 
 // StepScanline pauses and runs until the PPU moves on to another Scanline:
-// it stops after the Step whose Dots get there, a Dot or a few in.
+// it stops after the Step whose Dots get there, usually a Dot or a few in.
+// An OAM DMA's stall is part of its Step, so a step over one ends several
+// Scanlines on.
 func (r *RunControl) StepScanline(c *nes.Console) {
 	scanline := c.PPU.Scanline
 	r.step(c, func() bool { return c.PPU.Scanline != scanline })
@@ -241,7 +247,7 @@ func (r *RunControl) run(c *nes.Console, done func() bool) bool {
 			r.state, r.err = Stopped, err
 			return false
 		}
-		if r.HasBreakpoint(c.CPU.PC) {
+		if r.HasBreakpoint(c.CPU.PC) && !interruptPending(&c.CPU) {
 			r.pause(PausedAtBreakpoint)
 			return false
 		}
@@ -249,6 +255,18 @@ func (r *RunControl) run(c *nes.Console, done func() bool) bool {
 			return true
 		}
 	}
+}
+
+// interruptPending reports whether the CPU's next Step takes a reset or an
+// interrupt rather than running the instruction at PC. It follows the CPU's
+// own check: a reset or NMI always wins, and an IRQ when I allows it, the I
+// from before the last instruction if that one changed it (IRQDelay).
+func interruptPending(c *cpu.CPU) bool {
+	irqAllowed := c.P&cpu.FlagI == 0
+	if c.IRQDelay {
+		irqAllowed = !irqAllowed
+	}
+	return c.Reset || c.NMI || (c.IRQ && irqAllowed)
 }
 
 // pause pauses for reason, forgetting any Frame RunToFrame was running to.
