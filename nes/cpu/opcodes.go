@@ -21,7 +21,16 @@ const (
 var opcodes [256]Instruction
 
 func (m Mode) Length() int {
-	return 0
+	switch m {
+	case Implied, Accumulator:
+		return 1
+	case Immediate, ZeroPage, ZeroPageX, ZeroPageY, IndirectX, IndirectY, Relative:
+		return 2
+	case Absolute, AbsoluteX, AbsoluteY, Indirect:
+		return 3
+	default:
+		return 0
+	}
 }
 
 type Instruction struct {

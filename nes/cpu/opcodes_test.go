@@ -75,3 +75,35 @@ func TestDecode(t *testing.T) {
 		})
 	}
 }
+
+func TestModeLength(t *testing.T) {
+	// Instruction bytes, opcode included: no operand, a one-byte operand (a
+	// value, a zero-page address or a branch offset), or a two-byte address.
+	lengths := []struct {
+		mode cpu.Mode
+		want int
+	}{
+		{cpu.Implied, 1},
+		{cpu.Accumulator, 1},
+		{cpu.Immediate, 2},
+		{cpu.ZeroPage, 2},
+		{cpu.ZeroPageX, 2},
+		{cpu.ZeroPageY, 2},
+		{cpu.IndirectX, 2},
+		{cpu.IndirectY, 2},
+		{cpu.Relative, 2},
+		{cpu.Absolute, 3},
+		{cpu.AbsoluteX, 3},
+		{cpu.AbsoluteY, 3},
+		{cpu.Indirect, 3},
+	}
+	t.Run("each mode has its instruction length", func(t *testing.T) {
+		for _, tt := range lengths {
+			t.Run(modeNames[tt.mode], func(t *testing.T) {
+				if got := tt.mode.Length(); got != tt.want {
+					t.Errorf("%s.Length() = %d, want %d", modeNames[tt.mode], got, tt.want)
+				}
+			})
+		}
+	})
+}
