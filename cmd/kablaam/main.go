@@ -10,7 +10,8 @@
 // the CPU's on the left, the PPU's on the right, and the PPU's memory below.
 // The CPU's tray starts with the Run panel. Its keys work with the trays
 // shut too: F5 pauses and resumes, F10 steps an instruction, F11 a
-// Scanline and F12 a Frame.
+// Scanline and F12 a Frame. The tray ends with the Disassembly panel, the
+// code around PC; clicking a line there sets or clears a breakpoint at it.
 package main
 
 import (

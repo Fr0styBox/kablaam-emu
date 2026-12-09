@@ -92,6 +92,7 @@ func (d *Debugger) layoutTrays(ctx *debugui.Context, console *nes.Console, trays
 		}
 		d.runSection(ctx, console)
 		textSection(ctx, "Registers", CPULines(&console.CPU, console.Cycles))
+		d.disassemblySection(ctx, console)
 	})
 	ctx.Window("PPU", trays.Right, func(debugui.ContainerLayout) {
 		if console == nil {
@@ -126,9 +127,8 @@ var runFieldWidths = []int{-2, -2, -1}
 
 // runSection lays out the Run panel: run control's state, a button for
 // each step with its key, and run to Frame N. Breakpoints have no controls
-// here: the disassembly view sets them (#122). The buttons
-// act as they are laid out, so the state line shows them from the next
-// tick.
+// here: the Disassembly panel sets them. The buttons act as they are laid
+// out, so the state line shows them from the next tick.
 func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 	run := &d.Run
 	ctx.IDScope("Run", func() {
@@ -152,6 +152,35 @@ func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 				if d.runToFrame > 0 {
 					run.RunToFrame(console, uint64(d.runToFrame))
 				}
+			})
+		})
+	})
+}
+
+// The Disassembly panel's lines either side of PC: a few before it, for how
+// the CPU got there, and more after, for where it is going. With PC's they
+// make 16 lines, which fit the CPU tray under the Run and Registers panels.
+const (
+	disasmBefore = 5
+	disasmAfter  = 10
+)
+
+// disassemblySection lays out the Disassembly panel: the lines around PC,
+// each a checkbox that is ticked when a breakpoint is set at its address.
+// Clicking a line toggles its breakpoint. Like the Run panel's buttons, a
+// click acts as it is laid out, so its tick shows from the next tick.
+func (d *Debugger) disassemblySection(ctx *debugui.Context, console *nes.Console) {
+	// console.Peek and d.Run.HasBreakpoint are method values: each is a
+	// func bound to its receiver.
+	lines := Disassemble(console.Peek, console.CPU.PC, d.Run.HasBreakpoint, disasmBefore, disasmAfter)
+	ctx.IDScope("Disassembly", func() {
+		ctx.Header("Disassembly", true, func() {
+			// Loop gives each line its own ID scope, so each checkbox is
+			// its own widget.
+			ctx.Loop(len(lines), func(i int) {
+				line := lines[i]
+				set := line.Breakpoint // Checkbox flips it; the click's handler sets the breakpoint
+				ctx.Checkbox(&set, line.String()).On(func() { d.Run.ToggleBreakpoint(line.Addr) })
 			})
 		})
 	})
