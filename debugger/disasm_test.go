@@ -140,6 +140,121 @@ func TestDisassembleWrapsPastFFFF(t *testing.T) {
 	}
 }
 
+func TestDisassembleBeforePC(t *testing.T) {
+	tests := []struct {
+		name   string
+		org    uint16
+		code   []uint8
+		pc     uint16
+		before int
+		after  int
+		want   []lineSummary
+	}{
+		{
+			name: "the instructions leading up to PC",
+			// LDA #$10, STA $0200, INX, then PC at the DEX after them.
+			org: 0x8000, code: []uint8{0xA9, 0x10, 0x8D, 0x00, 0x02, 0xE8, 0xCA},
+			pc: 0x8006, before: 3, after: 0,
+			want: []lineSummary{
+				{0x8000, "LDA #$10", false, false},
+				{0x8002, "STA $0200", false, false},
+				{0x8005, "INX", false, false},
+				{0x8006, "DEX", true, false},
+			},
+		},
+		{
+			// Starting at $8001 reads LDA #$EA, which also ends at PC;
+			// the earliest start that ends there is the one shown.
+			name: "the earliest start that lands on PC",
+			org:  0x8000, code: []uint8{0xA9, 0xA9, 0xEA, 0xCA},
+			pc: 0x8003, before: 2, after: 0,
+			want: []lineSummary{
+				{0x8000, "LDA #$A9", false, false},
+				{0x8002, "NOP", false, false},
+				{0x8003, "DEX", true, false},
+			},
+		},
+		{
+			// Only $FF lies before PC: no run of official opcodes ends
+			// there, so the lines start at PC and run on after it.
+			name: "nothing decodes before PC",
+			org:  0x8000, code: []uint8{0xE8, 0xCA, 0xC8},
+			pc: 0x8000, before: 2, after: 0,
+			want: []lineSummary{
+				{0x8000, "INX", true, false},
+				{0x8001, "DEX", false, false},
+				{0x8002, "INY", false, false},
+			},
+		},
+		{
+			// One NOP decodes before PC; the line it leaves spare goes
+			// after PC, so there are still before+1+after lines.
+			name: "fewer instructions before PC than asked for",
+			org:  0x7FFF, code: []uint8{0xEA, 0xE8, 0xCA},
+			pc: 0x8000, before: 2, after: 0,
+			want: []lineSummary{
+				{0x7FFF, "NOP", false, false},
+				{0x8000, "INX", true, false},
+				{0x8001, "DEX", false, false},
+			},
+		},
+		{
+			name: "back past $0000",
+			// NOP at $FFFF, INX at $0000, PC at the DEX at $0001.
+			org: 0xFFFF, code: []uint8{0xEA, 0xE8, 0xCA},
+			pc: 0x0001, before: 2, after: 0,
+			want: []lineSummary{
+				{0xFFFF, "NOP", false, false},
+				{0x0000, "INX", false, false},
+				{0x0001, "DEX", true, false},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := program(tt.org, tt.code...)
+
+			got := summarize(debugger.Disassemble(m.peek, tt.pc, noBreakpoints, tt.before, tt.after))
+
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("Disassemble() =\n%+v\nwant\n%+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDisasmLineString(t *testing.T) {
+	tests := []struct {
+		name string
+		line debugger.DisasmLine
+		want string
+	}{
+		{
+			name: "PC is marked",
+			line: debugger.DisasmLine{Addr: 0x8000, Bytes: []uint8{0xA9, 0x10}, Mnemonic: "LDA", Operand: "#$10", PC: true},
+			want: "> 8000  A9 10     LDA #$10",
+		},
+		{
+			name: "three bytes",
+			line: debugger.DisasmLine{Addr: 0xC5F5, Bytes: []uint8{0x6C, 0x34, 0x12}, Mnemonic: "JMP", Operand: "($1234)"},
+			want: "  C5F5  6C 34 12  JMP ($1234)",
+		},
+		{
+			// The bytes' column keeps its width, so the mnemonics line up.
+			name: "implied",
+			line: debugger.DisasmLine{Addr: 0x8002, Bytes: []uint8{0xE8}, Mnemonic: "INX"},
+			want: "  8002  E8        INX",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.line.String(); got != tt.want {
+				t.Errorf("String() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDisassembleBranchTargetWraps(t *testing.T) {
 	// BPL -3 at $0000 goes to $0002 - 3, which wraps to $FFFF.
 	m := program(0x0000, 0x10, 0xFD)
