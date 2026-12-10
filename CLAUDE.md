@@ -8,7 +8,7 @@ NES emulator written in Go. Hobby project and a vehicle for learning Go. See `GL
 
 - **Core** (CPU, PPU, APU, bus, cartridge, mappers) is hand-written by the author. Agents edit Core's non-test files only in the wrap-up's comment pass, and only comments there, checked by `cmd/codeonly`.
 - **Tooling** (Frontend, Save states, Debugger) may be agent-written. Tooling reads and drives the Core; it never changes how it emulates.
-- Core keeps each component's state in plain exported structs, so Tooling can serialize and inspect it without Core changes.
+- Core keeps each component's state in plain exported structs, so Tooling can serialize and inspect it without Core changes. An event Tooling can't infer from state comes through an optional observer the author writes (ADR 0009).
 
 ### Test-first loop
 
