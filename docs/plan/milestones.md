@@ -55,8 +55,9 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority (including sprites behind the background), sprite 0 hit at its exact Dot (also when behind the background), the overflow flag, A12 edges from the sprite fetch groups (8×16 per slot, ADR 0005; unit tests). The sprite limit must be in place before the first Replay is recorded, since frame hashes capture it.
 
 - **Gates**: sprite_hit_tests_2005 01–06, sprite_overflow_tests 1–2 (zero-page).
+- **Landmarks**: sprite_hit_tests_2005 07–11; sprite_overflow_tests 3-Timing, 4-Obscure (the evaluation bug, Deferred) and 5-Emulator.
 - **Debugger hook** (Unit of work): a PPU observer that reports register writes, with the Scanline and Dot they take effect at, and the `V`/`X` each visible Scanline was drawn with (ADR 0009).
-- **Tooling**: Debugger sprite previews (rendered OAM entries), checked against the Core's sprite drawing; the raster ruler's event ticks (register writes from the observer; NMI, cartridge IRQ, sprite 0 hit and breakpoint hits from state between Steps); a tile grid that follows each Scanline's drawn scroll.
+- **Tooling**: the sprite ROMs' manifest entries (added at the milestone 5 kickoff); Debugger sprite previews (rendered OAM entries), checked against the Core's sprite drawing; the raster ruler itself (the strip, the beam marker and the vblank band) and its event ticks (register writes from the observer; NMI, cartridge IRQ, sprite 0 hit and breakpoint hits from state between Steps); the grid overlay (off, tiles, pixels, both; from #106, added at the milestone 5 kickoff) and a tile grid that follows each Scanline's drawn scroll. The ruler and the grid are plain Ebitengine drawing (ADR 0007), so they don't wait for the custom-widget rebuild; the sprite previews go on debugui until it lands. The ruler's explain-line hover comes with the rebuild.
 - **Decided first**: [Per-Scanline PPU events for Tooling](https://github.com/seanscott00/kablaam-emu/issues/152) (#152), closed (ADR 0009).
 
 ## 6. APU timing
@@ -65,7 +66,7 @@ Frame counter and frame IRQ, length counters, $4015 and $4017. No sound yet.
 
 - **Gates**: apu_test 1, 2, 3, 5; apu_reset; cpu_interrupts_v2 1-cli_latency (the CPU side is built in milestone 1; this is its first test with a real IRQ source); instr_timing 2-branch_timing.
 - **Landmarks**: apu_test 4 and 6 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack), 4 (IRQ timing during DMA) and 5 (branch-delayed IRQ), all cycle-exact polling, see ADR 0002; instr_timing 1 (times unofficial opcodes).
-- **Tooling**: none.
+- **Tooling**: the Debugger's panels rebuilt on custom widgets (ADR 0007, *UI substrate*; `docs/design/ui.md`), with the explain line, keyboard focus and text fields, and debugui removed. Here because no Gate needs it and this milestone has no other Tooling, and so milestone 7's input panel and milestone 8's audio panel are built once. Added at the milestone 5 kickoff.
 
 ## 7. Super Mario Bros.
 
@@ -137,3 +138,8 @@ Behaviour no milestone builds, because no Gate or Target game needs it and no te
 - **Greyscale** (`$2001` bit 0): no Gate ROM checks it. Bring it in when a Target game or a Gate ROM is seen to use it. Left out at the milestone 4 kickoff.
 - **`$2007` accesses during rendering**: on hardware they move V by both the coarse X and the Y increment at once. No Target game relies on it and no Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 4 kickoff.
 - **Four-screen mirroring**: needs extra nametable RAM on the cartridge, which none of the in-scope Mappers has. Single-screen mirroring arrives with MMC1 (milestone 9). Left out at the milestone 4 kickoff.
+- **The sprite overflow bug**: past the eighth sprite on a Scanline, hardware evaluation steps through OAM diagonally, so the overflow flag gives false positives and negatives. No Target game relies on it; sprite_overflow_tests 4-Obscure checks it and stays a Landmark. Bring it in when that ROM is promoted to a Gate. Left out at the milestone 5 kickoff.
+- **The overflow flag's exact Dot**: the flag is set during the previous Scanline's evaluation, at a Dot that depends on where the ninth sprite sits in OAM. sprite_overflow_tests 3-Timing checks it and stays a Landmark. Bring it in when that ROM is promoted. Left out at the milestone 5 kickoff.
+- **OAMADDR during rendering**: hardware resets it to 0 on Dots 257–320 of each rendering Scanline, and a Frame that starts rendering with OAMADDR at 8 or more copies part of OAM over its first 8 bytes. The Target games write `$2003` before each OAM DMA. Bring it in when a Target game or a Gate ROM is seen to need it. Left out at the milestone 5 kickoff.
+- **`$2004` reads during rendering**: they return what evaluation is reading, and `$FF` while it clears secondary OAM. No Target game reads them. Bring it in when a Gate ROM checks it. Left out at the milestone 5 kickoff.
+- **OAM decay**: OAM is DRAM and fades when rendering stays off for a while. Games refresh it with OAM DMA every Frame. Bring it in when a Gate ROM checks it. Left out at the milestone 5 kickoff.
