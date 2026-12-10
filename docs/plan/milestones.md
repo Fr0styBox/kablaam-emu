@@ -55,7 +55,9 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority (including sprites behind the background), sprite 0 hit at its exact Dot (also when behind the background), the overflow flag, A12 edges from the sprite fetch groups (8×16 per slot, ADR 0005; unit tests). The sprite limit must be in place before the first Replay is recorded, since frame hashes capture it.
 
 - **Gates**: sprite_hit_tests_2005 01–06, sprite_overflow_tests 1–2 (zero-page).
-- **Tooling**: Debugger sprite previews (rendered OAM entries), checked against the Core's sprite drawing.
+- **Debugger hook** (Unit of work): a PPU observer that reports register writes, with the Scanline and Dot they take effect at, and the `V`/`X` each visible Scanline was drawn with (ADR 0009).
+- **Tooling**: Debugger sprite previews (rendered OAM entries), checked against the Core's sprite drawing; the raster ruler's event ticks (register writes from the observer; NMI, cartridge IRQ, sprite 0 hit and breakpoint hits from state between Steps); a tile grid that follows each Scanline's drawn scroll.
+- **Decided first**: [Per-Scanline PPU events for Tooling](https://github.com/seanscott00/kablaam-emu/issues/152) (#152), closed (ADR 0009).
 
 ## 6. APU timing
 
