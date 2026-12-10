@@ -1,6 +1,6 @@
 # Frontend and Debugger UI design
 
-The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2 and still need checking on screen (section 6).
+The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6); motion has not.
 
 ## Contents
 
@@ -45,7 +45,7 @@ The shared frame (every System):
 | well | `#1B2329` | Recessed areas: the picture's surround, value fields, memory views. The scope's screen glass |
 | rule | `#4C5B67` | Dividers between panels, the picture's outline |
 | silk | `#D3DADF` | Text and labels, like a front panel's silkscreen |
-| dim | `#93A1AB` | Secondary text: units, explanations, disabled controls |
+| dim | `#A1AEB6` | Secondary text: field names, units, explanations, disabled controls |
 | fault | `#E5584F` | Errors only. Never a channel colour, never decoration |
 
 The room (Console view only): `#121417`, the dark of a room with the TV on. It is the background around the TV art, and nothing else uses it.
@@ -87,7 +87,7 @@ Rules for channel colours:
 
 - **The unit is 8 px**, the NES tile. Tray widths, gaps and panel heights are multiples of it. Padding inside a panel is 8; the gap between panels is 16 with a 1 px rule in the middle.
 - **Side trays are 384 px wide** (48 units): about 38 value characters, enough for a disassembly line with its bytes.
-- **The bottom tray is 280 px tall**: a 32 px control row, then 240 px of content (the four nametables at half size), then 8 px of padding.
+- **The bottom tray is 280 px tall**: a 32 px control row, then 240 px of content (the four nametables at half size), then 8 px of padding. There is no separate row for the tabs: they sit at the right end of the control row, before the tray's place control.
 - **The picture takes what's left**: the largest whole-number scale that fits the space between the trays, centred in it, sitting in a well. Spare space is well, never stretched picture.
 - **Alignment**: labels left-aligned; values in fixed mono columns, left-aligned, except counters (right). The picture is centred in its space. Dialog text is left-aligned, never centred, except the one-line prompt on the idle TV.
 - **The explain line**: each tray ends in one fixed line that answers "what is this?" for whatever the mouse is over (`PPUCTRL $2000: PPU control. Bit 7 turns on the NMI at the start of vblank.`). Right-click pins the explanation, marked with a pin, so it stays while the mouse moves off to act on it; right-click elsewhere or Esc unpins. This is the "plain explanation one step away" from ADR 0008: someone can poke around and ask what anything is, with no popups covering the panel, for one line per tray.
@@ -140,7 +140,7 @@ Tray roles, shared:
 
 - **Left tray, ch1**: the processor. Registers, disassembly, breakpoints.
 - **Right tray, ch2**: the picture chip. Its registers and timing, palette, sprites.
-- **Bottom tray**: the control row, then tabs for the larger views: video memory (ch2), audio (ch3), input and Replay (ch4).
+- **Bottom tray**: the control row, with tabs at its right end for the larger views: video memory (ch2), audio (ch3), input and Replay (ch4).
 
 ## 4. Wireframes
 
@@ -377,8 +377,8 @@ Reading it:
 - **Spines** `▌`: the left tray is ch1 yellow (CPU), the right tray ch2 cyan (PPU). The bottom tray's tabs each carry their own channel spine: Video memory cyan, Audio magenta, Input green.
 - **Raster ruler** `┊` down the picture's left edge: 240 rows lined up with the picture, then a short vblank band below it (Scanlines 240-261) in the spare well. The beam marker `━━▶` is the current Scanline, in ch2 cyan. Ticks `·` mark Scanlines where something happened this Frame: a PPU register write (cyan), an IRQ from the cartridge (green), a breakpoint hit (ch1 yellow). NMI is labelled in the vblank band. The mouse over a tick explains it in the explain line: `Scanline 31: write to PPUSCROLL $2005 (split scroll)`.
 - **Control row**: the run controls are the shared frame; step sizes are the System's. The state message sits in the middle (`Running`), in silk, with no colour: state is words, not a colour.
-- **Picture caption**: `256 x 240 at 3x`, and `[#]` toggles the dot grid (#106).
-- **Disassembly**: `▶` is PC; `●` a breakpoint (click a line's gutter to toggle, as now). The wireframe leaves out the instruction bytes; at 384 px there is room for them (`AD 02 20`) between the address and the mnemonic.
+- **Picture caption**: `256 x 240 at 3x`, and `[#]` cycles the grid overlay: off, tiles, pixels, tiles and pixels (#106). The pixel grid darkens the last screen pixel of each Dot; the tile grid marks every 8th Dot, darkening light colours and lightening dark ones so it shows on any game colour. The caption names the grid that is on. Debugger view only, never the Console view.
+- **Disassembly**: `▶` is PC; `●` a breakpoint, in silk, since fault red is for errors only (click a line's gutter to toggle, as now). The wireframe leaves out the instruction bytes; at 384 px there is room for them (`AD 02 20`) between the address and the mnemonic.
 - **Value flash**: after a step, a changed register's value flashes in its chip's colour and fades (600 ms). So after `LDA $2002` you see A flash yellow and, because reading PPUSTATUS clears its vblank flag and resets W, the PPU's W flashes cyan if it was 1.
 
 **Bottom tray tabs not shown above.**
@@ -553,8 +553,9 @@ Where it strains (for later Systems, not the NES):
 ## 6. Open risks
 
 - **Four colours on a dark ground could still read as a "hacker" theme** if the channels leak into decoration. The rule in section 2 is what stops it; it needs holding to during implementation.
-- **The dark well `#1B2329` is close to a tinted near-black**, one of the defaults. It is kept on purpose (a scope screen, and a dark surround for the game picture), to be judged on the rendered still (last item).
+- **The dark well `#1B2329` is close to a tinted near-black**, one of the defaults. It is kept on purpose (a scope screen, and a dark surround for the game picture), and was confirmed on the rendered still (last item).
 - **The TV art does a lot of the Console view's work.** Without good art the first screen falls flat. It is generated, then fixed by hand (4.2).
 - **3x in a maximised window at 1080p is a few pixels from failing.** The 2x floor holds, but the default experience may be 2x for some taskbar sizes.
-- **Contrast**: silk on bezel is about 8:1 and dim on bezel about 4:1, estimated. Dim must not be used for anything you need to read on the bezel; measure in the substrate prototype.
-- **ASCII can't show colour, type or motion.** This document settles structure. The palette and type are agreed once a rendered still of 4.8, in the real fonts and colours, has been seen: the first thing the UI substrate prototype draws.
+- **Contrast**, measured in the substrate prototype: silk on bezel 7.4:1, dim on bezel 4.6:1, dim in a well 7.0:1. Dim was `#93A1AB` (3.95:1 on bezel, too faint for field names) and was lightened to `#A1AEB6`, the least change that reaches 4.5:1.
+- **The tile grid follows the screen, not the background.** Once a game scrolls, its background tiles sit up to 7 Dots off the screen's 8 Dot grid, and a split screen (the status bar in Super Mario Bros.) scrolls each part differently. A grid that marks real tile edges needs the scroll on each Scanline, which the Tooling can't see yet: the same gap as the raster ruler's event ticks.
+- **ASCII can't show colour, type or motion.** This document settles structure. The palette and type were confirmed on a rendered still of 4.8 in the real fonts and colours, drawn by [UI substrate](https://github.com/seanscott00/kablaam-emu/issues/149) (`cmd/ui-substrate-prototype/stills/debugger-view-4.8-confirmed.png` on the branch `prototype/ui-substrate`, never merged).
