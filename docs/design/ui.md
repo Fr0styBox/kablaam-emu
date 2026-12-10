@@ -1,0 +1,561 @@
+# Frontend and Debugger UI design
+
+The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6); motion has not.
+
+## Contents
+
+1. Concept
+2. Tokens: colour, type, layout, shape, motion
+3. What's shared and what each System supplies
+4. Wireframes
+   - 4.1 System picker (sketch)
+   - 4.2 NES idle TV (channel 3)
+   - 4.3 ROM browser and drag-and-drop
+   - 4.4 Flash to black and power-on
+   - 4.5 Console view, running
+   - 4.6 Display settings
+   - 4.7 Console view to Debugger view
+   - 4.8 Debugger view, running, every tray
+   - 4.9 Paused
+   - 4.10 Halted at power-on
+   - 4.11 Error
+   - 4.12 Small windows, collapsed trays, the bottom tray full width
+5. Paper test: a Game Boy Debugger view
+6. Open risks
+
+## 1. Concept
+
+A bench oscilloscope has one rule that every engineer learns on day one: **each probe has a colour, and that colour means the same thing everywhere**. Channel 1 is yellow on the screen, on the probe's ring, on the knob and on the label. Kablaam's Debugger takes that rule. Each chip gets a channel, and its colour marks *where a value comes from*, wherever that value appears: a tray's edge, a panel name, a lane on the raster ruler, a highlight in a memory view, the flash when a value changes after a step.
+
+Everything else is quiet: a blue-graphite instrument bezel, darker recessed wells for values and the picture, silkscreen-grey labels. The colours mean something or they aren't used.
+
+The memorable thing is the **raster ruler**: a narrow strip down the picture's left edge, one row per Scanline and lined up with the picture's own rows, marking where the PPU is in its Frame and what happened on each Scanline (NMI, sprite 0 hit, a scroll write, a breakpoint hit). It turns "the PPU draws one Scanline at a time" from a sentence into something you can see.
+
+The Console view is the opposite: no instrument at all. A TV on a dark room-coloured background, and a control strip that appears only when the mouse moves.
+
+## 2. Tokens
+
+### Colour
+
+The shared frame (every System):
+
+| Name | Hex | Role |
+|---|---|---|
+| bezel | `#34414C` | Tray surface, the instrument's body |
+| well | `#1B2329` | Recessed areas: the picture's surround, value fields, memory views. The scope's screen glass |
+| rule | `#4C5B67` | Dividers between panels, the picture's outline |
+| silk | `#D3DADF` | Text and labels, like a front panel's silkscreen |
+| dim | `#A1AEB6` | Secondary text: field names, units, explanations, disabled controls |
+| fault | `#E5584F` | Errors only. Never a channel colour, never decoration |
+
+The room (Console view only): `#121417`, the dark of a room with the TV on. It is the background around the TV art, and nothing else uses it.
+
+The four channels (the shared slots; each System says which chip sits on which):
+
+| Channel | Hex | NES | Game Boy |
+|---|---|---|---|
+| ch1 | `#E8C547` yellow | CPU (2A03 core) | CPU (SM83) |
+| ch2 | `#4FC3D9` cyan | PPU (2C02) | PPU |
+| ch3 | `#D46BB3` magenta | APU | APU |
+| ch4 | `#7CC46A` green | Cartridge and controllers (outside the console's chips) | Cartridge and joypad |
+
+Rules for channel colours:
+
+- A channel colour says **which chip a value belongs to**. It is never used for state (running, paused), for buttons, or for decoration.
+- It appears as a 4 px spine down a tray's left edge, the tick before a panel's name, a lane on the raster ruler, the outline of a highlight in a memory view, and the flash on a value that changed.
+- Text stays silk on bezel or well. Channel colour is never used for body text, so legibility doesn't depend on telling yellow from green. Every coloured mark also has a label or a position that says the same thing (accessible without colour vision).
+
+**The System's own accent** sits inside the frame, never on it: for the NES, the picture, real palette swatches, and the 8x8 tile grid (the layout unit below and the optional dot grid from #106).
+
+### Type
+
+| Role | Face | Size / line | Use |
+|---|---|---|---|
+| Heading | Atkinson Hyperlegible Next SemiBold | 19 / 24 | Tray and dialog titles |
+| Label | Atkinson Hyperlegible Next Regular | 15 / 24 | Panel names, field names, buttons, messages |
+| Value | Atkinson Hyperlegible Mono Regular | 15 / 24 | Anything read in columns: hex, registers, disassembly, addresses, counters |
+| Caption | Atkinson Hyperlegible Next Regular | 12 / 16 | Units, scale readout, the explain line's second sentence |
+| OSD | Departure Mono, at whole multiples of 11 px | 22 or 33 | The TV's on-screen display only (channel number, volume) |
+
+- Atkinson Hyperlegible was drawn for low-vision readers by the Braille Institute: 0/O, 1/l/I and 8/B are all distinct, which matters when most of what you read is hex. Both families are SIL OFL, so they can be embedded in the binary.
+- Mono only where columns must line up. Labels next to values are proportional, so the panels don't read as a terminal.
+- Hardware names are written as the hardware names them (`PPUCTRL $2000`, `LCDC $FF40`). Everything else is sentence case. No tracked-out all-caps labels.
+- Numbers: hex with `$`, decimal without. Counters (Cycles, Frame) right-aligned in their field, so the digits that change stay in one place.
+- Departure Mono is a pixel face drawn on an 11 px grid, so at 22 or 33 px it is sharp with no anti-aliasing, like a real TV's OSD.
+
+### Layout
+
+- **The unit is 8 px**, the NES tile. Tray widths, gaps and panel heights are multiples of it. Padding inside a panel is 8; the gap between panels is 16 with a 1 px rule in the middle.
+- **Side trays are 384 px wide** (48 units): about 38 value characters, enough for a disassembly line with its bytes.
+- **The bottom tray is 280 px tall**: a 32 px control row, then 240 px of content (the four nametables at half size), then 8 px of padding. There is no separate row for the tabs: they sit at the right end of the control row, before the tray's place control.
+- **The picture takes what's left**: the largest whole-number scale that fits the space between the trays, centred in it, sitting in a well. Spare space is well, never stretched picture.
+- **Alignment**: labels left-aligned; values in fixed mono columns, left-aligned, except counters (right). The picture is centred in its space. Dialog text is left-aligned, never centred, except the one-line prompt on the idle TV.
+- **The explain line**: each tray ends in one fixed line that answers "what is this?" for whatever the mouse is over (`PPUCTRL $2000: PPU control. Bit 7 turns on the NMI at the start of vblank.`). Right-click pins the explanation, marked with a pin, so it stays while the mouse moves off to act on it; right-click elsewhere or Esc unpins. This is the "plain explanation one step away" from ADR 0008: someone can poke around and ask what anything is, with no popups covering the panel, for one line per tray.
+- **The bottom tray's place is the user's choice**: *between* the side trays (the default: side trays full height, more disassembly lines) or *full width* under all three (the side trays end above it). A control at the right end of the control row switches it, and the trays ease to their new places. The space left for the picture is the same either way. The choice lasts for the run (persistent settings are out of scope).
+
+The numbers at 1920x1080:
+
+| Window | Space for the picture | NES picture |
+|---|---|---|
+| Fullscreen 1920x1080 | 1152 x 800 | 3x (768 x 720), 80 px of well spare |
+| Maximised window, about 1920 x 1000 inside | 1152 x 720 | 3x, exactly |
+| Same, if Windows leaves less than 1000 px | 1152 x <720 | 2x (512 x 480), the minimum |
+
+The 3x case in a maximised window is tight by a few pixels (taskbar height varies). The 2x floor holds with room to spare; 3x there is a target, not a promise.
+
+### Shape
+
+- Panels are square-cornered sections of a tray, divided by rules. No cards, no shadows.
+- Things you press (buttons, tabs, the slider's thumb) have a 3 px radius and a 1 px rule outline; the pressed or selected one is filled silk with bezel text. The rounding marks "this is a control".
+- Focus (keyboard): a 2 px silk outline, offset 2 px. Always visible.
+
+### Motion
+
+Every motion answers something the user did, except the channel-3 snow.
+
+| Motion | Duration | Curve | Reduced motion |
+|---|---|---|---|
+| Trays slide in or out | 300 ms | smoothstep (as now, #119) | 100 ms crossfade |
+| Picture eases to its new scale | 300 ms, with the trays | smoothstep; nearest-neighbour while moving | jumps |
+| Case opens (Console to Debugger, 4.7) | 400 ms total | staged | 100 ms crossfade |
+| Value changed after a step | flash in its channel colour, fades over 600 ms | ease-out | stays marked until the next step |
+| Console control strip shows / hides | 120 ms fade; hides 2.5 s after the mouse stops | linear | instant |
+| Channel 3 snow | continuous | n/a | a still frame of snow |
+
+Reduced motion is a switch in Display settings (4.6). It doesn't persist between runs until persistent settings exist (out of scope: Distribution).
+
+## 3. What's shared and what each System supplies
+
+| Shared frame (written once) | Each System supplies |
+|---|---|
+| Window, Console view layout, control strip, ROM browser, Display settings | Its TV or handheld frame art, and its idle screen |
+| Tray positions and sizes, tray spines, panel headers, explain line | Which chip sits on which channel; its panels' content |
+| Control row: run, pause, step buttons; run-to field; state message | Its step sizes (NES: instruction, Scanline, Frame; GB: instruction, line, Frame) |
+| Raster ruler mechanics (one row per line, lanes, beam marker) | Its line count, visible lines, and which events get a tick |
+| The picture well and whole-number scaling | Its picture size, and its layout when there are two screens (DS) |
+| Tokens: colour, type, motion | Its accent: palette swatches, tile grid |
+| Error and empty states, wording patterns | Its errors' content (`unknown opcode $02`) |
+
+Tray roles, shared:
+
+- **Left tray, ch1**: the processor. Registers, disassembly, breakpoints.
+- **Right tray, ch2**: the picture chip. Its registers and timing, palette, sprites.
+- **Bottom tray**: the control row, with tabs at its right end for the larger views: video memory (ch2), audio (ch3), input and Replay (ch4).
+
+## 4. Wireframes
+
+One character is about 19 px across and one row about 40 px down, so a full-width wireframe is a 1920 x 1080 window. `▌` is a channel spine; its channel is named next to it, since the wireframes have no colour.
+
+### 4.1 System picker (sketch)
+
+Built when a second System exists; v1 starts at the NES's idle TV. The Systems are listed like modules in an instrument rack: one row each, the System's own accent as a small mark, and its state. Choosing one opens its idle Console view.
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                                                                            │
+│   Choose a System                                                                          │
+│                                                                                            │
+│   ┌──────────────────────────────────────────────────────────────────────────────────┐     │
+│   │ ▦  NES            Nintendo Entertainment System, 1985        Ready         ( > ) │     │
+│   ├──────────────────────────────────────────────────────────────────────────────────┤     │
+│   │ ▦  Game Boy       1989                                       Ready         ( > ) │     │
+│   ├──────────────────────────────────────────────────────────────────────────────────┤     │
+│   │ ▦  SNES           1990                                       Not built yet       │     │
+│   └──────────────────────────────────────────────────────────────────────────────────┘     │
+│                                                                                            │
+│   ▦ = the System's accent mark (NES: four palette swatches; GB: its four greens)          │
+│                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 4.2 NES idle TV (channel 3)
+
+The Frontend's first screen. Room-coloured background, the TV art centred and as large as fits. The TV shows channel 3 with no signal: snow, and the channel number in the OSD face, top right of the screen, as a real TV shows it for a few seconds after changing channel (here it stays).
+
+One prompt over the snow, centred because it is the only thing on the screen. The control strip at the bottom is shown here as if the mouse just moved.
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                                                                            │
+│            ╭──────────────────────────────────────────────────────────────────╮            │
+│            │  ╭────────────────────────────────────────────────────────────╮  │            │
+│            │  │░░▒░░░▒░░░░▒░░░░░▒▒░░░░▒░░░░░░▒░░░░░▒░░░░▒░░░░░░░▒░░  3  ░│  │            │
+│            │  │░▒░░░░░▒░░▒░░░░░░░▒░░░░░░▒░░░▒░░░░░░░▒░░░░▒░░░░░▒░░░░░░░░│  │            │
+│            │  │░░░░▒░░░░░░░▒░░░░▒░░░░░░░░░░▒░░░░▒░░░░░░░░░░▒░░░░░░▒░░░▒░│  │            │
+│            │  │░░▒░░░░▒░░░░░┌──────────────────────────────┐░░░░▒░░░░░░░░│  │            │
+│            │  │░░░░░▒░░░░░░░│ Drop a ROM here, or          │░▒░░░░░░▒░░░░│  │            │
+│            │  │░▒░░░░░░▒░░░░│ [ Choose a ROM... ]   Ctrl+O │░░░░░░░░░░▒░░│  │            │
+│            │  │░░░░▒░░░░░░▒░└──────────────────────────────┘░░▒░░░░░░░░░░│  │            │
+│            │  │░░▒░░░░░▒░░░░░▒░░░░░░░▒░░░░░░▒░░░░░░▒░░░░░░░▒░░░░░▒░░░░░░│  │            │
+│            │  │▒░░░░▒░░░░░░░░░░▒░░░░░░░░▒░░░░░░░░▒░░░░▒░░░░░░░░░░░▒░░░░░│  │            │
+│            │  ╰────────────────────────────────────────────────────────────╯  │            │
+│            │                                          ( ) ( )   ▭▭▭▭▭▭▭▭▭     │            │
+│            ╰──────────────────────────────────────────────────────────────────╯            │
+│                                                                                            │
+│  [ Choose a ROM ]   [ Pause ] [ Reset ] [ Power off ]          [ Display ] [ Debugger F1 ] │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV.
+- Pause, Reset and Power off are disabled (dim) with no ROM. Every action is a button; the shortcut is printed beside it where there is one.
+- The TV art is original: a generic late-80s set with a wood-effect or grey cabinet, two knobs and a speaker grille. No brand, no logo. It is generated first, then fixed by hand (pixel cleanup, the screen opening made exact for the shader); commissioning art is a later option. The file next to the art records how it was made: the generator, its terms, and the licence the art is released under.
+
+### 4.3 ROM browser and drag-and-drop
+
+**Browser.** A sheet rises over the bottom of the window; the TV stays visible above it, dimmed to 40%. Left-aligned list, one ROM per row, read from the iNES header so a stranger knows before choosing whether it will run.
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│            (TV, dimmed)                                                                    │
+│                                                                                            │
+│                                                                                            │
+├────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Choose a ROM                                                                   [ Close ]  │
+│                                                                                            │
+│  Folder  C:\Users\...\roms                [ Change folder... ]   Filter [ mario_       ]   │
+│ ────────────────────────────────────────────────────────────────────────────────────────── │
+│  Name                                       Mapper            Size      Runs here?         │
+│ ▶Super Mario Bros. (World).nes              0  NROM           40 KB     Yes                │
+│  Super Mario Bros. 3 (USA) (Rev 1).nes      4  MMC3           384 KB    No: needs MMC3     │
+│  Dr. Mario (USA).nes                        1  MMC1           64 KB     No: needs MMC1     │
+│  notes.txt                                  (not an NES ROM)            No                 │
+│ ────────────────────────────────────────────────────────────────────────────────────────── │
+│  Enter or double-click to power on.   Up/Down to move.   Typing filters the list.          │
+│  Mapper 4 (MMC3) isn't supported yet, so this ROM can't be powered on.  (on the dim row)   │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- "Runs here?" says plainly what will happen. A row that can't run is drawn dim and can't be powered on: no button offers to do something that can't be done. It can still be selected (keyboard or mouse), and the footer then says why, in full.
+- The folder is remembered for this run only (persistent settings are out of scope).
+
+**Drag-and-drop.** While a file is dragged over the window, the TV's screen shows a drop target: the snow dims and a 2 px silk dashed outline is inset in the screen, with "Drop to power on". Over the Debugger view, the same outline sits in the picture's well.
+
+```
+            │  ╭────────────────────────────────────────────────────────────╮  │
+            │  │  ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐   │  │
+            │  │                                                            │  │
+            │  │  │                   Drop to power on                  │   │  │
+            │  │                   Super Mario Bros. (World).nes            │  │
+            │  │  └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘   │  │
+            │  ╰────────────────────────────────────────────────────────────╯  │
+```
+
+Ebitengine only reports a dropped file once it lands, so the drop target can't know in advance whether the file will run. Dropping a file that can't run changes nothing and says why in the plate (4.11's pattern), with the same reason the browser gives: `That file isn't an NES ROM: it has no iNES header. Nothing was loaded.` or `This ROM uses mapper 4 (MMC3), which isn't supported yet. Nothing was loaded.`
+
+### 4.4 Flash to black and power-on
+
+What a real TV on channel 3 does when the console is switched on: the snow cuts to black at once, because the console's signal takes over, and the game's first Frames are usually black too.
+
+```
+ t = 0          the ROM is chosen or dropped; the browser sheet drops away (120 ms)
+ t = 120 ms     snow cuts to black: a hard cut, no fade. The OSD "3" stays for 1 s, then goes
+ t = 120-320    200 ms of black, so the cut reads as a switch, not a glitch
+ t = 320 ms     the System powers on and runs; the game draws whatever it draws first
+```
+
+Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, and the prompt returns.
+
+With effects at 0 or reduced motion on, the cut and the timing are the same: they are what a TV does, not an effect.
+
+### 4.5 Console view, running
+
+The picture fills the TV's screen at whatever scale fits (the shader smooths non-whole scales here; whole-number scale is a Debugger rule). The control strip shows when the mouse moves and fades after 2.5 s. Nothing else is on the screen.
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│            ╭──────────────────────────────────────────────────────────────────╮            │
+│            │  ╭────────────────────────────────────────────────────────────╮  │            │
+│            │  │                                                            │  │            │
+│            │  │                     (the game, with the                    │  │            │
+│            │  │                  CRT filter, curve and                     │  │            │
+│            │  │                       scanlines)                           │  │            │
+│            │  │                                                            │  │            │
+│            │  ╰────────────────────────────────────────────────────────────╯  │            │
+│            │                                          ( ) ( )   ▭▭▭▭▭▭▭▭▭     │            │
+│            ╰──────────────────────────────────────────────────────────────────╯            │
+│                                                                                            │
+│  [ Choose a ROM ]   [ Pause P ] [ Reset ] [ Power off ]        [ Display ] [ Debugger F1 ] │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Paused in the Console view: the picture holds, and a small plate at the top of the TV's screen says `Paused. Press P or Resume to carry on.` with `[ Resume ]`. No dimming: you can still study the picture.
+
+### 4.6 Display settings
+
+A panel rising from the Display button, anchored above it. One slider does the common job; the parts are one click further.
+
+```
+                                                      ┌──────────────────────────────────┐
+                                                      │ Display                          │
+                                                      │                                  │
+                                                      │ Effects     ├──────────●───┤ 70  │
+                                                      │             Off            Full  │
+                                                      │                                  │
+                                                      │ > Adjust each effect             │
+                                                      │     Scanlines ├────●──────┤ 40   │
+                                                      │     Curve     ├────────●──┤ 80   │
+                                                      │     Glow      ├───────●───┤ 70   │
+                                                      │                                  │
+                                                      │ Frame       ( TV )  ( None )     │
+                                                      │ Fullscreen  [ ] F11              │
+                                                      │ Reduce motion [ ]                │
+                                                      └──────────────────────────────────┘
+                                                                 [ Display ]
+```
+
+- At 0 the effects are off, and the shader isn't run (#106: the slider is the shader's strength value).
+- The main slider scales all three; moving one of the three sets them apart, and the main slider shows "Custom".
+- The picture updates live as the slider moves: this is the one place the player tunes by eye.
+
+### 4.7 Console view to Debugger view: the case opens
+
+Pressing Debugger (F1) in the Console view, staged over 400 ms:
+
+```
+ 0-150 ms     the effects ease to 0 and the TV art lifts away: it scales to 106% and fades out.
+              The room colour cross-fades to the bezel colour.
+ 100-400 ms   the trays slide in (300 ms, smoothstep), and the picture eases from its place in
+              the TV to its whole-number Debugger scale and place, nearest-neighbour while moving.
+ 400 ms       at rest: whole-number scale, sharp pixels, raster ruler fades in (100 ms).
+```
+
+```
+   Console view                 at about 200 ms                    Debugger view
+ ┌──────────────────┐        ┌──────────────────┐           ┌────┬───────────┬────┐
+ │   ╭──────────╮   │        │ ▌            ▐   │           │ ▌  │ ┊┌───────┐│ ▌  │
+ │   │ ╭──────╮ │   │        │ ▌  ┌───────┐ ▐   │           │ ▌  │ ┊│ game  ││ ▌  │
+ │   │ │ game │ │   │  -->   │ ▌  │ game  │ ▐   │   -->     │ ▌  │ ┊└───────┘│ ▌  │
+ │   │ ╰──────╯ │   │        │ ▌  └───────┘ ▐   │           │ ▌  ├───────────┤ ▌  │
+ │   ╰──────────╯   │        │ ▌  ▁▁▁▁▁▁▁▁▁ ▐   │           │ ▌  │ controls  │ ▌  │
+ └──────────────────┘        └──────────────────┘           └────┴───────────┴────┘
+                              trays partly in, TV gone
+```
+
+Closing the Debugger plays it backwards: trays out, picture eases into the TV's screen, the art settles back, effects ease up.
+
+### 4.8 Debugger view, running, every tray
+
+Fullscreen 1920 x 1080. Side trays full height; the bottom tray sits between them, under the picture. Panels not built yet (sprites, audio, input and Replay) are drawn as they will be.
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────┬──────────────────────┐
+│▌ch1 CPU  2A03        │                                                       │▌ch2 PPU  2C02        │
+│▌                     │ ┊   ┌─────────────────────────────────────────┐       │▌                     │
+│▌ Registers           │ ┊   │                                         │       │▌ Timing              │
+│▌ PC $C7A4  SP $FD    │ ┊   │                                         │       │▌ Scanline      128   │
+│▌ A $1F  X $00  Y $0A │ ┊·  │                                         │       │▌ Dot           201   │
+│▌ P  $24  nv-bdIzc    │ ┊   │                                         │       │▌ Frame       1 204   │
+│▌ Cycles   6 838 112  │ ┊·  │        picture, 3x, 768 x 720           │       │▌                     │
+│▌                     │ ┊   │                                         │       │▌ Registers           │
+│▌ Disassembly         │ ━━▶ │                                         │       │▌ PPUCTRL $2000  $90  │
+│▌   C79C  LDA $0E     │ ┊   │                                         │       │▌   NMI on  NT $2000  │
+│▌   C79E  AND #$03    │ ┊   │                                         │       │▌   BG $1000 SPR $0000│
+│▌   C7A0  BEQ $C7A7   │ ┊·  │                                         │       │▌ PPUMASK $2001  $1E  │
+│▌ ▶ C7A4  LDA $2002   │ ┊   │                                         │       │▌   BG on  SPR on     │
+│▌   C7A7  BPL $C7A4   │ ┊   │                                         │       │▌ V $23C4   T $2000   │
+│▌ ● C7A9  LDA #$00    │ ┊   └─────────────────────────────────────────┘       │▌ X 0  W 0            │
+│▌   C7AB  STA $2005   │ ┊NMI                       256 x 240 at 3x  [#]       │▌                     │
+│▌   ...               │                                                       │▌ Palette             │
+│▌                     ├───────────────────────────────────────────────────────┤▌ BG ■■■■■■■■■■■■■■■■ │
+│▌ Breakpoints         │ [▶ Run] [‖ Pause]  Step [Instr] [Line] [Frame]        │▌ SPR■■■■■■■■■■■■■■■■ │
+│▌  ● $C7A9  on        │ Run to Frame [ 1300 ] [Go]   Running                  │▌                     │
+│▌  [ Add... ]         │ ║Video memory▌  ║Audio▌  ║Input▌                      │▌ Sprites (OAM)       │
+│▌                     │ ┌──────────────────────┐ ┌───────────┐┌───────────┐   │▌ ▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪   │
+│▌                     │ │ $2000    ┊ $2400     │ │ ▦▦▦▦▦▦▦▦▦ ││ ▦▦▦▦▦▦▦▦▦ │   │▌ ▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪   │
+│▌                     │ │ ─ ─ ─ ─ ─┼─ ─ ─ ─ ─  │ │ ▦▦▦▦▦▦▦▦▦ ││ ▦▦▦▦▦▦▦▦▦ │   │▌ ▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪   │
+│▌                     │ │ $2800    ┊ $2C00     │ │ ▦▦▦▦▦▦▦▦▦ ││ ▦▦▦▦▦▦▦▦▦ │   │▌ ▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪   │
+│▌                     │ │ [scroll outline]     │ │ $0000     ││ $1000     │   │▌ 64 sprites at 2x    │
+│▌                     │ └──────────────────────┘ └───────────┘└───────────┘   │▌ #12  Y 120  X 88    │
+│▌                     │ Nametables (half size)   Pattern tables               │▌   tile $3A  pal 1   │
+├──────────────────────┤                                                       ├──────────────────────┤
+│ Explain: LDA abs     │                                                       │ Explain: PPUCTRL     │
+└──────────────────────┴───────────────────────────────────────────────────────┴──────────────────────┘
+```
+
+Reading it:
+
+- **Spines** `▌`: the left tray is ch1 yellow (CPU), the right tray ch2 cyan (PPU). The bottom tray's tabs each carry their own channel spine: Video memory cyan, Audio magenta, Input green.
+- **Raster ruler** `┊` down the picture's left edge: 240 rows lined up with the picture, then a short vblank band below it (Scanlines 240-261) in the spare well. The beam marker `━━▶` is the current Scanline, in ch2 cyan. Ticks `·` mark Scanlines where something happened this Frame: a PPU register write (cyan), an IRQ from the cartridge (green), a breakpoint hit (ch1 yellow). NMI is labelled in the vblank band. The mouse over a tick explains it in the explain line: `Scanline 31: write to PPUSCROLL $2005 (split scroll)`.
+- **Control row**: the run controls are the shared frame; step sizes are the System's. The state message sits in the middle (`Running`), in silk, with no colour: state is words, not a colour.
+- **Picture caption**: `256 x 240 at 3x`, and `[#]` cycles the grid overlay: off, tiles, pixels, tiles and pixels (#106). The pixel grid darkens the last screen pixel of each Dot; the tile grid marks every 8th Dot, darkening light colours and lightening dark ones so it shows on any game colour. The caption names the grid that is on. Debugger view only, never the Console view.
+- **Disassembly**: `▶` is PC; `●` a breakpoint, in silk, since fault red is for errors only (click a line's gutter to toggle, as now). The wireframe leaves out the instruction bytes; at 384 px there is room for them (`AD 02 20`) between the address and the mnemonic.
+- **Value flash**: after a step, a changed register's value flashes in its chip's colour and fades (600 ms). So after `LDA $2002` you see A flash yellow and, because reading PPUSTATUS clears its vblank flag and resets W, the PPU's W flashes cyan if it was 1.
+
+**Bottom tray tabs not shown above.**
+
+Audio (ch3), when the APU is built: five channel traces drawn as scope traces in magenta over a graticule in the well, one per row, with each channel's register summary on its left. Clicking a channel's name mutes it in the Frontend's mix. The Core still emits it, the way unplugging the audio lead or turning the TV down doesn't change what the console puts out.
+
+```
+│ ║Video mem▌ ║Audio▌ ║Input▌                                                      │
+│ Pulse 1   $4000 $BF  duty 50%  vol 15  ∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿   │
+│ Pulse 2   $4004 $00  muted          ────────────────────────────────────────────    │
+│ Triangle  $4008 $81  linear 1       /\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\    │
+│ Noise     $400C $30  period 4       ▖▝▘▗▖▝▗▘▖▝▖▗▘▝▖▗▘▖▝▖▗▘▝▖▗▘▖▝▗▘▖▝▖▗▘▝▖▗▘▖▝▖      │
+│ DMC       $4010 $00  idle           ────────────────────────────────────────────    │
+│ Mix  ├─────────●──┤  Rate  44.1 kHz, ±0.3% to stay in sync                         │
+```
+
+Input and Replay (ch4), when milestone 7 builds them: each port's controller drawn as its buttons lit when held, the Replay transport, and the record mode.
+
+```
+│ ║Video mem▌ ║Audio▌ ║Input▌                                                      │
+│ Port 1  Controller     ( ↑ )        [Sel][Sta]   (B)(A)     $4016 strobe 0         │
+│                     (←)   (→)                                read 3 of 8: B        │
+│                        (↓)                                                         │
+│ Port 2  Empty (reads 0)                                                            │
+│ ─────────────────────────────────────────────────────────────────────────────────  │
+│ Replay  [● Record]  [▶ Play]  [■ Stop]    smb1-world-1-1.replay  Frame 1 204/3 600 │
+│         ├───────────●────────────────────────────────────┤  checkpoint ◆ at 1 800  │
+```
+
+### 4.9 Paused
+
+Same layout. What changes:
+
+- The control row: `[▶ Run]` is the default (Enter), and the message says why it paused, in words:
+  - `Paused: breakpoint at $C7A9.`
+  - `Paused: reached Frame 1300.`
+  - `Paused after one instruction.` / `...one Scanline.` / `...one Frame.`
+  - `Paused by you.`
+- The picture gets a 1 px silk outline in its well (where it was rule-coloured): a small, steady "this is held" without covering anything.
+- The value flash plays once for each step; nothing pulses while paused.
+
+```
+│ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  Run to Frame [ 1300 ] [Go]            │
+│ Paused: breakpoint at $C7A9.                       ║Video mem▌ ║Audio▌ ║Input▌       │
+```
+
+### 4.10 Halted at power-on
+
+The Debugger was opened before a ROM was chosen. First, no ROM yet: the trays are in, the picture's well is empty, and the well holds the same prompt as the idle TV, in the same plate.
+
+```
+│▌ch1 CPU  2A03        │                                                     │▌ch2 PPU  2C02        │
+│▌                     │       ┌──────────────────────────────────────┐      │▌                     │
+│▌ No ROM yet.         │       │ Drop a ROM here, or                  │      │▌ No ROM yet.         │
+│▌                     │       │ [ Choose a ROM... ]           Ctrl+O │      │▌                     │
+│▌                     │       │ It will power on and halt before its │      │▌                     │
+│▌                     │       │ first instruction.                   │      │▌                     │
+│▌                     │       └──────────────────────────────────────┘      │▌                     │
+```
+
+Then the ROM is chosen: no flash to black (there is no TV here); the System powers on and halts. The picture is black, because nothing has been drawn. The registers show power-on state, and the disassembly shows the reset vector's target with `▶`.
+
+```
+│ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  Run to Frame [     ] [Go]             │
+│ Halted at power-on, before the first instruction. PC came from the reset vector     │
+│ at $FFFC.                                          ║Video mem▌ ║Audio▌ ║Input▌       │
+```
+
+### 4.11 Error
+
+The Core stopped and reported, for example on an unofficial opcode (the Core runs official opcodes only). ROMs that can't run are never loaded (4.3), so their reasons appear at load time instead. The pattern for every error: what happened, in hardware terms; what it means, in plain terms; what you can do, as buttons.
+
+In the Debugger view, the message replaces the state message in the control row, with a 4 px fault-red mark on its left, and the disassembly shows the instruction that stopped it.
+
+```
+│ [▶ Run] (disabled)  Step (disabled)                                                 │
+│▌Stopped: unknown opcode $02 at $C123. This emulator runs official 6502 opcodes      │
+│▌only. [ Reset ] [ Choose a ROM ]                   ║Video mem▌ ║Audio▌ ║Input▌       │
+```
+
+In the Console view, the picture holds its last Frame, and the plate sits at the top of the TV's screen, with a button into the Debugger, since that is where the reason can be seen.
+
+```
+            │  │ ┌──────────────────────────────────────────────────────┐ │  │
+            │  │ │▌ The game stopped: it used an instruction this         │ │  │
+            │  │ │▌ emulator doesn't run (opcode $02 at $C123).           │ │  │
+            │  │ │▌ [ Reset ]  [ Choose a ROM ]  [ Open the Debugger ]    │ │  │
+            │  │ └──────────────────────────────────────────────────────┘ │  │
+```
+
+Other errors, same pattern:
+
+- `This ROM uses mapper 4 (MMC3), which isn't supported yet. Nothing was loaded.` with `[ Choose a ROM ]`.
+- `That file isn't an NES ROM: it has no iNES header. Nothing was loaded.`
+- `Couldn't read Super Mario Bros. (World).nes: access is denied.`
+
+### 4.12 Small windows, collapsed trays, the bottom tray full width
+
+Each tray's title is a control: clicking it collapses the tray to its 24 px spine with the name running down it, and the picture eases to the scale the new space allows. The bottom tray collapses to its control row (32 px), which always stays.
+
+```
+┌─┬────────────────────────────────────────────────────────────────────┬──────────────────────┐
+│C│                                                                    │▌ch2 PPU  2C02        │
+│P│ ┊   ┌────────────────────────────────────────────────────────┐     │▌ ...                 │
+│U│ ┊   │                picture, now 4x if it fits              │     │                      │
+│ │ ┊   └────────────────────────────────────────────────────────┘     │                      │
+│ ├────────────────────────────────────────────────────────────────────┤                      │
+│ │ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame] ... Running  ║Tabs▌    │                      │
+└─┴────────────────────────────────────────────────────────────────────┴──────────────────────┘
+```
+
+**Bottom tray full width.** The same picture space; the side trays end above the bottom tray. The switch is the `[▭ Full width]` / `[⊔ Between]` control at the right end of the control row.
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────┬──────────────────────┐
+│▌ch1 CPU  2A03        │ ┊   ┌─────────────────────────────────────────┐       │▌ch2 PPU  2C02        │
+│▌ Registers           │ ┊   │        picture, 3x, 768 x 720           │       │▌ Timing              │
+│▌ Disassembly (fewer  │ ┊   └─────────────────────────────────────────┘       │▌ Registers           │
+│▌ lines)              │ ┊NMI                       256 x 240 at 3x  [#]       │▌ Palette             │
+├──────────────────────┴───────────────────────────────────────────────────────┴──────────────────────┤
+│ [▶ Run] [‖ Pause]  Step [Instr] [Line] [Frame]   Run to Frame [ 1300 ] [Go]   Running   [⊔ Between] │
+│ ║Video memory▌  ║Audio▌  ║Input▌                                                                    │
+│ (wider views: nametables, pattern tables, and room for the audio traces)                            │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Below 2x with everything open, the picture goes to 1x and the caption says `256 x 240 at 1x. Make the window larger or collapse a tray for 2x.` It never resizes the window (ADR 0008).
+
+## 5. Paper test: a Game Boy Debugger view
+
+The same frame, with the Game Boy's chips on the same channels. Picture 160 x 144; in 1152 x 800 it is 5x (800 x 720).
+
+```
+┌──────────────────────┬─────────────────────────────────────────────────────┬──────────────────────┐
+│▌ch1 CPU  SM83        │ ┊    ┌─────────────────────────────────────────┐    │▌ch2 PPU              │
+│▌                     │ ┊    │                                         │    │▌                     │
+│▌ Registers           │ ┊    │                                         │    │▌ Timing              │
+│▌ AF $01B0  BC $0013  │ ┊    │                                         │    │▌ LY  88   Dot 204    │
+│▌ DE $00D8  HL $014D  │ ┊    │       picture, 5x, 800 x 720            │    │▌ Mode 0 (HBlank)     │
+│▌ SP $FFFE  PC $0150  │ ━━▶  │                                         │    │▌ Frame 640           │
+│▌ F  Z n h C  IME on  │ ┊    │                                         │    │▌                     │
+│▌                     │ ┊·   │                                         │    │▌ Registers           │
+│▌ Disassembly         │ ┊    └─────────────────────────────────────────┘    │▌ LCDC $FF40  $91     │
+│▌▶ 0150  F3     DI    │ ┊VBlank 144-153                  160 x 144 at 5x [#]│▌   LCD on  BG on     │
+│▌  0151  31 FE FF LD  │                                                     │▌ STAT $FF41  $85     │
+│▌  ...                ├─────────────────────────────────────────────────────┤▌ SCY 0  SCX 0        │
+│▌                     │ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame] Run to │▌ WY 0   WX 7         │
+│▌ Breakpoints         │ Frame [    ] [Go]   Running   ║Video mem▌ ║Audio▌ ║Input▌│▌                     │
+│▌                     │ ┌──────────────────────┐ ┌──────────────────────┐  │▌ Palette             │
+│▌                     │ │ BG map $9800 (half)  │ │ Tile data $8000-97FF │  │▌ BGP  ■■■■  $E4      │
+│▌                     │ │ [scroll outline]     │ │ 384 tiles            │  │▌ OBP0 ■■■■  OBP1 ■■■■│
+│▌                     │ └──────────────────────┘ └──────────────────────┘  │▌ Sprites (OAM) 40    │
+├──────────────────────┤                                                     ├──────────────────────┤
+│ Explain: DI          │                                                     │ Explain: LCDC ...    │
+└──────────────────────┴─────────────────────────────────────────────────────┴──────────────────────┘
+```
+
+Does it feel like the same tool? Checked point by point:
+
+- Same tray places, spines and channels: the processor is yellow on the left, the picture chip cyan on the right. Someone who knows one knows where to look in the other.
+- The raster ruler works unchanged: 144 visible lines lined up with the picture, a VBlank band for lines 144-153. Only the counts and the event list differ.
+- The control row is the same; step sizes are the System's (a Game Boy "Line" is LY).
+- The accent changes: the Game Boy's four greens in BGP's swatches, the same 8x8 tile grid. The frame doesn't change colour.
+- In the Console view the Game Boy supplies a handheld frame instead of a TV, and an idle screen of its own (a blank, unlit LCD), with the same prompt plate.
+
+Where it strains (for later Systems, not the NES):
+
+- **DS**: two screens. The picture well must take a System-supplied layout; side by side (512 x 192) fits 2x in the same space, stacked would not.
+- **PS1**: a 640 x 480 picture is 1x in this space. The 2x minimum is an NES rule (ADR 0008); a later System sets its own, or collapses trays by default.
+- **Systems with more chips** (a SNES has two processors and a separate audio CPU): four channels may not be enough. The rule would be: channels are per tray role, not per chip, and a second processor shares ch1 with a label. Decide when it happens.
+
+## 6. Open risks
+
+- **Four colours on a dark ground could still read as a "hacker" theme** if the channels leak into decoration. The rule in section 2 is what stops it; it needs holding to during implementation.
+- **The dark well `#1B2329` is close to a tinted near-black**, one of the defaults. It is kept on purpose (a scope screen, and a dark surround for the game picture), and was confirmed on the rendered still (last item).
+- **The TV art does a lot of the Console view's work.** Without good art the first screen falls flat. It is generated, then fixed by hand (4.2).
+- **3x in a maximised window at 1080p is a few pixels from failing.** The 2x floor holds, but the default experience may be 2x for some taskbar sizes.
+- **Contrast**, measured in the substrate prototype: silk on bezel 7.4:1, dim on bezel 4.6:1, dim in a well 7.0:1. Dim was `#93A1AB` (3.95:1 on bezel, too faint for field names) and was lightened to `#A1AEB6`, the least change that reaches 4.5:1.
+- **The tile grid follows the screen, not the background.** Once a game scrolls, its background tiles sit up to 7 Dots off the screen's 8 Dot grid, and a split screen (the status bar in Super Mario Bros.) scrolls each part differently. A grid that marks real tile edges needs the scroll on each Scanline, which the Tooling can't see yet: the same gap as the raster ruler's event ticks.
+- **ASCII can't show colour, type or motion.** This document settles structure. The palette and type were confirmed on a rendered still of 4.8 in the real fonts and colours, drawn by [UI substrate](https://github.com/seanscott00/kablaam-emu/issues/149) (`cmd/ui-substrate-prototype/stills/debugger-view-4.8-confirmed.png` on the branch `prototype/ui-substrate`, never merged).
