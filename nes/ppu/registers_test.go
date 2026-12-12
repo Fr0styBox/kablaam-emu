@@ -61,6 +61,15 @@ func TestPPUMASK(t *testing.T) {
 			v:     0x5A,
 			want:  func(p *ppu.PPU) { p.Mask = 0x5A },
 		},
+		{
+			// Turning rendering off ($18 to $00) leaves the overflow flag
+			// for the pre-render line to clear.
+			name:  "writing register 1 with $00 leaves SpriteOverflow set",
+			start: ppu.PPU{Mask: 0x18, SpriteOverflow: true},
+			reg:   1,
+			v:     0x00,
+			want:  func(p *ppu.PPU) { p.Mask = 0x00 },
+		},
 	}
 	for _, tt := range writes {
 		t.Run(tt.name, func(t *testing.T) { checkWrite(t, tt) })
@@ -82,9 +91,29 @@ func TestPPUMASK(t *testing.T) {
 }
 
 func TestPPUSTATUS(t *testing.T) {
-	// Only bit 7 (vblank) is checked: bits 5 and 6 are sprite flags
-	// (milestone 5), and bits 0-4 are open bus (a Landmark).
+	// Bits 7 (vblank) and 5 (sprite overflow) are checked; bit 6, sprite 0
+	// hit, waits for its Unit, and bits 0-4 are open bus (a Landmark).
 	reads := []readTest{
+		{
+			// Unlike vblank, the overflow flag survives the read. Vblank is
+			// clear, so bit 7 is clear too.
+			name:     "reading register 2 with SpriteOverflow set returns bit 5 set and leaves it set",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, SpriteOverflow: true},
+			reg:      2,
+			bits:     0xA0,
+			wantBits: 0x20,
+			want:     func(p *ppu.PPU) {},
+		},
+		{
+			// The reverse of the row above: bit 7 set, bit 5 clear, so a
+			// bit 5 set from the wrong flag, or always, fails.
+			name:     "reading register 2 with vblank set and SpriteOverflow clear returns bit 5 clear",
+			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true},
+			reg:      2,
+			bits:     0xA0,
+			wantBits: 0x80,
+			want:     func(p *ppu.PPU) { p.VBlank = false },
+		},
 		{
 			name:     "reading register 2 with vblank set returns bit 7 set and clears vblank",
 			start:    ppu.PPU{Ctrl: 0x12, Mask: 0x34, VBlank: true},

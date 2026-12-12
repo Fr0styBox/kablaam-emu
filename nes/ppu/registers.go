@@ -38,6 +38,7 @@ const (
 )
 
 // $2002 (PPUSTATUS) bits.
+const statusSpriteOverflow = 0x20
 const statusVBlank = 0x80 // bit 7: vblank
 
 // $2005 (PPUSCROLL). The first write is X: coarse X goes to T's coarse X and
@@ -70,6 +71,9 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		if p.VBlank {
 			p.VBlank = false
 			status = statusVBlank
+		}
+		if p.SpriteOverflow {
+			status |= statusSpriteOverflow
 		}
 		return status
 	case OAMDataRegister:
