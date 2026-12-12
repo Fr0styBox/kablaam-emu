@@ -29,6 +29,7 @@ const (
 	// The Dots of the events while rendering: V's moves (see scrollV), and
 	// the odd-frame skip. Coarse X also steps on every 8th Dot from 8 to 256.
 	yIncrementDot             = 256 // V moves down a pixel row
+	spriteEvalDot             = 256
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
 	verticalCopyRangeStart    = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
 	verticalCopyRangeEnd      = 304
@@ -42,6 +43,9 @@ const (
 	// also steps (ADR 0005).
 	tileGroup4thDot = 4
 	tileGroup8thDot = 0
+
+	maxSpritesPerScanline  = 8
+	singleTileSpriteHeight = 8
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -64,8 +68,6 @@ const (
 
 	vramA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
-
-const spriteFiller = 0xFF
 
 // PPU is the picture processing unit's state. The exported fields are state,
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
@@ -130,7 +132,7 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
-		if p.Scanline < visibleScanlines && p.Dot == 256 {
+		if p.Scanline < visibleScanlines && p.Dot == spriteEvalDot {
 			p.evaluateSprites()
 		}
 
@@ -317,22 +319,24 @@ func (p *PPU) evaluateSprites() {
 	if !p.renderingOn() {
 		return
 	}
-	secondaryOAMActiveSlot := 0
+	for i := range p.SecondaryOAM {
+		p.SecondaryOAM[i] = spriteFiller
+	}
+	slot := 0
 	for sprite := range len(p.OAM) / bytesPerSprite {
-		if p.OAM[sprite*bytesPerSprite] <= byte(p.Scanline) && p.OAM[sprite*bytesPerSprite]+8+8*(p.Ctrl&ctrlSpriteSize>>5) > byte(p.Scanline) {
-			if secondaryOAMActiveSlot == 8 {
+		y := int(p.OAM[sprite*bytesPerSprite])
+		row := p.Scanline - y
+		height := singleTileSpriteHeight
+		if p.Ctrl&ctrlSpriteSize != 0 {
+			height = singleTileSpriteHeight * 2
+		}
+		if row >= 0 && row < height {
+			if slot == maxSpritesPerScanline {
 				p.SpriteOverflow = true
 				return
 			}
-			for spriteByte := range bytesPerSprite {
-				p.SecondaryOAM[secondaryOAMActiveSlot*bytesPerSprite+spriteByte] = p.OAM[sprite*bytesPerSprite+spriteByte]
-			}
-			secondaryOAMActiveSlot++
-		}
-	}
-	for slot := secondaryOAMActiveSlot; slot < 8; slot++ {
-		for spriteByte := range bytesPerSprite {
-			p.SecondaryOAM[slot*bytesPerSprite+spriteByte] = spriteFiller
+			copy(p.SecondaryOAM[slot*bytesPerSprite:], p.OAM[sprite*bytesPerSprite:(sprite+1)*bytesPerSprite])
+			slot++
 		}
 	}
 }

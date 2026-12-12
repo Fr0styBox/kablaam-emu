@@ -26,6 +26,7 @@ const (
 	// constants below name.
 	oamAttributeBits = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
 	bytesPerSprite   = 4
+	spriteFiller     = 0xFF
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
