@@ -237,6 +237,64 @@ func fillRow(fb *[240][256]uint16, y int, v uint16) {
 	}
 }
 
+// offscreenOAM returns OAM with every byte $FF: 64 sprites at Y 255, which
+// no Scanline's evaluation keeps. A zero OAM is 64 sprites at Y 0 instead,
+// on Scanlines 1-8.
+func offscreenOAM() (oam [256]byte) {
+	for i := range oam {
+		oam[i] = 0xFF
+	}
+	return oam
+}
+
+// oamWith returns an off-screen OAM holding sprites, keyed by OAM index,
+// 0-63. A sprite is its 4 bytes: Y, tile, attribute, X.
+func oamWith(sprites map[int][4]byte) [256]byte {
+	oam := offscreenOAM()
+	for n, s := range sprites {
+		copy(oam[n*4:], s[:])
+	}
+	return oam
+}
+
+// nineSpritesAt returns an off-screen OAM with sprites 0-8 at Y y: one more
+// than a Scanline keeps, so a line that evaluates them sets SpriteOverflow.
+func nineSpritesAt(y byte) [256]byte {
+	sprites := make(map[int][4]byte)
+	for n := range 9 {
+		sprites[n] = [4]byte{y, byte(n), 0, byte(n)}
+	}
+	return oamWith(sprites)
+}
+
+// secondaryOAMWith returns SecondaryOAM holding sprites in slots from 0,
+// and the slots after them empty ($FF).
+func secondaryOAMWith(sprites ...[4]byte) [32]byte {
+	s := emptySecondaryOAM()
+	for slot, sprite := range sprites {
+		copy(s[slot*4:], sprite[:])
+	}
+	return s
+}
+
+// emptySecondaryOAM returns SecondaryOAM as an evaluation that keeps no
+// sprites leaves it: every slot $FF.
+func emptySecondaryOAM() (s [32]byte) {
+	for i := range s {
+		s[i] = 0xFF
+	}
+	return s
+}
+
+// staleSecondaryOAM returns SecondaryOAM filled with $5A, as if left by an
+// earlier evaluation, so a row sees whether evaluation overwrites it.
+func staleSecondaryOAM() (s [32]byte) {
+	for i := range s {
+		s[i] = 0x5A
+	}
+	return s
+}
+
 // drawTest is one table row for background drawing: a starting PPU and
 // cartridge, one Advance, and the expected result.
 type drawTest struct {

@@ -23,6 +23,7 @@ const (
 	ctrlNametable            = 0x03 // bits 0-1: the base nametable
 	ctrlVAddrIncrement       = 0x4  // bit 2: a $2007 access adds 32 to V, not 1
 	ctrlBackgroundTileSelect = 0x10 // bit 4: the background's patterns are at $1000, not $0000
+	ctrlSpriteSize           = 0x20
 	ctrlNMIEnable            = 0x80 // bit 7: NMI at the start of vblank
 )
 
