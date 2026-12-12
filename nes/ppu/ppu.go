@@ -26,10 +26,11 @@ const (
 	screenWidth      = 256 // pixels per Scanline, and FrameBuffer's columns
 	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
 
-	// The Dots of the events while rendering: V's moves (see scrollV), and
-	// the odd-frame skip. Coarse X also steps on every 8th Dot from 8 to 256.
+	// The Dots of the events while rendering: V's moves (see scrollV),
+	// sprite evaluation, and the odd-frame skip. Coarse X also steps on
+	// every 8th Dot from 8 to 256.
 	yIncrementDot             = 256 // V moves down a pixel row
-	spriteEvaluationDot       = 256
+	spriteEvaluationDot       = 256 // the next Scanline's sprites are found, where the hardware's evaluation ends
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
 	verticalCopyRangeStart    = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
 	verticalCopyRangeEnd      = 304
@@ -87,8 +88,8 @@ type PPU struct {
 	OAMAddress     byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
 	OAM            [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
 	A12            bool       // the A12 level last reported to the cartridge: from the fetches while fetching, V bit 12 otherwise
-	SecondaryOAM   [32]byte
-	SpriteOverflow bool
+	SecondaryOAM   [32]byte   // the next Scanline's sprites, up to 8 copied from OAM in OAM order, with unused slots $FF; the pre-render line leaves Scanline 239's
+	SpriteOverflow bool       // the sprite overflow flag, $2002 bit 5: set when a ninth sprite is in range, cleared on Scanline 261 Dot 1
 
 	// FrameBuffer is the picture, indexed [y][x]. Each pixel is a colour
 	// from Palette in bits 0-5, with Mask's emphasis bits 5-7 in bits 6-8
@@ -130,6 +131,9 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
+		// Each visible Scanline finds the next one's sprites, all at once
+		// (ADR 0002). The pre-render line doesn't evaluate, so Scanline 0
+		// shows no sprites: the one-line offset in a sprite's Y.
 		if p.Scanline < visibleScanlines && p.Dot == spriteEvaluationDot {
 			p.evaluateSprites()
 		}
@@ -313,10 +317,22 @@ func (p *PPU) setA12(newA12 bool) {
 	}
 }
 
+// evaluateSprites finds the sprites on the next Scanline, with rendering on:
+// it copies the first 8 in OAM order into SecondaryOAM and sets
+// SpriteOverflow if a ninth is in range. A sprite at Y is on Scanlines Y+1
+// to Y+height, so this Scanline keeps those whose Y it is, or is up to
+// height-1 Scanlines past. With rendering off, SecondaryOAM and the flag
+// stay as they are.
+//
+// The hardware's overflow check goes wrong after the eighth sprite, and
+// can miss a ninth or see one that isn't there; that bug is Deferred, and
+// this check is the correct one.
 func (p *PPU) evaluateSprites() {
 	if !p.renderingOn() {
 		return
 	}
+	// Empty every slot first, as the hardware does on Dots 1-64, so the
+	// slots no sprite fills are left $FF.
 	for i := range p.SecondaryOAM {
 		p.SecondaryOAM[i] = spriteFiller
 	}
@@ -326,9 +342,13 @@ func (p *PPU) evaluateSprites() {
 	}
 	slot := 0
 	for sprite := range len(p.OAM) / bytesPerSprite {
+		// In int, not byte: a sprite at Y 255 plus its height would wrap
+		// round to the top Scanlines.
 		y := int(p.OAM[sprite*bytesPerSprite])
 		row := p.Scanline - y
 		if row >= 0 && row < height {
+			// SecondaryOAM is full: the ninth only sets the flag, and the
+			// slots are complete, so the search can stop.
 			if slot == maxSpritesPerScanline {
 				p.SpriteOverflow = true
 				return

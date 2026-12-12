@@ -23,7 +23,7 @@ const (
 	ctrlNametable            = 0x03 // bits 0-1: the base nametable
 	ctrlVAddrIncrement       = 0x4  // bit 2: a $2007 access adds 32 to V, not 1
 	ctrlBackgroundTileSelect = 0x10 // bit 4: the background's patterns are at $1000, not $0000
-	ctrlSpriteSize           = 0x20
+	ctrlSpriteSize           = 0x20 // bit 5: sprites are 8x16, not 8x8
 	ctrlNMIEnable            = 0x80 // bit 7: NMI at the start of vblank
 )
 
@@ -68,6 +68,8 @@ func (p *PPU) ReadRegister(reg Register) byte {
 	case StatusRegister:
 		// Vblank goes out in bit 7, and the read clears it, which also lowers
 		// NMI. It resets the write latch whether or not vblank was set.
+		// Sprite overflow goes out in bit 5 and stays set: only the
+		// pre-render line clears it.
 		p.W = false
 		var status byte
 		if p.VBlank {
@@ -80,8 +82,8 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		return status
 	case OAMDataRegister:
 		// Unlike a write, a read leaves OAMAddress where it is. During
-		// rendering the hardware reads sprite evaluation's memory instead
-		// (milestone 5).
+		// rendering the hardware reads sprite evaluation's memory instead,
+		// which isn't emulated yet: evaluation runs whole on one Dot.
 		return p.OAM[p.OAMAddress]
 	case DataRegister:
 		// The read is buffered: it returns what the previous read fetched,
