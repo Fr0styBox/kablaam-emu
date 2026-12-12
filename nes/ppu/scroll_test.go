@@ -226,10 +226,12 @@ func TestYIncrement(t *testing.T) {
 			// A12 then, not V.
 			name: "Dot 256 increments fine Y 6 to 7 and coarse X 0 to 1",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x6060,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x6060,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -241,10 +243,12 @@ func TestYIncrement(t *testing.T) {
 			// V $71C2: fine Y 7, coarse Y 14, coarse X 2.
 			name: "fine Y 7 wraps to 0 and carries into coarse Y 14 to 15",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x71C2,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x71C2,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -256,10 +260,12 @@ func TestYIncrement(t *testing.T) {
 			// V $71E4: fine Y 7, coarse Y 15, coarse X 4.
 			name: "coarse Y 15 to 16",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x71E4,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x71E4,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -273,10 +279,12 @@ func TestYIncrement(t *testing.T) {
 			// 29, coarse X 6. Nametable 1 is top-right; below it is 3.
 			name: "coarse Y 29 wraps to 0 and switches nametable 1 to 3, keeping the left/right bit",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x77A6,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x77A6,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -289,10 +297,12 @@ func TestYIncrement(t *testing.T) {
 			// Walking down from nametable 2 comes back to 0.
 			name: "coarse Y 29 in a bottom nametable wraps to the top one",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x7BA8,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x7BA8,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -305,10 +315,12 @@ func TestYIncrement(t *testing.T) {
 			// $77C9: fine Y 7, nametable 1, coarse Y 30, coarse X 9.
 			name: "coarse Y 30 to 31 doesn't wrap",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x77C9,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x77C9,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -320,10 +332,12 @@ func TestYIncrement(t *testing.T) {
 			// V $77EA: fine Y 7, nametable 1, coarse Y 31, coarse X 10.
 			name: "coarse Y 31 wraps to 0 without switching nametables",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x77EA,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x77EA,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -345,10 +359,12 @@ func TestYIncrement(t *testing.T) {
 		{
 			name: "Dots 254-256 increment once",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      254,
-				Mask:     maskBackground,
-				V:        0x2000,
+				Scanline:     5,
+				Dot:          254,
+				Mask:         maskBackground,
+				V:            0x2000,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 3,
 			want: func(p *ppu.PPU) {
@@ -370,10 +386,12 @@ func TestYIncrement(t *testing.T) {
 		{
 			name: "Scanline 239 increments",
 			start: ppu.PPU{
-				Scanline: 239,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x2000,
+				Scanline:     239,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x2000,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 1,
 			want: func(p *ppu.PPU) {
@@ -451,11 +469,13 @@ func TestHorizontalCopy(t *testing.T) {
 			// X 6; Dot 257 then takes T's coarse X 12 and left/right bit.
 			name: "Dots 256-258 increment Y at 256, then copy at 257",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      256,
-				Mask:     maskBackground,
-				V:        0x2005,
-				T:        0x040C,
+				Scanline:     5,
+				Dot:          256,
+				Mask:         maskBackground,
+				V:            0x2005,
+				T:            0x040C,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 3,
 			want: func(p *ppu.PPU) {
@@ -656,11 +676,13 @@ func TestScrollLines(t *testing.T) {
 			// to coarse X 1, back in the left nametable.
 			name: "a visible Scanline, Dots 1-340, leaves V one row down at T's coarse X plus 2 tiles (coarse X 31 in nametable 1 wraps to 1 in nametable 0)",
 			start: ppu.PPU{
-				Scanline: 5,
-				Dot:      1,
-				Mask:     maskBackground,
-				V:        0x30E2,
-				T:        0x5E9F,
+				Scanline:     5,
+				Dot:          1,
+				Mask:         maskBackground,
+				V:            0x30E2,
+				T:            0x5E9F,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 340,
 			want: func(p *ppu.PPU) {

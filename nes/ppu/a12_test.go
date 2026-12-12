@@ -103,11 +103,13 @@ func TestBackgroundA12(t *testing.T) {
 			// follows the fetches, so A12 ends low.
 			name: "a visible Scanline's Dots 1-340 make 68 changes, the last low on Dot 336",
 			start: ppu.PPU{
-				Scanline: 30,
-				Dot:      1,
-				Dots:     80000,
-				Ctrl:     ctrlBackground1000,
-				Mask:     maskBackground,
+				Scanline:     30,
+				Dot:          1,
+				Dots:         80000,
+				Ctrl:         ctrlBackground1000,
+				Mask:         maskBackground,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 340,
 			want: func(p *ppu.PPU) {
@@ -232,11 +234,13 @@ func TestBackgroundA12(t *testing.T) {
 			// V takes 32 coarse X steps and the Y increment: $1400.
 			name: "the background at $0000 makes no changes (Ctrl $EF)",
 			start: ppu.PPU{
-				Scanline: 30,
-				Dot:      1,
-				Dots:     150000,
-				Ctrl:     ctrlNoBackground1000,
-				Mask:     maskBackground,
+				Scanline:     30,
+				Dot:          1,
+				Dots:         150000,
+				Ctrl:         ctrlNoBackground1000,
+				Mask:         maskBackground,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
 			},
 			dots: 256,
 			want: func(p *ppu.PPU) {
