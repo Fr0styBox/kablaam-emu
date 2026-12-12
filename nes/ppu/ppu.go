@@ -124,6 +124,7 @@ func (p *PPU) Advance(dots int) {
 		}
 		if p.Scanline == preRenderLine && p.Dot == vblankDot {
 			p.VBlank = false
+			p.SpriteOverflow = false
 		}
 
 		// A visible Scanline is drawn whole as its Dot 0 runs (ADR 0002),

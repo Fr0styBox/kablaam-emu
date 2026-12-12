@@ -565,3 +565,47 @@ func TestSpriteEvaluation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+// The overflow flag stays set until the pre-render line's Dot 1 clears it,
+// as vblank is cleared. Evaluation sets it (TestSpriteEvaluation).
+func TestSpriteOverflow(t *testing.T) {
+	tests := []advanceTest{
+		{
+			name:  "running Scanline 261 Dot 0 leaves SpriteOverflow set",
+			start: ppu.PPU{Scanline: 261, Dot: 0, SpriteOverflow: true},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot = 1 },
+		},
+		{
+			name:  "running Scanline 261 Dot 1 clears SpriteOverflow",
+			start: ppu.PPU{Scanline: 261, Dot: 1, SpriteOverflow: true},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot, p.SpriteOverflow = 2, false },
+		},
+		{
+			// Dots 0, 1 and 2: one CPU cycle's worth, past the clear.
+			name:  "three Dots from Scanline 261 Dot 0 clear SpriteOverflow",
+			start: ppu.PPU{Scanline: 261, Dot: 0, SpriteOverflow: true},
+			dots:  3,
+			want:  func(p *ppu.PPU) { p.Dot, p.SpriteOverflow = 3, false },
+		},
+		{
+			// $E7 sets every Mask bit but the two rendering bits: the clear
+			// doesn't wait for rendering.
+			name:  "with rendering off, running Scanline 261 Dot 1 still clears SpriteOverflow",
+			start: ppu.PPU{Scanline: 261, Dot: 1, Mask: maskNoRendering, SpriteOverflow: true},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot, p.SpriteOverflow = 2, false },
+		},
+		{
+			// The start of vblank sets VBlank and leaves the overflow flag.
+			name:  "running Scanline 241 Dot 1 leaves SpriteOverflow set",
+			start: ppu.PPU{Scanline: 241, Dot: 1, SpriteOverflow: true},
+			dots:  1,
+			want:  func(p *ppu.PPU) { p.Dot, p.VBlank = 2, true },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })
+	}
+}
