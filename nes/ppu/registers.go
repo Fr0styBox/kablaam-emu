@@ -38,8 +38,10 @@ const (
 )
 
 // $2002 (PPUSTATUS) bits.
-const statusSpriteOverflow = 0x20
-const statusVBlank = 0x80 // bit 7: vblank
+const (
+	statusSpriteOverflow = 0x20 // bit 5: sprite overflow
+	statusVBlank         = 0x80 // bit 7: vblank
+)
 
 // $2005 (PPUSCROLL). The first write is X: coarse X goes to T's coarse X and
 // fine X to X. The second is Y: coarse Y and fine Y go to T's fields of

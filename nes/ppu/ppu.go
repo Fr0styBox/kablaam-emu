@@ -29,7 +29,7 @@ const (
 	// The Dots of the events while rendering: V's moves (see scrollV), and
 	// the odd-frame skip. Coarse X also steps on every 8th Dot from 8 to 256.
 	yIncrementDot             = 256 // V moves down a pixel row
-	spriteEvalDot             = 256
+	spriteEvaluationDot       = 256
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
 	verticalCopyRangeStart    = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
 	verticalCopyRangeEnd      = 304
@@ -43,9 +43,6 @@ const (
 	// also steps (ADR 0005).
 	tileGroup4thDot = 4
 	tileGroup8thDot = 0
-
-	maxSpritesPerScanline  = 8
-	singleTileSpriteHeight = 8
 )
 
 // The layout V and T share, yyy NN YYYYY XXXXX: coarse X and coarse Y pick a
@@ -133,7 +130,7 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineBackground()
 		}
 
-		if p.Scanline < visibleScanlines && p.Dot == spriteEvalDot {
+		if p.Scanline < visibleScanlines && p.Dot == spriteEvaluationDot {
 			p.evaluateSprites()
 		}
 
@@ -323,14 +320,14 @@ func (p *PPU) evaluateSprites() {
 	for i := range p.SecondaryOAM {
 		p.SecondaryOAM[i] = spriteFiller
 	}
+	height := singleTileSpriteHeight
+	if p.Ctrl&ctrlSpriteSize != 0 {
+		height = singleTileSpriteHeight * 2
+	}
 	slot := 0
 	for sprite := range len(p.OAM) / bytesPerSprite {
 		y := int(p.OAM[sprite*bytesPerSprite])
 		row := p.Scanline - y
-		height := singleTileSpriteHeight
-		if p.Ctrl&ctrlSpriteSize != 0 {
-			height = singleTileSpriteHeight * 2
-		}
 		if row >= 0 && row < height {
 			if slot == maxSpritesPerScanline {
 				p.SpriteOverflow = true
