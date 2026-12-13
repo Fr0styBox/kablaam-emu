@@ -127,6 +127,8 @@ func (p *PPU) Advance(dots int) {
 
 		// A visible Scanline is drawn whole as its Dot 0 runs (ADR 0002),
 		// so a register write later in the Scanline shows from the next.
+		// The sprites go over the background, which tells them where it is
+		// opaque.
 		if p.Scanline < visibleScanlines && p.Dot == 0 {
 			opaqueBackground := p.drawScanlineBackground()
 			p.drawScanlineSprites(opaqueBackground)
@@ -318,6 +320,9 @@ func (p *PPU) setA12(newA12 bool) {
 	}
 }
 
+// colorEmphasis returns Mask's emphasis bits, 5-7, moved to where a
+// FrameBuffer pixel carries them, bits 6-8. The background and the sprites
+// both add them to every pixel they draw.
 func (p *PPU) colorEmphasis() uint16 {
 	return uint16(p.Mask) & maskColorEmphasisBits << shiftMaskBitsToPixelBits
 }

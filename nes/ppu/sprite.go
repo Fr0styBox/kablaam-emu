@@ -1,14 +1,17 @@
 package ppu
 
+// OAM and the sprites: 64 sprites of 4 bytes each, in the order the
+// sprite-byte constants below name. Sprite evaluation copies up to 8 of
+// them, in that layout, into SecondaryOAM, and the draw reads them there.
 const (
 	bytesPerSprite         = 4
 	spriteFiller           = 0xFF // fills SecondaryOAM's unused slots; an empty slot fetches tile $FF (ADR 0005)
 	maxSpritesPerScanline  = 8    // the sprites one Scanline can show; a ninth sets the overflow flag
 	singleTileSpriteHeight = 8    // an 8x8 sprite's height; an 8x16 sprite is two tiles, twice as tall
-	spriteWidth            = 8
+	spriteWidth            = 8    // pixels across, one tile, whatever the height
 	spriteLastColumn       = spriteWidth - 1
-	spriteYOffset          = 1
-	spriteTileBit0         = 0x1
+	spriteYOffset          = 1   // a sprite at Y starts on Scanline Y+1: each Scanline draws what the one before it evaluated
+	spriteTileBit0         = 0x1 // in 8x16, tile bit 0 picks the pattern table, and the rest the top tile
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
@@ -20,24 +23,41 @@ const (
 	spriteXPosByte
 )
 
+// A sprite's attribute byte.
 const (
-	oamAttributeBits              = 0xE3
-	spriteAttributePaletteBits    = 0x3
-	spriteAttributePriorityBit    = 0x20
-	spriteAttributeHorizontalFlip = 0x40
-	spriteAttributeVerticalFlip   = 0x80
+	oamAttributeBits              = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
+	spriteAttributePaletteBits    = 0x3  // bits 0-1: sprite palette 4-7
+	spriteAttributePriorityBit    = 0x20 // bit 5: behind the background, where the background is opaque
+	spriteAttributeHorizontalFlip = 0x40 // bit 6: the row is drawn right to left
+	spriteAttributeVerticalFlip   = 0x80 // bit 7: the rows are drawn bottom to top, over both tiles of an 8x16 sprite
 )
 
+// drawScanlineSprites draws the current Scanline's sprites, the ones in
+// SecondaryOAM, over the background in FrameBuffer, all at once (ADR 0002).
+// opaqueBackground is what drawScanlineBackground returned for this
+// Scanline.
+//
+// Where sprites overlap, the lowest slot with an opaque pixel wins the
+// pixel, and only then does its priority bit weigh it against the
+// background. So a sprite behind an opaque background pixel still hides the
+// sprites in higher slots there, as on the hardware.
+//
+// Scanline 0 draws none: the pre-render line doesn't evaluate, so
+// SecondaryOAM still holds what Scanline 239 found for Scanline 240.
 func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 	if p.Mask&maskSpriteRenderingEnable == 0 || p.Scanline == 0 {
 		return
 	}
 	height := p.spriteHeight()
 	colorEmphasis := p.colorEmphasis()
+	// The pixels a lower slot has already won, whether or not it drew there.
 	var pixelClaim [screenWidth]bool
 	for sprite := range maxSpritesPerScanline {
 		s := p.SecondaryOAM[sprite*bytesPerSprite:][:bytesPerSprite]
 		spriteY := s[spriteYPosByte]
+		// An empty slot draws nothing: the hardware fetches tile $FF for
+		// it but loads a transparent pattern. No sprite at Y 255 is ever
+		// kept, so Y alone marks one.
 		if spriteY == spriteFiller {
 			continue
 		}
@@ -51,6 +71,9 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			row = height - 1 - row
 		}
 
+		// The pattern: an 8x8 sprite's from the table Ctrl bit 3 picks. An
+		// 8x16 sprite is a pair of tiles in the table its tile bit 0 picks,
+		// the even one on top and the odd one below it.
 		var baseAddr uint16
 
 		if height == singleTileSpriteHeight {
@@ -77,8 +100,8 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 		paletteID := spriteAttributes & spriteAttributePaletteBits
 
 		for pixel := range spriteWidth {
-			// Fine X moves the row left, so the first tile's first
-			// pixels and the 33rd tile's last ones fall off the screen.
+			// In uint16, not byte, so a sprite near the right edge drops
+			// its last pixels instead of wrapping them round to the left.
 			x := uint16(spriteX) + uint16(pixel)
 			if spriteAttributes&spriteAttributeHorizontalFlip != 0 {
 				x = uint16(spriteX) + uint16(spriteLastColumn) - uint16(pixel)
@@ -96,12 +119,17 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			if pixelColor == transparentColor {
 				continue
 			}
+			// The left-column clip goes by screen position, like the
+			// background's. A hidden pixel is transparent, so it claims
+			// nothing.
 			if x < leftColumnWidth && p.Mask&maskLeftColumnSpritesShow == 0 {
 				continue
 			}
 
 			paletteColor := paletteSprites | paletteID*colorsPerPalette | pixelColor
 
+			// The pixel is this sprite's even if the background covers
+			// it, so the claim comes before the priority check.
 			pixelClaim[x] = true
 			if spriteAttributes&spriteAttributePriorityBit != 0 && opaqueBackground[x] {
 				continue
@@ -111,6 +139,9 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 	}
 }
 
+// spriteHeight returns the sprites' height in Scanlines from Ctrl bit 5:
+// 8, or 16 for 8x16 sprites. Evaluation and the draw both read it, each
+// when it runs.
 func (p *PPU) spriteHeight() int {
 	if p.Ctrl&ctrlSpriteSize == 0 {
 		return singleTileSpriteHeight

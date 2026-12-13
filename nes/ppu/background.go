@@ -9,7 +9,7 @@ const (
 	totalCoarseYRows           = 32               // the rows coarse Y's 5 bits can count
 	tilesFetchedPerLine        = tilesPerLine + 1 // one more than fit, so fine X can bring in the 33rd tile's pixels
 	preFetchOffset             = 2                // the tiles the previous line's Dots 321-336 fetched, which V has already passed
-	leftColumnWidth            = 8                // the pixels Mask bit 1 hides
+	leftColumnWidth            = 8                // the pixels Mask bit 1 hides of the background, and bit 2 of the sprites
 	tilesPerAttributeCellShift = 2                // 4 tiles per attribute cell, each way
 )
 
@@ -28,8 +28,9 @@ const (
 	patternTableSize           = 0x1000
 )
 
-// A background pixel of colour 0 is transparent, whatever its palette: it
-// draws palette entry 0, the backdrop, shared by all eight palettes.
+// A pixel of colour 0 is transparent, whatever its palette. A background
+// pixel of colour 0 draws palette entry 0, the backdrop, shared by all eight
+// palettes; a sprite pixel of colour 0 draws nothing, leaving what is below.
 const (
 	transparentColor = 0
 	backdropEntry    = 0
@@ -48,6 +49,12 @@ const (
 //
 // Each pixel is a colour from Palette, with Mask's emphasis bits in bits
 // 6-8. With the background off, every pixel is the backdrop.
+//
+// It returns which pixels are opaque, for the sprites drawn over them: the
+// hardware weighs a sprite against the background's pattern colour, not
+// the palette value it draws, which can equal the backdrop's. A pixel the
+// left-column clip hides, or any pixel with the background off, is not
+// opaque.
 func (p *PPU) drawScanlineBackground() [screenWidth]bool {
 	fineY := p.V & vramFineY >> vramFineYShift
 	nametable := p.V & vramNametable >> vramNametableShift

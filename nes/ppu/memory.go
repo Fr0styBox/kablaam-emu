@@ -1,8 +1,8 @@
 package ppu
 
 // The PPU's memory: its 14-bit address space, with CHR at $0000-$1FFF, the
-// nametables from $2000 and palette RAM from $3F00; and OAM, which is
-// outside it.
+// nametables from $2000 and palette RAM from $3F00. OAM is outside it, and
+// its layout is with the sprites (see sprite.go).
 const (
 	// The nametables: four 1 KiB slots, each 960 tile bytes (32×30) and then
 	// 64 attribute bytes.
