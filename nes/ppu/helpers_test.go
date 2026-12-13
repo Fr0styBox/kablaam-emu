@@ -295,6 +295,16 @@ func staleSecondaryOAM() (s [32]byte) {
 	return s
 }
 
+// opaqueTileFF returns CHR with tile $FF of the $0000 table, $0FF0-$0FFF,
+// all $FF: colour 3 in every pixel of every row. An empty SecondaryOAM slot
+// names tile $FF, so a draw that took it for a sprite would show.
+func opaqueTileFF() (chr [0x2000]byte) {
+	for i := 0x0FF0; i <= 0x0FFF; i++ {
+		chr[i] = 0xFF
+	}
+	return chr
+}
+
 // drawTest is one table row for background drawing: a starting PPU and
 // cartridge, one Advance, and the expected result.
 type drawTest struct {

@@ -1,0 +1,129 @@
+package ppu
+
+const (
+	bytesPerSprite         = 4
+	spriteFiller           = 0xFF // fills SecondaryOAM's unused slots; an empty slot fetches tile $FF (ADR 0005)
+	maxSpritesPerScanline  = 8    // the sprites one Scanline can show; a ninth sets the overflow flag
+	singleTileSpriteHeight = 8    // an 8x8 sprite's height; an 8x16 sprite is two tiles, twice as tall
+	spriteWidth            = 8
+	spriteLastColumn       = spriteWidth - 1
+)
+
+const idleCycleLineCount = 1
+const spritePaletteBase = 0x10
+
+const (
+	spriteAttributePaletteBits    = 0x3
+	spriteAttributePriorityBit    = 0x20
+	spriteAttributeHorizontalFlip = 0x40
+	spriteAttributeVerticalFlip   = 0x80
+)
+
+// A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
+// an OAM address modulo bytesPerSprite.
+const (
+	spriteYPosByte = iota
+	spriteTileIndexByte
+	spriteAttributeByte
+	spriteXPosByte
+)
+
+func (p *PPU) drawScanlineSprites() {
+	if p.Mask&maskSpriteRenderingEnable == 0 || p.Scanline == 0 {
+		return
+	}
+	for sprite := range len(p.SecondaryOAM) / bytesPerSprite {
+		if p.SecondaryOAM[sprite*bytesPerSprite] == spriteFiller {
+			return
+		}
+		y := int(p.SecondaryOAM[sprite*bytesPerSprite])
+		row := p.Scanline - y - idleCycleLineCount
+		if p.SecondaryOAM[(sprite*bytesPerSprite)+spriteAttributeByte]&spriteAttributeVerticalFlip != 0 {
+			if p.Ctrl&ctrlSpriteSize == 0 {
+				row = singleTileSpriteHeight - 1 - row
+			} else {
+				row = singleTileSpriteHeight*2 - 1 - row
+			}
+
+		}
+
+		var baseAddr uint16
+
+		if p.Ctrl&ctrlSpriteSize == 0 && p.Ctrl&ctrlSpriteTileSelect != 0 {
+			baseAddr = patternTableSize
+		}
+
+		plane0Address := baseAddr | uint16(p.SecondaryOAM[(sprite*bytesPerSprite)+spriteTileIndexByte])<<bytesPerTileShift | uint16(row)
+		plane0Data := p.read(plane0Address)
+
+		plane1Address := plane0Address + plane1Offset
+		plane1Data := p.read(plane1Address)
+
+		paletteID := p.SecondaryOAM[(sprite*bytesPerSprite)+spriteAttributeByte] & spriteAttributePaletteBits
+
+		spriteLeftColumn := p.SecondaryOAM[(sprite*bytesPerSprite)+spriteXPosByte]
+		for pixel := range spriteWidth {
+			// Fine X moves the row left, so the first tile's first
+			// pixels and the 33rd tile's last ones fall off the screen.
+			x := uint16(spriteLeftColumn) + uint16(pixel)
+			if p.SecondaryOAM[(sprite*bytesPerSprite)+spriteAttributeByte]&spriteAttributeHorizontalFlip != 0 {
+				x = uint16(spriteLeftColumn) + uint16(spriteLastColumn) - uint16(pixel)
+			}
+			if x >= screenWidth {
+				continue
+			}
+
+			plane0Bit := plane0Data >> (leftmostPixelBit - pixel) & 1
+			plane1Bit := plane1Data >> (leftmostPixelBit - pixel) & 1
+			pixelColor := plane1Bit<<1 | plane0Bit
+
+			paletteColor := spritePaletteBase | paletteID*colorsPerPalette | pixelColor
+			if pixelColor == transparentColor {
+				continue
+			}
+			p.FrameBuffer[p.Scanline][x] = uint16(p.Palette[paletteColor])
+		}
+	}
+}
+
+// evaluateSprites finds the sprites on the next Scanline, with rendering on:
+// it copies the first 8 in OAM order into SecondaryOAM and sets
+// SpriteOverflow if a ninth is in range. A sprite at Y is on Scanlines Y+1
+// to Y+height, so this Scanline keeps those whose Y it is, or is up to
+// height-1 Scanlines past. With rendering off, SecondaryOAM and the flag
+// stay as they are.
+//
+// The hardware's overflow check goes wrong after the eighth sprite, and
+// can miss a ninth or see one that isn't there; that bug is Deferred, and
+// this check is the correct one.
+func (p *PPU) evaluateSprites() {
+	if !p.renderingOn() {
+		return
+	}
+	// Empty every slot first, as the hardware does on Dots 1-64, so the
+	// slots no sprite fills are left $FF.
+	for i := range p.SecondaryOAM {
+		p.SecondaryOAM[i] = spriteFiller
+	}
+	height := singleTileSpriteHeight
+	if p.Ctrl&ctrlSpriteSize != 0 {
+		height = singleTileSpriteHeight * 2
+	}
+	slot := 0
+	for sprite := range len(p.OAM) / bytesPerSprite {
+		// In int, not byte: a sprite at Y 255 plus its height would wrap
+		// round to the top Scanlines.
+		y := int(p.OAM[sprite*bytesPerSprite])
+		row := p.Scanline - y
+		if row >= 0 && row < height {
+			// SecondaryOAM is full: the ninth only sets the flag, and the
+			// slots are complete, so the search can stop.
+			if slot == maxSpritesPerScanline {
+				p.SpriteOverflow = true
+				return
+			}
+			copy(p.SecondaryOAM[slot*bytesPerSprite:], p.OAM[sprite*bytesPerSprite:(sprite+1)*bytesPerSprite])
+			slot++
+		}
+	}
+}

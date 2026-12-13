@@ -25,20 +25,8 @@ const (
 	// OAM: 64 sprites of 4 bytes each, in the order the sprite-byte
 	// constants below name. Sprite evaluation copies up to 8 of them, in
 	// that layout, into SecondaryOAM.
-	oamAttributeBits       = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
-	bytesPerSprite         = 4
-	spriteFiller           = 0xFF // fills SecondaryOAM's unused slots; an empty slot fetches tile $FF (ADR 0005)
-	maxSpritesPerScanline  = 8    // the sprites one Scanline can show; a ninth sets the overflow flag
-	singleTileSpriteHeight = 8    // an 8x8 sprite's height; an 8x16 sprite is two tiles, twice as tall
-)
+	oamAttributeBits = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
 
-// A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
-// an OAM address modulo bytesPerSprite.
-const (
-	spriteYPosByte = iota
-	spriteTileIndexByte
-	spriteAttributeByte
-	spriteXPosByte
 )
 
 // Mirroring is how the cartridge wires the PPU's 2 KiB of nametable memory

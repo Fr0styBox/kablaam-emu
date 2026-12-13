@@ -609,3 +609,338 @@ func TestSpriteOverflow(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkAdvance(t, tt) })
 	}
 }
+
+// The Mask value for the sprite drawing rows: sprites shown (bit 4) in the
+// left 8 pixels too (bit 2), with the background hidden.
+const maskSpritesLeft = 0x14
+
+// The rows run Dot 0 of a visible Scanline, where it is drawn whole, with
+// SecondaryOAM set as the previous Scanline's evaluation would leave it. A
+// sprite at Y is on Scanlines Y+1 onwards, so on Scanline S it draws pattern
+// row S-1-Y. A sprite is its 4 bytes: Y, tile, attribute, X.
+func TestSpriteDraw(t *testing.T) {
+	tests := []drawTest{
+		{
+			// Tile 1's row 0 is planes $F0 and $CC at CHR $0010 and $0018:
+			// colours 3,3,1,1,2,2,0,0. Attribute $00 is palette 4, entries
+			// $10-$13. Background palette 0 holds other colours, so a sprite
+			// drawn in palette 0 fails. Colour 0 is transparent and the
+			// background is hidden, so pixels 14-15 stay the backdrop.
+			name: "slot 0's sprite at Y 10, X 8, on Scanline 11 draws its pattern row 0 in palette 4 at pixels 8-15",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Scanline 18 is the sprite's 8th and last line: pattern row 7,
+			// planes $3C and $0F at CHR $0017 and $001F, colours
+			// 0,0,1,1,3,3,2,2. Row 0 keeps its pattern from the row above, so
+			// a draw of the wrong row shows different colours.
+			name: "on Scanline 18 the same sprite draws its pattern row 7",
+			start: ppu.PPU{
+				Scanline:     18,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x17: 0x3C, 0x1F: 0x0F}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 18, backdrop)
+				copy(p.FrameBuffer[18][8:], []uint16{backdrop, backdrop, 0x15, 0x15, 0x37, 0x37, 0x26, 0x26})
+			},
+		},
+		{
+			// Ctrl $08: tile 1 is at $1010 and $1018. The same tile at $0000
+			// holds another pattern, $0F and $33, so a fetch from the wrong
+			// table draws other colours.
+			name: "Ctrl bit 3 set fetches 8x8 patterns from $1000",
+			start: ppu.PPU{
+				Scanline:     11,
+				Ctrl:         0x08,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0x0F, 0x18: 0x33, 0x1010: 0xF0, 0x1018: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Ctrl $10: the background's table is $1000, the sprites' $0000.
+			// $1000 holds the other pattern, so following the background's
+			// bit draws other colours.
+			name: "Ctrl bit 3 clear fetches from $0000 even with Ctrl bit 4 (background at $1000) set",
+			start: ppu.PPU{
+				Scanline:     11,
+				Ctrl:         0x10,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x1010: 0x0F, 0x1018: 0x33}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Palette 5 is entries $14-$17. Palettes 4 and 6 hold other
+			// colours, so dropping attribute bit 0, or reading it as bit 1,
+			// draws them.
+			name: "attribute $01 draws in palette 5",
+			start: ppu.PPU{
+				Scanline: 11,
+				Mask:     maskSpritesLeft,
+				Palette: [32]byte{
+					0:    backdrop,
+					0x11: 0x15, 0x12: 0x26, 0x13: 0x37,
+					0x15: 0x05, 0x16: 0x16, 0x17: 0x27,
+					0x19: 0x09, 0x1A: 0x1A, 0x1B: 0x2B,
+				},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x01, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x27, 0x27, 0x05, 0x05, 0x16, 0x16, backdrop, backdrop})
+			},
+		},
+		{
+			// Palette 6 is entries $18-$1B, with palettes 4 and 5 holding
+			// other colours.
+			name: "attribute $02 draws in palette 6",
+			start: ppu.PPU{
+				Scanline: 11,
+				Mask:     maskSpritesLeft,
+				Palette: [32]byte{
+					0:    backdrop,
+					0x11: 0x15, 0x12: 0x26, 0x13: 0x37,
+					0x15: 0x05, 0x16: 0x16, 0x17: 0x27,
+					0x19: 0x09, 0x1A: 0x1A, 0x1B: 0x2B,
+				},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x02, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x2B, 0x2B, 0x09, 0x09, 0x1A, 0x1A, backdrop, backdrop})
+			},
+		},
+		{
+			// Row 0's colours 3,3,1,1,2,2,0,0 mirrored: 0,0,2,2,1,1,3,3.
+			// Attribute $40 is palette 4, so only the flip bit is set.
+			name: "horizontal flip (attribute bit 6) draws the row right to left",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x40, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{backdrop, backdrop, 0x26, 0x26, 0x15, 0x15, 0x37, 0x37})
+			},
+		},
+		{
+			// Attribute $80 on Scanline 11, the sprite's first line: pattern
+			// row 7, planes $3C and $0F, colours 0,0,1,1,3,3,2,2. Row 0 keeps
+			// its pattern, so an unflipped draw shows other colours.
+			name: "vertical flip (attribute bit 7) on the sprite's first line draws pattern row 7",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x80, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x17: 0x3C, 0x1F: 0x0F}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{backdrop, backdrop, 0x15, 0x15, 0x37, 0x37, 0x26, 0x26})
+			},
+		},
+		{
+			// Attribute $C0: row 7's colours 0,0,1,1,3,3,2,2 mirrored, so
+			// 2,2,3,3,1,1,0,0.
+			name: "both flips draw row 7 right to left",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0xC0, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC, 0x17: 0x3C, 0x1F: 0x0F}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x26, 0x26, 0x37, 0x37, 0x15, 0x15, backdrop, backdrop})
+			},
+		},
+		{
+			// Eight copies of the sprite, slot n at X 16n, so each slot's
+			// pixels are apart from the others'.
+			name: "all 8 slots draw, slot 7 included",
+			start: ppu.PPU{
+				Scanline: 11,
+				Mask:     maskSpritesLeft,
+				Palette:  [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith(
+					[4]byte{10, 1, 0x00, 0}, [4]byte{10, 1, 0x00, 16},
+					[4]byte{10, 1, 0x00, 32}, [4]byte{10, 1, 0x00, 48},
+					[4]byte{10, 1, 0x00, 64}, [4]byte{10, 1, 0x00, 80},
+					[4]byte{10, 1, 0x00, 96}, [4]byte{10, 1, 0x00, 112},
+				),
+				FrameBuffer: staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				for slot := range 8 {
+					copy(p.FrameBuffer[11][16*slot:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26})
+				}
+			},
+		},
+		{
+			// Every slot is $FF: Y 255, tile $FF, X 255. Tile $FF, at
+			// $0FF0-$0FFF, is colour 3 in every row, so drawing an empty
+			// slot puts a pixel at 255 or beyond.
+			name: "an empty slot ($FF) draws nothing, even where tile $FF is opaque",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 0x1F: 0x3F},
+				SecondaryOAM: emptySecondaryOAM(),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: opaqueTileFF()},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+			},
+		},
+		{
+			// X $FC puts row 0's colours 3,3,1,1 at pixels 252-255. Its
+			// other 4 pixels, colours 2,2,0,0, are off the screen; wrapped
+			// round, they would put $26 at pixels 0 and 1.
+			name: "a sprite at X $FC draws pixels 252-255 and nothing wraps to pixels 0-3",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 0xFC}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][252:], []uint16{0x37, 0x37, 0x15, 0x15})
+			},
+		},
+		{
+			// The pre-render line doesn't evaluate, so at Scanline 0's Dot 0
+			// SecondaryOAM still holds what Scanline 239 found: here a
+			// sprite at Y 239, for Scanline 240.
+			name: "Scanline 0 draws no sprites even when SecondaryOAM holds one",
+			start: ppu.PPU{
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{239, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 0, backdrop)
+			},
+		},
+		{
+			// Scanline 239, the last drawn, is the first line of a sprite at
+			// Y 238.
+			name: "Scanline 239 draws its sprites",
+			start: ppu.PPU{
+				Scanline:     239,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{238, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 239, backdrop)
+				copy(p.FrameBuffer[239][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// From Scanline 0's Dot 256 to Scanline 1's Dot 1: evaluation
+			// keeps sprite 5, at Y 0, and Scanline 1 draws its row 0.
+			// Rendering is on, so V moves too: from $0000, Dot 256 steps
+			// coarse X and fine Y ($1001), Dot 257 copies T's horizontal
+			// bits ($1000), and Dots 328 and 336 step coarse X ($1002).
+			name: "a sprite at Y 0, evaluated on Scanline 0's Dot 256, is drawn on Scanline 1",
+			start: ppu.PPU{
+				Dot:          256,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				OAM:          oamWith(map[int][4]byte{5: {0, 1, 0x00, 8}}),
+				SecondaryOAM: staleSecondaryOAM(),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 86,
+			want: func(p *ppu.PPU) {
+				p.Scanline, p.Dot = 1, 1
+				p.V = 0x1002
+				p.SecondaryOAM = secondaryOAMWith([4]byte{0, 1, 0x00, 8})
+				fillRow(&p.FrameBuffer, 1, backdrop)
+				copy(p.FrameBuffer[1][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
