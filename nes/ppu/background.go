@@ -48,13 +48,13 @@ const (
 //
 // Each pixel is a colour from Palette, with Mask's emphasis bits in bits
 // 6-8. With the background off, every pixel is the backdrop.
-func (p *PPU) drawScanlineBackground() [256]bool {
+func (p *PPU) drawScanlineBackground() [screenWidth]bool {
 	fineY := p.V & vramFineY >> vramFineYShift
 	nametable := p.V & vramNametable >> vramNametableShift
 	coarseY := p.V & vramCoarseY >> vramCoarseYShift
 	coarseX := p.V & vramCoarseX
 
-	var opaqueBackground [256]bool
+	var opaqueBackground [screenWidth]bool
 
 	// Step back over the two prefetched tiles. From coarse X 0 or 1 that
 	// crosses into the other horizontal nametable.
