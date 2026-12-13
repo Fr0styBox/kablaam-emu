@@ -63,7 +63,7 @@ func (p *PPU) drawScanlineBackground() [screenWidth]bool {
 		nametable ^= horizontalNametableBit
 	}
 
-	colorEmphasis := uint16(p.Mask) & maskColorEmphasisBits << shiftMaskBitsToPixelBits
+	colorEmphasis := p.colorEmphasis()
 	if p.Mask&maskBackgroundRenderEnable == 0 {
 		for i := range screenWidth {
 			p.FrameBuffer[p.Scanline][i] = uint16(p.Palette[backdropEntry]) | colorEmphasis

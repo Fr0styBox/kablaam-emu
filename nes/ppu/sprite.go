@@ -33,7 +33,7 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 		return
 	}
 	height := p.spriteHeight()
-	colorEmphasis := uint16(p.Mask) & maskColorEmphasisBits << shiftMaskBitsToPixelBits
+	colorEmphasis := p.colorEmphasis()
 	var pixelClaim [screenWidth]bool
 	for sprite := range maxSpritesPerScanline {
 		s := p.SecondaryOAM[sprite*bytesPerSprite:][:bytesPerSprite]
@@ -96,7 +96,7 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			if pixelColor == transparentColor {
 				continue
 			}
-			if p.Mask&maskLeftColumnSpritesShow == 0 && x < leftColumnWidth {
+			if x < leftColumnWidth && p.Mask&maskLeftColumnSpritesShow == 0 {
 				continue
 			}
 

@@ -317,3 +317,7 @@ func (p *PPU) setA12(newA12 bool) {
 		p.cart.A12(newA12, p.Dots)
 	}
 }
+
+func (p *PPU) colorEmphasis() uint16 {
+	return uint16(p.Mask) & maskColorEmphasisBits << shiftMaskBitsToPixelBits
+}
