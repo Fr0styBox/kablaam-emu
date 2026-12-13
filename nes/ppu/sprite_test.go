@@ -1309,3 +1309,119 @@ func TestSpritePriority(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+// The Mask rows put the sprite from TestSpriteDraw (tile 1, palette 4:
+// colours 3,3,1,1,2,2,0,0 as $37, $15, $26) or an opaque one (tile 3,
+// colour 3, $37) on Scanline 11.
+func TestSpriteMask(t *testing.T) {
+	tests := []drawTest{
+		{
+			// Mask $0A: the background shown, in the left column too, and
+			// sprites not. Background tile 2, colour 1 ($11), fills pixels
+			// 8-15, under a front sprite that would cover it.
+			name: "Mask bit 4 clear draws no sprites, with the background shown",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskBackground,
+				V:            0x0002,
+				Nametables:   [2048]byte{1: 2},
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 3, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 8, 16, 0x11)
+			},
+		},
+		{
+			name: "Mask bit 2 set draws a sprite at X 0 in pixels 0-7",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 0}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][0:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Mask $1A: both shown, the background in the left column too
+			// (bit 1), sprites not (bit 2 clear). Background tile 2, colour
+			// 1 ($11), fills pixels 0-15. The front sprite at X 4, colour 3
+			// ($37) throughout, is hidden at 4-7, where the background
+			// shows, and drawn at 8-11.
+			name: "Mask bit 2 clear hides a sprite at X 4 in pixels 0-7, showing the background there, and draws pixels 8-11",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         0x1A,
+				V:            0x0002,
+				Nametables:   [2048]byte{0: 2, 1: 2},
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 3, 0x00, 4}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 0, 16, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 8, 12, 0x37)
+			},
+		},
+		{
+			// Mask $B4: emphasis bits 5 and 7 (%101 in bits 5-7, so $140
+			// in a pixel's bits 6-8), sprites shown, background hidden.
+			// The sprite's $37, $15 and $26 become $177, $155 and $166,
+			// and the backdrop $161.
+			name: "emphasis bits 5 and 7 go into sprite pixels",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         0xB4,
+				Palette:      [32]byte{0: backdrop, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, 0x161)
+				copy(p.FrameBuffer[11][8:], []uint16{0x177, 0x177, 0x155, 0x155, 0x166, 0x166})
+			},
+		},
+		{
+			// Mask $54: emphasis bit 6 alone (%010, so $080 in a pixel).
+			// The sprite's $37, $15 and $26 become $B7, $95 and $A6, and
+			// the backdrop $A1; the stale pixels' bits 6 and 8 must clear.
+			name: "emphasis bit 6 goes into sprite pixels",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         0x54,
+				Palette:      [32]byte{0: backdrop, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 1, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x10: 0xF0, 0x18: 0xCC}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, 0xA1)
+				copy(p.FrameBuffer[11][8:], []uint16{0xB7, 0xB7, 0x95, 0x95, 0xA6, 0xA6})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
