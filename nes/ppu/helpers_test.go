@@ -237,6 +237,14 @@ func fillRow(fb *[240][256]uint16, y int, v uint16) {
 	}
 }
 
+// fillPixels sets pixels from up to, but not including, to of row y of fb
+// to v.
+func fillPixels(fb *[240][256]uint16, y, from, to int, v uint16) {
+	for x := from; x < to; x++ {
+		fb[y][x] = v
+	}
+}
+
 // offscreenOAM returns OAM with every byte $FF: 64 sprites at Y 255, which
 // no Scanline's evaluation keeps. A zero OAM is 64 sprites at Y 0 instead,
 // on Scanlines 1-8.

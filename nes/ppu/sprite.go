@@ -28,16 +28,17 @@ const (
 	spriteAttributeVerticalFlip   = 0x80
 )
 
-func (p *PPU) drawScanlineSprites() {
+func (p *PPU) drawScanlineSprites(opaqueBackground [256]bool) {
 	if p.Mask&maskSpriteRenderingEnable == 0 || p.Scanline == 0 {
 		return
 	}
 	height := p.spriteHeight()
-	for sprite := range len(p.SecondaryOAM) / bytesPerSprite {
+	var pixelClaim [256]bool
+	for sprite := range maxSpritesPerScanline {
 		s := p.SecondaryOAM[sprite*bytesPerSprite:][:bytesPerSprite]
 		spriteY := s[spriteYPosByte]
 		if spriteY == spriteFiller {
-			return
+			continue
 		}
 
 		spriteAttributes := s[spriteAttributeByte]
@@ -78,10 +79,14 @@ func (p *PPU) drawScanlineSprites() {
 			// Fine X moves the row left, so the first tile's first
 			// pixels and the 33rd tile's last ones fall off the screen.
 			x := uint16(spriteX) + uint16(pixel)
+
 			if spriteAttributes&spriteAttributeHorizontalFlip != 0 {
 				x = uint16(spriteX) + uint16(spriteLastColumn) - uint16(pixel)
 			}
 			if x >= screenWidth {
+				continue
+			}
+			if pixelClaim[x] {
 				continue
 			}
 
@@ -90,7 +95,12 @@ func (p *PPU) drawScanlineSprites() {
 			pixelColor := plane1Bit<<1 | plane0Bit
 
 			paletteColor := paletteSprites | paletteID*colorsPerPalette | pixelColor
+			pixelClaim[x] = true
 			if pixelColor == transparentColor {
+				pixelClaim[x] = false
+				continue
+			}
+			if spriteAttributes&spriteAttributePriorityBit != 0 && opaqueBackground[x] {
 				continue
 			}
 			p.FrameBuffer[p.Scanline][x] = uint16(p.Palette[paletteColor])

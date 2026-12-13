@@ -128,8 +128,8 @@ func (p *PPU) Advance(dots int) {
 		// A visible Scanline is drawn whole as its Dot 0 runs (ADR 0002),
 		// so a register write later in the Scanline shows from the next.
 		if p.Scanline < visibleScanlines && p.Dot == 0 {
-			p.drawScanlineBackground()
-			p.drawScanlineSprites()
+			opaqueBackground := p.drawScanlineBackground()
+			p.drawScanlineSprites(opaqueBackground)
 		}
 
 		// Each visible Scanline finds the next one's sprites, all at once
