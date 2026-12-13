@@ -7,16 +7,7 @@ const (
 	singleTileSpriteHeight = 8    // an 8x8 sprite's height; an 8x16 sprite is two tiles, twice as tall
 	spriteWidth            = 8
 	spriteLastColumn       = spriteWidth - 1
-)
-
-const idleCycleLineCount = 1
-const spritePaletteBase = 0x10
-
-const (
-	spriteAttributePaletteBits    = 0x3
-	spriteAttributePriorityBit    = 0x20
-	spriteAttributeHorizontalFlip = 0x40
-	spriteAttributeVerticalFlip   = 0x80
+	spriteYOffset          = 1
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
@@ -28,23 +19,33 @@ const (
 	spriteXPosByte
 )
 
+const (
+	oamAttributeBits              = 0xE3
+	spriteAttributePaletteBits    = 0x3
+	spriteAttributePriorityBit    = 0x20
+	spriteAttributeHorizontalFlip = 0x40
+	spriteAttributeVerticalFlip   = 0x80
+)
+
 func (p *PPU) drawScanlineSprites() {
 	if p.Mask&maskSpriteRenderingEnable == 0 || p.Scanline == 0 {
 		return
 	}
+	height := p.spriteHeight()
 	for sprite := range len(p.SecondaryOAM) / bytesPerSprite {
-		if p.SecondaryOAM[sprite*bytesPerSprite] == spriteFiller {
+		s := p.SecondaryOAM[sprite*bytesPerSprite:][:bytesPerSprite]
+		spriteY := s[spriteYPosByte]
+		if spriteY == spriteFiller {
 			return
 		}
-		y := int(p.SecondaryOAM[sprite*bytesPerSprite])
-		row := p.Scanline - y - idleCycleLineCount
-		if p.SecondaryOAM[(sprite*bytesPerSprite)+spriteAttributeByte]&spriteAttributeVerticalFlip != 0 {
-			if p.Ctrl&ctrlSpriteSize == 0 {
-				row = singleTileSpriteHeight - 1 - row
-			} else {
-				row = singleTileSpriteHeight*2 - 1 - row
-			}
 
+		spriteAttributes := s[spriteAttributeByte]
+		spriteTileIndex := s[spriteTileIndexByte]
+		spriteX := s[spriteXPosByte]
+
+		row := p.Scanline - int(spriteY) - spriteYOffset
+		if spriteAttributes&spriteAttributeVerticalFlip != 0 {
+			row = height - 1 - row
 		}
 
 		var baseAddr uint16
@@ -53,21 +54,20 @@ func (p *PPU) drawScanlineSprites() {
 			baseAddr = patternTableSize
 		}
 
-		plane0Address := baseAddr | uint16(p.SecondaryOAM[(sprite*bytesPerSprite)+spriteTileIndexByte])<<bytesPerTileShift | uint16(row)
+		plane0Address := baseAddr | uint16(spriteTileIndex)<<bytesPerTileShift | uint16(row)
 		plane0Data := p.read(plane0Address)
 
 		plane1Address := plane0Address + plane1Offset
 		plane1Data := p.read(plane1Address)
 
-		paletteID := p.SecondaryOAM[(sprite*bytesPerSprite)+spriteAttributeByte] & spriteAttributePaletteBits
+		paletteID := spriteAttributes & spriteAttributePaletteBits
 
-		spriteLeftColumn := p.SecondaryOAM[(sprite*bytesPerSprite)+spriteXPosByte]
 		for pixel := range spriteWidth {
 			// Fine X moves the row left, so the first tile's first
 			// pixels and the 33rd tile's last ones fall off the screen.
-			x := uint16(spriteLeftColumn) + uint16(pixel)
-			if p.SecondaryOAM[(sprite*bytesPerSprite)+spriteAttributeByte]&spriteAttributeHorizontalFlip != 0 {
-				x = uint16(spriteLeftColumn) + uint16(spriteLastColumn) - uint16(pixel)
+			x := uint16(spriteX) + uint16(pixel)
+			if spriteAttributes&spriteAttributeHorizontalFlip != 0 {
+				x = uint16(spriteX) + uint16(spriteLastColumn) - uint16(pixel)
 			}
 			if x >= screenWidth {
 				continue
@@ -77,13 +77,20 @@ func (p *PPU) drawScanlineSprites() {
 			plane1Bit := plane1Data >> (leftmostPixelBit - pixel) & 1
 			pixelColor := plane1Bit<<1 | plane0Bit
 
-			paletteColor := spritePaletteBase | paletteID*colorsPerPalette | pixelColor
+			paletteColor := paletteSprites | paletteID*colorsPerPalette | pixelColor
 			if pixelColor == transparentColor {
 				continue
 			}
 			p.FrameBuffer[p.Scanline][x] = uint16(p.Palette[paletteColor])
 		}
 	}
+}
+
+func (p *PPU) spriteHeight() int {
+	if p.Ctrl&ctrlSpriteSize == 0 {
+		return singleTileSpriteHeight
+	}
+	return singleTileSpriteHeight * 2
 }
 
 // evaluateSprites finds the sprites on the next Scanline, with rendering on:
@@ -105,10 +112,7 @@ func (p *PPU) evaluateSprites() {
 	for i := range p.SecondaryOAM {
 		p.SecondaryOAM[i] = spriteFiller
 	}
-	height := singleTileSpriteHeight
-	if p.Ctrl&ctrlSpriteSize != 0 {
-		height = singleTileSpriteHeight * 2
-	}
+	height := p.spriteHeight()
 	slot := 0
 	for sprite := range len(p.OAM) / bytesPerSprite {
 		// In int, not byte: a sprite at Y 255 plus its height would wrap

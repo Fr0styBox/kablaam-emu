@@ -21,12 +21,6 @@ const (
 	paletteSize      = 32     // entries; $3F20-$3FFF repeats them
 	colorsPerPalette = 4      // so a palette's first entry is its number × 4
 	paletteSprites   = 0x10   // index bit 4: the sprite palettes, $10-$1F
-
-	// OAM: 64 sprites of 4 bytes each, in the order the sprite-byte
-	// constants below name. Sprite evaluation copies up to 8 of them, in
-	// that layout, into SecondaryOAM.
-	oamAttributeBits = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
-
 )
 
 // Mirroring is how the cartridge wires the PPU's 2 KiB of nametable memory
