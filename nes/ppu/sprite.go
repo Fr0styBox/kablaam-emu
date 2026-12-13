@@ -8,7 +8,7 @@ const (
 	spriteWidth            = 8
 	spriteLastColumn       = spriteWidth - 1
 	spriteYOffset          = 1
-	spriteTileBit1         = 0x1
+	spriteTileBit0         = 0x1
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
@@ -51,22 +51,18 @@ func (p *PPU) drawScanlineSprites() {
 
 		var baseAddr uint16
 
-		if p.Ctrl&ctrlSpriteSize == 0 && p.Ctrl&ctrlSpriteTileSelect != 0 {
-			baseAddr = patternTableSize
-		}
-		if p.Ctrl&ctrlSpriteSize != 0 {
-			if spriteTileIndex&spriteTileBit1 != 0 {
+		if height == singleTileSpriteHeight {
+			if p.Ctrl&ctrlSpriteTileSelect != 0 {
 				baseAddr = patternTableSize
-				if row < singleTileSpriteHeight {
-					spriteTileIndex -= 1
-				} else {
-					row %= singleTileSpriteHeight
-				}
-			} else {
-				if row >= singleTileSpriteHeight {
-					spriteTileIndex += 1
-					row %= singleTileSpriteHeight
-				}
+			}
+		} else {
+			if spriteTileIndex&spriteTileBit0 != 0 {
+				baseAddr = patternTableSize
+			}
+			spriteTileIndex = spriteTileIndex &^ spriteTileBit0
+			if row >= singleTileSpriteHeight {
+				spriteTileIndex++
+				row %= singleTileSpriteHeight
 			}
 		}
 
