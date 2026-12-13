@@ -944,3 +944,166 @@ func TestSpriteDraw(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+// The 8x16 rows set Ctrl bit 5. A sprite's tile bit 0 picks its pattern
+// table, and the rest of the tile number its top tile; the bottom tile
+// follows it. Each row also fills the tiles a wrong choice would fetch with
+// another pattern, $0F and $33: colours 0,0,2,2,1,1,3,3.
+func TestSprite8x16(t *testing.T) {
+	tests := []drawTest{
+		{
+			// Ctrl $28: 8x16, and bit 3, which 8x8 sprites would take
+			// their table from. Tile $02 is even, so its table is $0000:
+			// row 0 is at $0020 and $0028.
+			name: "an even tile ($02) on row 0 draws tile $02 from $0000, even with Ctrl bit 3 set",
+			start: ppu.PPU{
+				Scanline:     11,
+				Ctrl:         0x28,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 0x02, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xF0, 0x28: 0xCC, 0x1020: 0x0F, 0x1028: 0x33}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Ctrl $20: 8x16 with bit 3 clear. Tile $03 is odd, so its
+			// table is $1000, and its top tile is $02: row 0 is at $1020
+			// and $1028. Tile $02 at $0000 and tile $03 in either table
+			// hold the other pattern.
+			name: "an odd tile ($03) on row 0 draws tile $02 from $1000, even with Ctrl bit 3 clear",
+			start: ppu.PPU{
+				Scanline:     11,
+				Ctrl:         0x20,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 0x03, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{
+				0x1020: 0xF0, 0x1028: 0xCC,
+				0x0020: 0x0F, 0x0028: 0x33,
+				0x0030: 0x0F, 0x0038: 0x33,
+				0x1030: 0x0F, 0x1038: 0x33,
+			}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Scanline 19 is row 8 of the sprite at Y 10: the bottom tile's
+			// row 0. Tile $03's top tile is $02, so the bottom one is $03,
+			// at $1030 and $1038. Tile $04, which follows tile $03 itself,
+			// and tile $03 at $0000 hold the other pattern.
+			name: "tile $03 on row 8 draws the bottom tile, $03 at $1000, row 0",
+			start: ppu.PPU{
+				Scanline:     19,
+				Ctrl:         0x20,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 0x03, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{
+				0x1030: 0xF0, 0x1038: 0xCC,
+				0x1040: 0x0F, 0x1048: 0x33,
+				0x0030: 0x0F, 0x0038: 0x33,
+			}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 19, backdrop)
+				copy(p.FrameBuffer[19][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Scanline 26 is row 15, the sprite's last: the bottom tile's
+			// row 7, planes $3C and $0F at $1037 and $103F, colours
+			// 0,0,1,1,3,3,2,2. The top tile's row 7 holds the other
+			// pattern.
+			name: "tile $03 on row 15 draws the bottom tile's row 7",
+			start: ppu.PPU{
+				Scanline:     26,
+				Ctrl:         0x20,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 0x03, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{
+				0x1037: 0x3C, 0x103F: 0x0F,
+				0x1027: 0x0F, 0x102F: 0x33,
+			}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 26, backdrop)
+				copy(p.FrameBuffer[26][8:], []uint16{backdrop, backdrop, 0x15, 0x15, 0x37, 0x37, 0x26, 0x26})
+			},
+		},
+		{
+			// Tile $04 is even: table $0000, top tile $04, bottom tile $05,
+			// whose row 0 is at $0050 and $0058. Ctrl $28 sets bit 3 too.
+			// Tile $04's own row 8, and tile $05 at $1000, hold the other
+			// pattern.
+			name: "an even tile ($04) on row 8 draws the bottom tile, $05 at $0000, row 0",
+			start: ppu.PPU{
+				Scanline:     19,
+				Ctrl:         0x28,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 0x04, 0x00, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{
+				0x0050: 0xF0, 0x0058: 0xCC,
+				0x0048: 0x0F,
+				0x1050: 0x0F, 0x1058: 0x33,
+			}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 19, backdrop)
+				copy(p.FrameBuffer[19][8:], []uint16{0x37, 0x37, 0x15, 0x15, 0x26, 0x26, backdrop, backdrop})
+			},
+		},
+		{
+			// Attribute $80 on Scanline 11, row 0: flipped, it draws row 15,
+			// the bottom tile's row 7, at $1037 and $103F, colours
+			// 0,0,1,1,3,3,2,2. The top tile's rows 0 and 7, which a flip
+			// within one tile would draw, hold the other pattern.
+			name: "vertical flip on row 0 draws the bottom tile's row 7",
+			start: ppu.PPU{
+				Scanline:     11,
+				Ctrl:         0x20,
+				Mask:         maskSpritesLeft,
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 2: 0x22, 3: 0x33, 0x11: 0x15, 0x12: 0x26, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 0x03, 0x80, 8}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{
+				0x1037: 0x3C, 0x103F: 0x0F,
+				0x1020: 0x0F, 0x1028: 0x33,
+				0x1027: 0x0F, 0x102F: 0x33,
+			}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				copy(p.FrameBuffer[11][8:], []uint16{backdrop, backdrop, 0x15, 0x15, 0x37, 0x37, 0x26, 0x26})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
