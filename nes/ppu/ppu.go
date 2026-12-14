@@ -90,9 +90,9 @@ type PPU struct {
 	A12               bool       // the A12 level last reported to the cartridge: from the fetches while fetching, V bit 12 otherwise
 	SecondaryOAM      [32]byte   // the next Scanline's sprites, up to 8 copied from OAM in OAM order, with unused slots $FF; the pre-render line leaves Scanline 239's
 	SpriteOverflow    bool       // the sprite overflow flag, $2002 bit 5: set when a ninth sprite is in range, cleared on Scanline 261 Dot 1
-	SpriteZeroInRange bool
-	SpriteZeroHitDot  int
-	SpriteZeroHit     bool
+	SpriteZeroInRange bool       // the last evaluation kept OAM's sprite 0, so slot 0 holds it: only sprite 0 can make a sprite 0 hit
+	SpriteZeroHitDot  int        // the Dot on this Scanline where the draw found a sprite 0 hit due, 1-255; 0 for none
+	SpriteZeroHit     bool       // the sprite 0 hit flag, $2002 bit 6: set on the hit's Dot, cleared on Scanline 261 Dot 1
 
 	// FrameBuffer is the picture, indexed [y][x]. Each pixel is a colour
 	// from Palette in bits 0-5, with Mask's emphasis bits 5-7 in bits 6-8
@@ -138,6 +138,9 @@ func (p *PPU) Advance(dots int) {
 			p.drawScanlineSprites(opaqueBackground)
 		}
 
+		// The draw found sprite 0's hit, but the flag waits for the Dot
+		// that outputs the pixel (ADR 0002). The hit is then no longer
+		// due, so it fires once.
 		if p.Scanline < visibleScanlines && p.Dot == p.SpriteZeroHitDot && p.SpriteZeroHitDot > 0 {
 			p.SpriteZeroHit = true
 			p.SpriteZeroHitDot = 0
