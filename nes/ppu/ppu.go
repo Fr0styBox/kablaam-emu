@@ -139,7 +139,8 @@ func (p *PPU) Advance(dots int) {
 		}
 
 		if p.Scanline < visibleScanlines && p.Dot == p.SpriteZeroHitDot && p.SpriteZeroHitDot > 0 {
-			p.spriteZeroHit()
+			p.SpriteZeroHit = true
+			p.SpriteZeroHitDot = 0
 		}
 
 		// Each visible Scanline finds the next one's sprites, all at once

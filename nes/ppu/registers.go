@@ -40,6 +40,7 @@ const (
 // $2002 (PPUSTATUS) bits.
 const (
 	statusSpriteOverflow = 0x20 // bit 5: sprite overflow
+	statusSpriteZeroHit  = 0x40
 	statusVBlank         = 0x80 // bit 7: vblank
 )
 
@@ -78,6 +79,9 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		}
 		if p.SpriteOverflow {
 			status |= statusSpriteOverflow
+		}
+		if p.SpriteZeroHit {
+			status |= statusSpriteZeroHit
 		}
 		return status
 	case OAMDataRegister:

@@ -13,7 +13,7 @@ const (
 	spriteYOffset          = 1   // a sprite at Y starts on Scanline Y+1: each Scanline draws what the one before it evaluated
 	spriteTileBit0         = 0x1 // in 8x16, tile bit 0 picks the pattern table, and the rest the top tile
 	spriteZeroIndex        = 0
-	noSpriteZeroHitPixel   = 255
+	noSpriteZeroHitPixel   = screenWidth - 1
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
@@ -203,9 +203,4 @@ func (p *PPU) evaluateSprites() {
 			slot++
 		}
 	}
-}
-
-func (p *PPU) spriteZeroHit() {
-	p.SpriteZeroHit = true
-	p.SpriteZeroHitDot = 0
 }
