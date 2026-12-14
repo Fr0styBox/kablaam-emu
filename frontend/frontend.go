@@ -45,14 +45,15 @@ type Game struct {
 	// It is nil when the ROM didn't load.
 	Console *nes.Console
 
-	err      error             // why emulation stopped, or never started; nil while it runs
-	picture  *image.RGBA       // the last Frame in colour; nil before the first
-	texture  *ebiten.Image     // the picture on the GPU, made by the first Draw that has one
-	canvas   *ebiten.Image     // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
-	debugger debugger.Debugger // the panels in the trays
-	drawer   drawer            // how far the trays are out, and where they are heading
-	window   window            // the OS window, which the trays move and resize
-	shifted  int               // how far left the window has moved to make room for the left tray
+	err       error             // why emulation stopped, or never started; nil while it runs
+	picture   *image.RGBA       // the last Frame in colour; nil before the first
+	texture   *ebiten.Image     // the picture on the GPU, made by the first Draw that has one
+	canvas    *ebiten.Image     // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
+	debugger  debugger.Debugger // the panels in the trays
+	drawer    drawer            // how far the trays are out, and where they are heading
+	window    window            // the OS window, which the trays move and resize
+	shifted   int               // how far left the window has moved to make room for the left tray
+	rulerFade int               // ticks the raster ruler has faded in for, up to rulerFadeTicks
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -106,6 +107,7 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
 		g.ToggleDebugger()
 	}
+	g.fadeRuler()
 	g.slideTrays()
 	if g.drawer.showing() {
 		if err := g.debugger.Update(g.Console, trays); err != nil {
@@ -178,6 +180,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 	if g.drawer.showing() {
 		g.debugger.Draw(g.canvas)
+		g.debugger.DrawRuler(g.canvas, g.Console, rulerGutter, Scale, g.rulerAlpha())
 	}
 
 	side, _ := g.drawer.extent()

@@ -12,12 +12,13 @@ import (
 // The panels' drawing is checked by eye in the window. These tests only
 // check that laying them out works without one, and leaves the Core alone.
 
-// trays is where the Frontend puts the trays: either side of a 768x720
-// picture, and below all three.
+// trays is where the Frontend puts the trays: full height either side of a
+// 768x720 picture, the left one leaving room for the raster ruler, and the
+// bottom one between them, under the picture.
 var trays = debugger.Trays{
-	Left:   image.Rect(0, 0, 400, 720),
-	Right:  image.Rect(400+768, 0, 400+768+400, 720),
-	Bottom: image.Rect(0, 720, 400+768+400, 720+274),
+	Left:   image.Rect(0, 0, 400-24, 720+274),
+	Right:  image.Rect(400+768, 0, 400+768+400, 720+274),
+	Bottom: image.Rect(400, 720, 400+768, 720+274),
 }
 
 func TestUpdateLeavesTheConsoleAlone(t *testing.T) {

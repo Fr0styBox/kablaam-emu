@@ -1,6 +1,10 @@
 package frontend
 
-import "github.com/seanscott00/kablaam-emu/debugger"
+import (
+	"image"
+
+	"github.com/seanscott00/kablaam-emu/debugger"
+)
 
 // SetWindow swaps the OS window for w, so the external tests can see how the
 // Debugger's trays move and resize it. It lives in a _test.go file, so it
@@ -11,3 +15,13 @@ func (g *Game) SetWindow(w window) { g.window = w }
 // RunControl returns the run control that the Debugger's Run panel and keys
 // drive, so the external tests can pause and step the Game.
 func (g *Game) RunControl() *debugger.RunControl { return &g.debugger.Run }
+
+// RulerGutter returns where the raster ruler sits in the canvas with the
+// trays open.
+func RulerGutter() image.Rectangle { return rulerGutter }
+
+// OpenTrays returns where the trays sit in the canvas with the trays open.
+func OpenTrays() debugger.Trays { return trays }
+
+// RulerAlpha returns how far the raster ruler has faded in, from 0 to 1.
+func (g *Game) RulerAlpha() float32 { return g.rulerAlpha() }
