@@ -12,6 +12,9 @@
 // shut too: F5 pauses and resumes, F10 steps an instruction, F11 a
 // Scanline and F12 a Frame. The tray ends with the Disassembly panel, the
 // code around PC; clicking a line there sets or clears a breakpoint at it.
+// Down the picture's left edge, the raster ruler marks the Scanline the PPU
+// is on, with vblank's Scanlines below the picture, and ticks where the NMI
+// went high and where a breakpoint stopped it.
 package main
 
 import (

@@ -1,6 +1,7 @@
 package debugger_test
 
 import (
+	"image"
 	"slices"
 	"testing"
 
@@ -10,6 +11,44 @@ import (
 
 // The NMI rises as vblank starts, at Scanline 241 Dot 1.
 const nmiScanline = 241
+
+func TestRulerRowLinesUpWithThePicture(t *testing.T) {
+	// Each row is as tall as the picture's pixel rows at that scale, and
+	// vblank's rows carry straight on below the picture's last.
+	tests := []struct {
+		scale, scanline int
+		want            image.Rectangle
+	}{
+		{3, 0, image.Rect(0, 0, debugger.RulerWidth, 3)},
+		{3, 1, image.Rect(0, 3, debugger.RulerWidth, 6)},
+		{3, 239, image.Rect(0, 717, debugger.RulerWidth, 720)}, // the last row the picture draws
+		{3, 240, image.Rect(0, 720, debugger.RulerWidth, 723)}, // vblank's band starts under the picture
+		{3, 261, image.Rect(0, 783, debugger.RulerWidth, 786)}, // the pre-render line
+		{2, 239, image.Rect(0, 478, debugger.RulerWidth, 480)},
+	}
+	for _, tt := range tests {
+		if got := debugger.RulerRow(tt.scale, tt.scanline); got != tt.want {
+			t.Errorf("RulerRow(%d, %d) = %v, want %v", tt.scale, tt.scanline, got, tt.want)
+		}
+	}
+}
+
+func TestEventString(t *testing.T) {
+	tests := []struct {
+		e    debugger.Event
+		want string
+	}{
+		{0, "none"},
+		{debugger.NMITick, "NMITick"},
+		{debugger.NMITick | debugger.BreakpointTick, "NMITick|BreakpointTick"},
+		{debugger.BreakpointTick | 0x80, "BreakpointTick|Event(0x80)"},
+	}
+	for _, tt := range tests {
+		if got := tt.e.String(); got != tt.want {
+			t.Errorf("Event(%#x).String() = %q, want %q", uint8(tt.e), got, tt.want)
+		}
+	}
+}
 
 func TestRulerTicks(t *testing.T) {
 	// The loop program passes $8002 every 21 Dots from Dot 33, so a

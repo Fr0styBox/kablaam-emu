@@ -57,6 +57,20 @@ type Debugger struct {
 	ui         debugui.DebugUI
 	runToFrame int         // the Run panel's Frame field
 	memory     memoryViews // the bottom tray, which keeps its images from tick to tick
+	ruler      rulerView   // the raster ruler, which keeps its image from tick to tick
+}
+
+// DrawRuler draws the raster ruler from console's state, at the top of
+// gutter, a strip RulerWidth wide beside the picture drawn at scale. It
+// fills gutter with the well colour, and draws the ruler over it faded by
+// alpha, from 0 (unseen) to 1. A nil console leaves the gutter empty. Call
+// it from the Frontend's Draw.
+func (d *Debugger) DrawRuler(screen *ebiten.Image, console *nes.Console, gutter image.Rectangle, scale int, alpha float32) {
+	screen.SubImage(gutter).(*ebiten.Image).Fill(wellColour)
+	if console == nil || alpha <= 0 {
+		return
+	}
+	d.ruler.draw(screen, d.Run.Ruler(), console.PPU.Scanline, gutter.Min, scale, alpha)
 }
 
 // Update lays out the panels from console's state in trays. The panels only

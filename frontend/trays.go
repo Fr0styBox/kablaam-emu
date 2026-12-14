@@ -10,19 +10,48 @@ import (
 )
 
 // The canvas with the Debugger's trays all the way open: a side tray each
-// side of the picture, and the bottom tray below all three.
+// side of the picture, and the bottom tray's height below.
 const (
 	openCanvasWidth  = debugger.SideTrayWidth + WindowWidth + debugger.SideTrayWidth
 	openCanvasHeight = WindowHeight + debugger.BottomTrayHeight
 )
 
 // trays is where the trays sit in the open canvas, the picture's top-left
-// corner at (debugger.SideTrayWidth, 0).
+// corner at (debugger.SideTrayWidth, 0). The side trays run its full
+// height, and the bottom tray sits between them, under the picture. The
+// left tray gives up its right edge to the raster ruler.
 var trays = debugger.Trays{
-	Left:   image.Rect(0, 0, debugger.SideTrayWidth, WindowHeight),
-	Right:  image.Rect(debugger.SideTrayWidth+WindowWidth, 0, openCanvasWidth, WindowHeight),
-	Bottom: image.Rect(0, WindowHeight, openCanvasWidth, openCanvasHeight),
+	Left:   image.Rect(0, 0, debugger.SideTrayWidth-debugger.RulerWidth, openCanvasHeight),
+	Right:  image.Rect(debugger.SideTrayWidth+WindowWidth, 0, openCanvasWidth, openCanvasHeight),
+	Bottom: image.Rect(debugger.SideTrayWidth, WindowHeight, debugger.SideTrayWidth+WindowWidth, openCanvasHeight),
 }
+
+// rulerGutter is where the raster ruler sits in the open canvas: down the
+// picture's left edge, and on below it, beside the bottom tray, for
+// vblank's band.
+var rulerGutter = image.Rect(
+	debugger.SideTrayWidth-debugger.RulerWidth, 0,
+	debugger.SideTrayWidth, openCanvasHeight,
+)
+
+// rulerFadeTicks is how many ticks the raster ruler takes to fade in once
+// the trays are open: 100 ms at 60 Hz (docs/design/ui.md, 4.7).
+const rulerFadeTicks = 6
+
+// fadeRuler moves the raster ruler's fade on a tick: in while the trays are
+// at rest open, and out at once otherwise. Update calls it before the trays
+// slide, so the fade starts on the tick after they arrive.
+func (g *Game) fadeRuler() {
+	if g.drawer.open && g.drawer.tick == slideTicks {
+		g.rulerFade = min(g.rulerFade+1, rulerFadeTicks)
+	} else {
+		g.rulerFade = 0
+	}
+}
+
+// rulerAlpha is how far the raster ruler has faded in, from 0 (unseen) to
+// 1.
+func (g *Game) rulerAlpha() float32 { return float32(g.rulerFade) / rulerFadeTicks }
 
 // slideTicks is how many ticks the trays take to open or shut: 0.3 s at
 // 60 Hz.
