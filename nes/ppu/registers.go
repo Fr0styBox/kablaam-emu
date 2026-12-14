@@ -110,8 +110,10 @@ func (p *PPU) ReadRegister(reg Register) byte {
 }
 
 // WriteRegister writes v to register reg. Writes to read-only $2002 are
-// ignored.
+// ignored, though the observer still hears of them.
 func (p *PPU) WriteRegister(reg Register, v byte) {
+	// Reported first, with v as written: a write's own changes, such as an
+	// attribute byte losing bits, are the PPU's, not the game's.
 	p.reportRegisterWritten(reg, v)
 	switch reg {
 	case CtrlRegister:

@@ -8,7 +8,9 @@
 // RAM, which the PPU holds itself (ADR 0003). OAM, its sprite memory, is
 // outside that space: the CPU reaches it through $2003 and $2004. It tells
 // the cartridge each change of A12, the address line that selects the
-// pattern table, for MMC3's Scanline counter (ADR 0005).
+// pattern table, for MMC3's Scanline counter (ADR 0005). Tooling can attach
+// an Observer for the events its state doesn't keep: register writes and
+// the scroll each Scanline is drawn with (ADR 0009).
 package ppu
 
 // The PPU's timing and picture size. A Frame is 262 Scanlines of 341 Dots,
@@ -103,7 +105,7 @@ type PPU struct {
 	FrameBuffer [visibleScanlines][screenWidth]uint16
 
 	cart     Cartridge // set by Connect
-	observer Observer
+	observer Observer  // set by Observe; nil, the default, reports nothing
 }
 
 // Connect attaches the cartridge the PPU reaches CHR and Mirroring through,
@@ -136,7 +138,8 @@ func (p *PPU) Advance(dots int) {
 		// A visible Scanline is drawn whole as its Dot 0 runs (ADR 0002),
 		// so a register write later in the Scanline shows from the next.
 		// The sprites go over the background, which tells them where it is
-		// opaque.
+		// opaque. The observer hears of the draw first, with the V and X it
+		// reads.
 		if p.Scanline < visibleScanlines && p.Dot == 0 {
 			p.reportScanlineDrawn()
 			opaqueBackground := p.drawScanlineBackground()
