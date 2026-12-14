@@ -85,7 +85,8 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 
 		// The pattern: an 8x8 sprite's from the table Ctrl bit 3 picks. An
 		// 8x16 sprite is a pair of tiles in the table its tile bit 0 picks,
-		// the even one on top and the odd one below it.
+		// the even one on top and the odd one below it. tileIndex is the
+		// tile fetched, which for 8x16 is not the sprite's own.
 		var baseAddr uint16
 		tileIndex := sprite.tileIndex
 		if height == singleTileSpriteHeight {
@@ -218,6 +219,13 @@ func (p *PPU) evaluateSprites() {
 	}
 }
 
+// spriteReportsA12 reports whether the Dot about to run is in a sprite
+// fetch group whose pattern table is $1000, so that its 4th Dot raises A12
+// (ADR 0005). 8x8 sprites all use the table Ctrl bit 3 picks. An 8x16
+// group uses tile bit 0 of the sprite in its slot, read live, so it sees
+// what Dot 256 evaluated, or on the pre-render line what Scanline 239 left.
+// An empty slot holds tile $FF, so its group fetches from $1000, as the
+// hardware's does.
 func (p *PPU) spriteReportsA12() bool {
 	if !p.inSpriteGroup() {
 		return false
@@ -225,11 +233,13 @@ func (p *PPU) spriteReportsA12() bool {
 	if p.spriteHeight() == singleTileSpriteHeight {
 		return p.Ctrl&ctrlSpriteTileSelect != 0
 	}
+	// Group n, from 0, is Dots 257+8n to 264+8n, and fetches slot n.
 	fetchSlot := (p.Dot - spriteGroupRangeStart) / pixelsPerTile
 	sprite := p.secondaryOAMSprite(fetchSlot)
 	return sprite.tileIndex&spriteTileBit0 != 0
 }
 
+// spriteOAMData is one sprite's 4 bytes, unpacked from OAM's layout.
 type spriteOAMData struct {
 	y          byte
 	tileIndex  byte
@@ -237,6 +247,8 @@ type spriteOAMData struct {
 	x          byte
 }
 
+// secondaryOAMSprite returns the sprite in SecondaryOAM slot slot, 0-7. An
+// empty slot gives $FF in every field.
 func (p *PPU) secondaryOAMSprite(slot int) spriteOAMData {
 	s := p.SecondaryOAM[slot*bytesPerSprite:][:bytesPerSprite]
 	spriteY := s[spriteYPosByte]
