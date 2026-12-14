@@ -43,7 +43,7 @@ const rulerFadeTicks = 6
 // at rest open, and out at once otherwise. Update calls it before the trays
 // slide, so the fade starts on the tick after they arrive.
 func (g *Game) fadeRuler() {
-	if g.drawer.open && g.drawer.tick == slideTicks {
+	if g.drawer.opened() {
 		g.rulerFade = min(g.rulerFade+1, rulerFadeTicks)
 	} else {
 		g.rulerFade = 0
@@ -62,6 +62,15 @@ func (g *Game) gridAlpha() float32 {
 		return 0
 	}
 	return g.rulerAlpha()
+}
+
+// traysAtRest reports whether the trays have stopped moving: shut, or open
+// with the raster ruler all the way faded in.
+func (g *Game) traysAtRest() bool {
+	if g.drawer.open {
+		return g.drawer.opened() && g.rulerFade == rulerFadeTicks
+	}
+	return g.drawer.tick == 0
 }
 
 // slideTicks is how many ticks the trays take to open or shut: 0.3 s at
@@ -86,6 +95,9 @@ func (d *drawer) step() {
 		d.tick--
 	}
 }
+
+// opened reports whether the trays are all the way open, at rest.
+func (d drawer) opened() bool { return d.open && d.tick == slideTicks }
 
 // showing reports whether any of the trays is out.
 func (d drawer) showing() bool { return d.tick > 0 }
