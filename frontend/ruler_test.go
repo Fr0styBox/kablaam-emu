@@ -21,18 +21,20 @@ func TestRulerSitsDownThePicturesLeftEdge(t *testing.T) {
 	// The side trays run full height either side, and the bottom tray sits
 	// between them under the picture, clear of vblank's band.
 	trays := frontend.OpenTrays()
-	want := map[string][2]image.Rectangle{
-		"left":   {trays.Left, image.Rect(0, 0, 376, 994)},
-		"right":  {trays.Right, image.Rect(1168, 0, 1568, 994)},
-		"bottom": {trays.Bottom, image.Rect(400, 720, 1168, 994)},
+	tests := []struct {
+		name      string
+		got, want image.Rectangle
+	}{
+		{"left", trays.Left, image.Rect(0, 0, 376, 994)},
+		{"right", trays.Right, image.Rect(1168, 0, 1568, 994)},
+		{"bottom", trays.Bottom, image.Rect(400, 720, 1168, 994)},
 	}
-	for name, tray := range want {
-		got, want := tray[0], tray[1]
-		if got != want {
-			t.Errorf("%s tray = %v, want %v", name, got, want)
+	for _, tt := range tests {
+		if tt.got != tt.want {
+			t.Errorf("%s tray = %v, want %v", tt.name, tt.got, tt.want)
 		}
-		if got.Overlaps(ruler) || got.Overlaps(picture) {
-			t.Errorf("%s tray %v overlaps the ruler %v or the picture %v", name, got, ruler, picture)
+		if tt.got.Overlaps(ruler) || tt.got.Overlaps(picture) {
+			t.Errorf("%s tray %v overlaps the ruler %v or the picture %v", tt.name, tt.got, ruler, picture)
 		}
 	}
 }

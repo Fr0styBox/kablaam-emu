@@ -23,7 +23,7 @@ func TestRulerRowLinesUpWithThePicture(t *testing.T) {
 		{3, 1, image.Rect(0, 3, debugger.RulerWidth, 6)},
 		{3, 239, image.Rect(0, 717, debugger.RulerWidth, 720)}, // the last row the picture draws
 		{3, 240, image.Rect(0, 720, debugger.RulerWidth, 723)}, // vblank's band starts under the picture
-		{3, 261, image.Rect(0, 783, debugger.RulerWidth, 786)}, // the pre-render line
+		{3, 261, image.Rect(0, 783, debugger.RulerWidth, 786)}, // the pre-render Scanline
 		{2, 239, image.Rect(0, 478, debugger.RulerWidth, 480)},
 	}
 	for _, tt := range tests {

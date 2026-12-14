@@ -3,7 +3,6 @@ package debugger
 import (
 	"fmt"
 	"image"
-	"image/color"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -15,17 +14,18 @@ import (
 )
 
 // scanlinesPerFrame is how many Scanlines the PPU runs each Frame: the 240
-// it draws, then vblank and the pre-render line.
+// it draws, then vblank and the pre-render Scanline. It mirrors the PPU's
+// own constant, which the PPU doesn't export.
 const scanlinesPerFrame = 262
 
 // RulerWidth is the raster ruler's width in window pixels: a strip down the
 // picture's left edge (docs/design/ui.md, 4.8).
 const RulerWidth = 24
 
-// RulerHeight returns the raster ruler's height in window pixels with the
+// rulerHeight returns the raster ruler's height in window pixels with the
 // picture at scale: a row for every Scanline, so the picture's 240 and then
 // vblank's band below them.
-func RulerHeight(scale int) int { return scanlinesPerFrame * scale }
+func rulerHeight(scale int) int { return scanlinesPerFrame * scale }
 
 // RulerRow returns where scanline's row sits in the raster ruler, from the
 // ruler's top-left corner, with the picture drawn at scale: as tall as the
@@ -35,21 +35,15 @@ func RulerRow(scale, scanline int) image.Rectangle {
 	return image.Rect(0, scanline*scale, RulerWidth, (scanline+1)*scale)
 }
 
-// The design's colours that the ruler draws in (docs/design/ui.md, 2).
-var (
-	wellColour = color.RGBA{0x1B, 0x23, 0x29, 0xFF} // recessed areas: the strip
-	ruleColour = color.RGBA{0x4C, 0x5B, 0x67, 0xFF} // dividers: where vblank starts
-	ch1Colour  = color.RGBA{0xE8, 0xC5, 0x47, 0xFF} // the CPU: breakpoint hits
-	ch2Colour  = color.RGBA{0x4F, 0xC3, 0xD9, 0xFF} // the PPU: the beam
-)
-
 // The ruler's marks, in window pixels from its left edge. A breakpoint tick
 // sits in the CPU's lane at the left; the beam runs across the whole strip
 // and ends in a point at the picture.
 const (
-	ch1LaneX, laneWidth = 2, 6
-	beamPoint           = 6 // how long the beam's point is
-	nmiLabelX           = 3 // where the NMI label starts; it is 18 pixels wide
+	ch1LaneX       = 2  // where the CPU's lane starts
+	ch1LaneWidth   = 6  // how wide a tick in it is
+	beamPoint      = 6  // how long the beam's point is
+	nmiLabelX      = 3  // where the NMI label starts; it is 18 pixels wide
+	nmiLabelHeight = 16 // how tall ebitenutil's debug font draws it
 )
 
 // rulerView draws the raster ruler. It draws into an image of its own,
@@ -62,8 +56,12 @@ type rulerView struct {
 // draw draws ruler's ticks with the beam at Scanline beam, the ruler's
 // top-left corner at at, for the picture drawn at scale. alpha fades it,
 // from 0 (unseen) to 1.
+//
+// The NMI label goes first and the ticks last: the label is taller than a
+// row and crosses the CPU's lane, and run control marks a breakpoint hit on
+// the beam's own Scanline, so the tick must go over both.
 func (v *rulerView) draw(screen *ebiten.Image, ruler *Ruler, beam int, at image.Point, scale int, alpha float32) {
-	height := RulerHeight(scale)
+	height := rulerHeight(scale)
 	if v.image == nil || v.image.Bounds().Dy() != height {
 		v.image = ebiten.NewImage(RulerWidth, height)
 	}
@@ -72,34 +70,46 @@ func (v *rulerView) draw(screen *ebiten.Image, ruler *Ruler, beam int, at image.
 	vblankTop := float32(palette.Height * scale)
 	vector.FillRect(img, 0, vblankTop, RulerWidth, 1, ruleColour, false)
 
-	for _, tick := range ruler.Ticks(beam) {
-		row := RulerRow(scale, tick.Scanline)
-		if tick.Events&BreakpointTick != 0 {
-			vector.FillRect(img, ch1LaneX, float32(row.Min.Y), laneWidth, float32(scale), ch1Colour, false)
-		}
+	ticks := ruler.Ticks(beam)
+	for _, tick := range ticks {
 		if tick.Events&NMITick != 0 {
-			ebitenutil.DebugPrintAt(img, "NMI", nmiLabelX, row.Min.Y)
+			// Kept clear of the ruler's bottom edge, should the NMI rise
+			// on vblank's last Scanlines.
+			y := min(RulerRow(scale, tick.Scanline).Min.Y, height-nmiLabelHeight)
+			ebitenutil.DebugPrintAt(img, "NMI", nmiLabelX, y)
 		}
 	}
 
-	row := RulerRow(scale, beam)
-	top, bottom := float32(row.Min.Y), float32(row.Max.Y)
-	middle := (top + bottom) / 2
-	vector.FillRect(img, 0, top, RulerWidth-beamPoint, float32(scale), ch2Colour, false)
-	var point vector.Path
-	point.MoveTo(RulerWidth-beamPoint, middle-beamPoint/2)
-	point.LineTo(RulerWidth, middle)
-	point.LineTo(RulerWidth-beamPoint, middle+beamPoint/2)
-	point.Close()
-	var pathOp vector.DrawPathOptions
-	pathOp.AntiAlias = true
-	pathOp.ColorScale.ScaleWithColor(ch2Colour)
-	vector.FillPath(img, &point, nil, &pathOp)
+	drawBeam(img, RulerRow(scale, beam))
+
+	for _, tick := range ticks {
+		if tick.Events&BreakpointTick != 0 {
+			row := RulerRow(scale, tick.Scanline)
+			vector.FillRect(img, ch1LaneX, float32(row.Min.Y), ch1LaneWidth, float32(row.Dy()), ch1Colour, false)
+		}
+	}
 
 	var op ebiten.DrawImageOptions
 	op.GeoM.Translate(float64(at.X), float64(at.Y))
 	op.ColorScale.ScaleAlpha(alpha)
 	screen.DrawImage(img, &op)
+}
+
+// drawBeam draws the beam marker across row, in ch2 cyan, ending in a
+// point at the picture.
+func drawBeam(img *ebiten.Image, row image.Rectangle) {
+	top, bottom := float32(row.Min.Y), float32(row.Max.Y)
+	middle := (top + bottom) / 2
+	vector.FillRect(img, 0, top, RulerWidth-beamPoint, bottom-top, ch2Colour, false)
+	var point vector.Path
+	point.MoveTo(RulerWidth-beamPoint, middle-beamPoint/2)
+	point.LineTo(RulerWidth, middle)
+	point.LineTo(RulerWidth-beamPoint, middle+beamPoint/2)
+	point.Close()
+	var op vector.DrawPathOptions
+	op.AntiAlias = true
+	op.ColorScale.ScaleWithColor(ch2Colour)
+	vector.FillPath(img, &point, nil, &op)
 }
 
 // Event is a set of things that happened on one Scanline, one bit each.
@@ -180,8 +190,8 @@ func (r *Ruler) after(c *nes.Console) {
 	}
 }
 
-// mark records event on the Scanline the PPU is on now. Call it after after,
-// which has moved the record on to the PPU's Frame.
+// mark records event on the Scanline the PPU is on now. Call it once after
+// has run, so the record has moved on to the PPU's Frame.
 func (r *Ruler) mark(c *nes.Console, event Event) {
 	r.now[c.PPU.Scanline] |= event
 }
