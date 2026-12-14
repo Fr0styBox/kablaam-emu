@@ -16,6 +16,9 @@ func (g *Game) SetWindow(w window) { g.window = w }
 // ReadPixels, which needs the GPU.
 func (s *Shot) SetScreen(img *image.RGBA) { s.screen = img }
 
+// Ready reports whether the Shot's next Draw captures the screen.
+func (s *Shot) Ready() bool { return s.ready() }
+
 // RunControl returns the run control that the Debugger's Run panel and keys
 // drive, so the external tests can pause and step the Game.
 func (g *Game) RunControl() *debugger.RunControl { return &g.debugger.Run }

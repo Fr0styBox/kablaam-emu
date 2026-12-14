@@ -18,7 +18,8 @@ import (
 //
 // The capture is what Draw put on the screen: the picture, any error over
 // it, and the Debugger's trays if Debugger is set, but not the window's
-// frame.
+// frame. The Game still takes input while the Shot runs, so a key pressed in
+// its window, or the mouse over its panels, can change the picture.
 type Shot struct {
 	Game     *Game
 	Frame    uint64    // the Frame to capture at the start of; 1 or more
@@ -26,7 +27,7 @@ type Shot struct {
 	Out      io.Writer // where the PNG goes
 
 	started bool
-	screen  *image.RGBA // the screen Draw read once Ready; nil before
+	screen  *image.RGBA // the screen Draw read once ready; nil before
 }
 
 // Shot is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -58,24 +59,22 @@ func (s *Shot) Update() error {
 	return s.Game.Update()
 }
 
-// Ready reports whether the screen shows what the Shot captures: run
-// control has paused at Frame, or emulation can't run, and the trays are at
-// rest: shut, or open with the raster ruler all the way faded in.
-func (s *Shot) Ready() bool {
-	d := s.Game.drawer
-	slid := d.open && d.tick == slideTicks && s.Game.rulerFade == rulerFadeTicks || !d.open && d.tick == 0
+// ready reports whether the screen shows what the Shot captures: emulation
+// has stopped running, paused at Frame or unable to run, and the trays are
+// at rest.
+func (s *Shot) ready() bool {
 	running := s.Game.Console != nil && s.Game.debugger.Run.State() == debugger.Running
-	return s.started && slid && !running
+	return s.started && !running && s.Game.traysAtRest()
 }
 
 // Draw draws the Game on black, as the window shows it, and once the Shot
-// is Ready, reads the screen back for the next Update to write. Without the
+// is ready, reads the screen back for the next Update to write. Without the
 // black, what the Game leaves undrawn, such as the background to an error
 // when the ROM didn't load, would be transparent in the PNG.
 func (s *Shot) Draw(screen *ebiten.Image) {
 	screen.Fill(color.Black)
 	s.Game.Draw(screen)
-	if s.screen == nil && s.Ready() {
+	if s.screen == nil && s.ready() {
 		img := image.NewRGBA(screen.Bounds())
 		screen.ReadPixels(img.Pix)
 		s.screen = img

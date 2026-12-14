@@ -61,8 +61,8 @@ func TestShotWaitsForTheTraysToOpen(t *testing.T) {
 	if got := g.RulerAlpha(); got != 1 {
 		t.Errorf("RulerAlpha() once Ready = %v, want 1, the raster ruler all the way faded in", got)
 	}
-	if got, want := layoutWidth(s), openWidth; got != want {
-		t.Errorf("Layout width = %d, want %d, the trays all the way open", got, want)
+	if w, h := layout(g); w != openWidth || h != openHeight {
+		t.Errorf("Layout = %dx%d, want %dx%d, the trays all the way open", w, h, openWidth, openHeight)
 	}
 	if got := g.Console.PPU.Frame; got != 2 {
 		t.Errorf("PPU.Frame = %d, want it held at 2", got)
@@ -134,9 +134,3 @@ var errDiskFull = errors.New("disk full")
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errDiskFull }
-
-// layoutWidth is the width of the screen the Shot shows.
-func layoutWidth(s *frontend.Shot) int {
-	w, _ := s.Layout(1, 1)
-	return w
-}

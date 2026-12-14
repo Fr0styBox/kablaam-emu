@@ -30,6 +30,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -111,18 +112,19 @@ func run(o options, rom []byte) error {
 		return ebiten.RunGame(game)
 	}
 
-	f, err := os.Create(o.shot)
-	if err != nil {
-		return err
-	}
-	shot := &frontend.Shot{Game: game, Frame: o.frames, Debugger: o.debugger, Out: f}
+	// The PNG goes to memory first, so the file is only written, or an old
+	// one replaced, once there is a screenshot to put in it.
+	var buf bytes.Buffer
+	shot := &frontend.Shot{Game: game, Frame: o.frames, Debugger: o.debugger, Out: &buf}
 	// The Shot counts ticks, not seconds, so it needn't wait for the clock:
 	// one tick per drawn frame, with no vsync, runs as fast as it can.
 	ebiten.SetVsyncEnabled(false)
 	ebiten.SetTPS(ebiten.SyncWithFPS)
-	err = ebiten.RunGameWithOptions(shot, &ebiten.RunGameOptions{InitUnfocused: true})
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	if err := ebiten.RunGameWithOptions(shot, &ebiten.RunGameOptions{InitUnfocused: true}); err != nil {
+		return err
 	}
-	return err
+	if buf.Len() == 0 {
+		return errors.New("window closed before the screenshot was taken")
+	}
+	return os.WriteFile(o.shot, buf.Bytes(), 0o644)
 }
