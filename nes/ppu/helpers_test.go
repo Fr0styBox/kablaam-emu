@@ -2,6 +2,7 @@ package ppu_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/internal/testdiff"
@@ -215,6 +216,97 @@ func checkPeek(t *testing.T, tt peekTest) {
 		t.Errorf("Peek($%04X) changed the PPU:\n%s", tt.addr, diff(got, want))
 	}
 	checkCart(t, cart, tt.cart, nil)
+}
+
+// written is one RegisterWritten call a fakeObserver received.
+type written struct {
+	reg      ppu.Register
+	v        byte
+	scanline int
+	dot      int
+}
+
+// drawn is one ScanlineDrawn call a fakeObserver received.
+type drawn struct {
+	scanline int
+	v        uint16
+	x        byte
+}
+
+// String prints a write as the CPU sees it: register $2000-$2007, a hex byte.
+func (w written) String() string {
+	return fmt.Sprintf("$%04X=$%02X at %d,%d", 0x2000+int(w.reg), w.v, w.scanline, w.dot)
+}
+
+// String prints a draw with V in hex.
+func (d drawn) String() string {
+	return fmt.Sprintf("Scanline %d V=$%04X X=%d", d.scanline, d.v, d.x)
+}
+
+// fakeObserver records every event the PPU reports, in order.
+type fakeObserver struct {
+	writes []written
+	draws  []drawn
+}
+
+// The PPU must accept a *fakeObserver as its Observer.
+var _ ppu.Observer = (*fakeObserver)(nil)
+
+func (o *fakeObserver) RegisterWritten(reg ppu.Register, v byte, scanline, dot int) {
+	o.writes = append(o.writes, written{reg, v, scanline, dot})
+}
+
+func (o *fakeObserver) ScanlineDrawn(scanline int, v uint16, x byte) {
+	o.draws = append(o.draws, drawn{scanline, v, x})
+}
+
+// observerTest is one table row for the observer: a starting PPU and
+// cartridge, the calls to make on it, and the events expected.
+type observerTest struct {
+	name       string
+	start      ppu.PPU
+	cart       fakeCartridge    // the cartridge connected to start
+	run        func(p *ppu.PPU) // register calls and Advances
+	wantWrites []written        // the RegisterWritten calls, in order; nil for none
+	wantDraws  []drawn          // the ScanlineDrawn calls, in order; nil for none
+}
+
+// checkObserver runs tt.run twice, on a copy of tt.start with a fakeObserver
+// attached and on one with none, and expects the observer to have received
+// tt.wantWrites and tt.wantDraws. Observing must change nothing else, so both
+// PPUs and both cartridges must end the same.
+func checkObserver(t *testing.T, tt observerTest) {
+	t.Helper()
+
+	plainCart := tt.cart
+	plain := tt.start
+	plain.Connect(&plainCart)
+	tt.run(&plain)
+
+	observedCart := tt.cart
+	observed := tt.start
+	observed.Connect(&observedCart)
+	var obs fakeObserver
+	observed.Observe(&obs)
+	tt.run(&observed)
+
+	// Detach the observer and share the cartridge, so the wiring compares
+	// equal and only state is left to differ.
+	observed.Observe(nil)
+	observed.Connect(&plainCart)
+	if observed != plain {
+		t.Errorf("observing changed the PPU:\n%s", diff(observed, plain))
+	}
+	if observedCart != plainCart {
+		t.Errorf("observing changed the cartridge:\n%s", diff(observedCart, plainCart))
+	}
+
+	if !slices.Equal(obs.writes, tt.wantWrites) {
+		t.Errorf("RegisterWritten calls:\n got %v\nwant %v", obs.writes, tt.wantWrites)
+	}
+	if !slices.Equal(obs.draws, tt.wantDraws) {
+		t.Errorf("ScanlineDrawn calls:\n got %v\nwant %v", obs.draws, tt.wantDraws)
+	}
 }
 
 // stalePixel marks a frame buffer pixel nothing has drawn: it has emphasis

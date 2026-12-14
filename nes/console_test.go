@@ -630,6 +630,67 @@ func TestOAMDMA(t *testing.T) {
 	}
 }
 
+func TestConsoleObserver(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// The write is reported where the instruction starts, Scanline 10
+			// Dot 20, not after the PPU catches up 12 Dots (ADR 0002). It is
+			// a first $2005 write: coarse X 15 to T and fine X 5 to X.
+			name: "STA $2005 reports the write at the Scanline and Dot the instruction starts at",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x7D, PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 10, Dot: 20},
+			},
+			program:    []uint8{0x8D, 0x05, 0x20}, // STA $2005
+			wantWrites: []ppuWrite{{ppu.ScrollRegister, 0x7D, 10, 20}},
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.W = true
+				c.PPU.T, c.PPU.X = 0x000F, 5
+				c.PPU.Dot, c.PPU.Dots = 32, 12
+			},
+			cycles: 4,
+		},
+		{
+			// The copy runs during the STA, before the catch-up, so all 256
+			// writes report its start, Scanline 10 Dot 20. 1551 Dots then
+			// bring the PPU to Scanline 14 Dot 207. The page's first and
+			// last bytes are the first and last reported, so a copy that
+			// starts late or stops short fails.
+			name: "OAM DMA reports 256 $2004 writes at the STA's start position, page $02's bytes in order",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 10, Dot: 20},
+				RAM: [0x800]uint8{0x0200: 0x11, 0x02FF: 0x22},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			wantWrites: func() []ppuWrite {
+				writes := make([]ppuWrite, 256)
+				for i := range writes {
+					writes[i] = ppuWrite{ppu.OAMDataRegister, 0x00, 10, 20}
+				}
+				writes[0x00].v = 0x11
+				writes[0xFF].v = 0x22
+				return writes
+			}(),
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.OAM[0x00] = 0x11
+				c.PPU.OAM[0xFF] = 0x22
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 14, 207, 1551
+			},
+			cycles: 4 + 513,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
 func TestIOStub(t *testing.T) {
 	tests := []consoleStepTest{
 		{
