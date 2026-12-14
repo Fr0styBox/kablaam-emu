@@ -517,6 +517,138 @@ func TestSpriteA12(t *testing.T) {
 				p.Dot = 321
 			},
 		},
+		{
+			// An 8x16 sprite's tiles are in the table its tile bit 0 picks,
+			// whatever Ctrl bit 3 says (clear here). Slot 0's sprite has
+			// tile $01, so sprite group 1 raises A12 on Dot 260 (Dots
+			// 300003).
+			name: "8x16: a slot with an odd tile raises A12 on its group's Dot 4 (Ctrl $20)",
+			start: ppu.PPU{
+				Scanline:     30,
+				Dot:          257,
+				Dots:         300000,
+				Ctrl:         ctrlSprites8x16,
+				Mask:         maskBackground,
+				SecondaryOAM: secondaryOAMWith([4]byte{25, 0x01, 0, 40}),
+			},
+			dots: 4,
+			want: func(p *ppu.PPU) {
+				p.Dot = 261
+				p.A12 = true
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 1, true, 300003 },
+		},
+		{
+			// Every Ctrl bit set, bit 3 included, which 8x16 ignores. Slot
+			// 0's tile $FE has every bit but bit 0, so its group stays at
+			// $0000 through its 8 Dots.
+			name: "8x16: a slot with an even tile leaves A12 low with every Ctrl bit set (Ctrl $FF)",
+			start: ppu.PPU{
+				Scanline:     30,
+				Dot:          257,
+				Dots:         310000,
+				Ctrl:         0xFF,
+				Mask:         maskBackground,
+				SecondaryOAM: secondaryOAMWith([4]byte{25, 0xFE, 0, 40}),
+			},
+			dots: 8,
+			want: func(p *ppu.PPU) {
+				p.Dot = 265
+			},
+		},
+		{
+			// Slots 0, 2, 3 and 6 hold odd tiles, the rest even ones, so
+			// only their 4 groups move A12: 8 changes, the last the fall
+			// at group 7's 8th Dot, 312 (Dots 320055). Reading one slot for
+			// every group, or a neighbouring slot, changes the count or
+			// the last Dot.
+			name: "8x16: each slot follows its own sprite's tile bit 0, 8 changes, the last low on Dot 312",
+			start: ppu.PPU{
+				Scanline: 30,
+				Dot:      257,
+				Dots:     320000,
+				Ctrl:     ctrlSprites8x16,
+				Mask:     maskBackground,
+				SecondaryOAM: secondaryOAMWith(
+					[4]byte{25, 0x01, 0, 10},
+					[4]byte{25, 0x02, 0, 20},
+					[4]byte{25, 0x03, 0, 30},
+					[4]byte{25, 0x05, 0, 40},
+					[4]byte{25, 0x04, 0, 50},
+					[4]byte{25, 0x06, 0, 60},
+					[4]byte{25, 0x07, 0, 70},
+					[4]byte{25, 0x08, 0, 80},
+				),
+			},
+			dots: 64,
+			want: func(p *ppu.PPU) {
+				p.Dot = 321
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 8, false, 320055 },
+		},
+		{
+			// Slot 0 holds an even tile and slots 1-7 are empty. The
+			// hardware still fetches for an empty slot, tile $FF, which is
+			// odd, so at $1000: 14 changes, the last on Dot 320 (Dots
+			// 330063).
+			name: "8x16: empty slots fetch tile $FF, at $1000, 14 changes, the last low on Dot 320",
+			start: ppu.PPU{
+				Scanline:     30,
+				Dot:          257,
+				Dots:         330000,
+				Ctrl:         ctrlSprites8x16,
+				Mask:         maskBackground,
+				SecondaryOAM: secondaryOAMWith([4]byte{25, 0xFE, 0, 40}),
+			},
+			dots: 64,
+			want: func(p *ppu.PPU) {
+				p.Dot = 321
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 14, false, 330063 },
+		},
+		{
+			// SecondaryOAM starts stale, $5A in every byte: an even tile in
+			// every slot. Dot 256 evaluates Scanline 31's sprites, and keeps
+			// OAM's sprite 5, tile $03, in slot 0, so group 1 raises A12 on
+			// Dot 260 (Dots 340004). V steps and moves down on Dot 256, then
+			// takes T's horizontal bits on 257: $1000.
+			name: "8x16: the groups use the sprites evaluated on Dot 256",
+			start: ppu.PPU{
+				Scanline:     30,
+				Dot:          256,
+				Dots:         340000,
+				Ctrl:         ctrlSprites8x16,
+				Mask:         maskBackground,
+				OAM:          oamWith(map[int][4]byte{5: {30, 0x03, 0, 40}}),
+				SecondaryOAM: staleSecondaryOAM(),
+			},
+			dots: 5,
+			want: func(p *ppu.PPU) {
+				p.Dot = 261
+				p.V = 0x1000
+				p.SecondaryOAM = secondaryOAMWith([4]byte{30, 0x03, 0, 40})
+				p.A12 = true
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 1, true, 340004 },
+		},
+		{
+			// The pre-render line doesn't evaluate, so its groups fetch
+			// what Scanline 239 left: slot 0's even tile keeps group 1 at
+			// $0000. Treating the slots as empty would fetch tile $FF.
+			name: "8x16: the pre-render line's groups use the slots Scanline 239 left",
+			start: ppu.PPU{
+				Scanline:     261,
+				Dot:          257,
+				Dots:         350000,
+				Ctrl:         ctrlSprites8x16,
+				Mask:         maskBackground,
+				SecondaryOAM: secondaryOAMWith([4]byte{238, 0x02, 0, 40}),
+			},
+			dots: 8,
+			want: func(p *ppu.PPU) {
+				p.Dot = 265
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })

@@ -212,7 +212,7 @@ func (p *PPU) scrollV() {
 
 	// Coarse X steps after each tile fetch: this line's tiles end on Dots
 	// 8-256, the next line's first two on Dots 328 and 336.
-	if p.inFetchGroup() {
+	if p.inBackgroundGroup() {
 		if p.Dot%pixelsPerTile == tileGroup8thDot {
 			p.incrementCoarseX()
 		}
@@ -230,10 +230,10 @@ func (p *PPU) scrollV() {
 	}
 }
 
-// inFetchGroup reports whether the Dot about to run is in one of the
+// inBackgroundGroup reports whether the Dot about to run is in one of the
 // background's fetch groups: the line's 32 tiles at Dots 1-256, or the next
 // line's first two at Dots 321-336.
-func (p *PPU) inFetchGroup() bool {
+func (p *PPU) inBackgroundGroup() bool {
 	return (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd)
 }
 
@@ -314,15 +314,9 @@ func (p *PPU) checkA12() {
 		case tileGroup8thDot:
 			p.setA12(false)
 		case tileGroup4thDot:
-			if (p.inFetchGroup() && p.Ctrl&ctrlBackgroundTileSelect != 0) || (p.inSpriteGroup() && p.Ctrl&ctrlSpriteTileSelect != 0) {
+			if (p.inBackgroundGroup() && p.Ctrl&ctrlBackgroundTileSelect != 0) || p.spriteReportsA12() {
 				p.setA12(true)
 			}
-		}
-
-		// The fetches take A12 over from V on the pre-render line, and its
-		// Dot 0 is between groups, where they hold it low.
-		if p.Scanline == preRenderLine && p.Dot == 0 {
-			p.setA12(false)
 		}
 	}
 }

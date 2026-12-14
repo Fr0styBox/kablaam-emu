@@ -65,23 +65,20 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 	colorEmphasis := p.colorEmphasis()
 	// The pixels a lower slot has already won, whether or not it drew there.
 	var pixelClaim [screenWidth]bool
-	for sprite := range maxSpritesPerScanline {
-		s := p.SecondaryOAM[sprite*bytesPerSprite:][:bytesPerSprite]
-		spriteY := s[spriteYPosByte]
+	for slot := range maxSpritesPerScanline {
+		sprites := p.parseSecondaryOAM()
+
 		// An empty slot draws nothing: the hardware fetches tile $FF for
 		// it but loads a transparent pattern. No sprite at Y 255 is ever
 		// kept, so Y alone marks one.
-		if spriteY == spriteFiller {
+		if sprites[slot].y == spriteFiller {
 			continue
 		}
 
-		spriteAttributes := s[spriteAttributeByte]
-		spriteTileIndex := s[spriteTileIndexByte]
-		spriteX := s[spriteXPosByte]
-		hFlipped := spriteAttributes&spriteAttributeHorizontalFlip != 0
-		vFlipped := spriteAttributes&spriteAttributeVerticalFlip != 0
+		hFlipped := sprites[slot].attributes&spriteAttributeHorizontalFlip != 0
+		vFlipped := sprites[slot].attributes&spriteAttributeVerticalFlip != 0
 
-		row := p.Scanline - int(spriteY) - spriteYOffset
+		row := p.Scanline - int(sprites[slot].y) - spriteYOffset
 		if vFlipped {
 			row = height - 1 - row
 		}
@@ -96,23 +93,23 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 				baseAddr = patternTableSize
 			}
 		} else {
-			if spriteTileIndex&spriteTileBit0 != 0 {
+			if sprites[slot].tileID&spriteTileBit0 != 0 {
 				baseAddr = patternTableSize
 			}
-			spriteTileIndex = spriteTileIndex &^ spriteTileBit0
+			sprites[slot].tileID = sprites[slot].tileID &^ spriteTileBit0
 			if row >= singleTileSpriteHeight {
-				spriteTileIndex++
+				sprites[slot].tileID++
 				row %= singleTileSpriteHeight
 			}
 		}
 
-		plane0Address := baseAddr | uint16(spriteTileIndex)<<bytesPerTileShift | uint16(row)
+		plane0Address := baseAddr | uint16(sprites[slot].tileID)<<bytesPerTileShift | uint16(row)
 		plane0Data := p.read(plane0Address)
 
 		plane1Address := plane0Address + plane1Offset
 		plane1Data := p.read(plane1Address)
 
-		paletteID := spriteAttributes & spriteAttributePaletteBits
+		paletteID := sprites[slot].attributes & spriteAttributePaletteBits
 
 		for pixel := range spriteWidth {
 			// In uint16, not byte, so a sprite near the right edge drops
@@ -120,7 +117,7 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// x walks left to right on screen whatever the flip, so the
 			// first hit found is the leftmost; a flip reads the pattern
 			// from the other end instead.
-			x := uint16(spriteX) + uint16(pixel)
+			x := uint16(sprites[slot].x) + uint16(pixel)
 			if hFlipped {
 				pixel = spriteLastColumn - pixel
 			}
@@ -152,10 +149,10 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// Pixel x goes out on Dot x+1, so that is where the hit is
 			// due. Only the first overlap counts.
 			if opaqueBackground[x] {
-				if p.SpriteZeroInRange && sprite == spriteZeroIndex && p.SpriteZeroHitDot == 0 && x < noSpriteZeroHitPixel {
+				if p.SpriteZeroInRange && slot == spriteZeroIndex && p.SpriteZeroHitDot == 0 && x < noSpriteZeroHitPixel {
 					p.SpriteZeroHitDot = int(x) + 1
 				}
-				if spriteAttributes&spriteAttributePriorityBit != 0 {
+				if sprites[slot].attributes&spriteAttributePriorityBit != 0 {
 					continue
 				}
 			}
@@ -219,4 +216,36 @@ func (p *PPU) evaluateSprites() {
 			slot++
 		}
 	}
+}
+
+func (p *PPU) spriteReportsA12() bool {
+	if !p.inSpriteGroup() {
+		return false
+	}
+	if p.Ctrl&ctrlSpriteSize == 0 {
+		return p.Ctrl&ctrlSpriteTileSelect != 0
+	}
+	fetchSlot := (p.Dot - screenWidth) / pixelsPerTile
+	sprites := p.parseSecondaryOAM()
+	return sprites[fetchSlot].tileID&spriteTileBit0 != 0
+}
+
+type spriteOAMData struct {
+	y          byte
+	tileID     byte
+	attributes byte
+	x          byte
+}
+
+func (p *PPU) parseSecondaryOAM() [maxSpritesPerScanline]spriteOAMData {
+	var sprites [maxSpritesPerScanline]spriteOAMData
+	for slot := range maxSpritesPerScanline {
+		s := p.SecondaryOAM[slot*bytesPerSprite:][:bytesPerSprite]
+		spriteY := s[spriteYPosByte]
+		spriteAttributes := s[spriteAttributeByte]
+		spriteTileIndex := s[spriteTileIndexByte]
+		spriteX := s[spriteXPosByte]
+		sprites[slot] = spriteOAMData{y: spriteY, tileID: spriteTileIndex, attributes: spriteAttributes, x: spriteX}
+	}
+	return sprites
 }
