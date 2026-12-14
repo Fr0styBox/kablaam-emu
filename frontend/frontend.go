@@ -179,6 +179,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		ebitenutil.DebugPrintAt(g.canvas, g.err.Error(), debugger.SideTrayWidth, 0)
 	}
 	if g.drawer.showing() {
+		if g.texture != nil {
+			g.debugger.DrawGrid(g.canvas, g.texture, image.Pt(debugger.SideTrayWidth, 0), Scale, g.gridAlpha())
+		}
 		g.debugger.Draw(g.canvas)
 		g.debugger.DrawRuler(g.canvas, g.Console, rulerGutter, Scale, g.rulerAlpha())
 	}

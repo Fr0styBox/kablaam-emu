@@ -25,3 +25,9 @@ func OpenTrays() debugger.Trays { return trays }
 
 // RulerAlpha returns how far the raster ruler has faded in, from 0 to 1.
 func (g *Game) RulerAlpha() float32 { return g.rulerAlpha() }
+
+// SetGrid turns the Debugger's grid overlay to grid, as [#] would.
+func (g *Game) SetGrid(grid debugger.Grid) { g.debugger.Grid = grid }
+
+// GridAlpha returns how far the grid overlay has faded in, from 0 to 1.
+func (g *Game) GridAlpha() float32 { return g.gridAlpha() }

@@ -24,6 +24,7 @@ var trays = debugger.Trays{
 	Left:   image.Rect(0, 0, debugger.SideTrayWidth-debugger.RulerWidth, openCanvasHeight),
 	Right:  image.Rect(debugger.SideTrayWidth+WindowWidth, 0, openCanvasWidth, openCanvasHeight),
 	Bottom: image.Rect(debugger.SideTrayWidth, WindowHeight, debugger.SideTrayWidth+WindowWidth, openCanvasHeight),
+	Scale:  Scale,
 }
 
 // rulerGutter is where the raster ruler sits in the open canvas: down the
@@ -52,6 +53,16 @@ func (g *Game) fadeRuler() {
 // rulerAlpha is how far the raster ruler has faded in, from 0 (unseen) to
 // 1.
 func (g *Game) rulerAlpha() float32 { return float32(g.rulerFade) / rulerFadeTicks }
+
+// gridAlpha is how far the grid overlay has faded in, from 0 (unseen) to 1.
+// It fades in with the raster ruler, so it shows only in the Debugger view,
+// and with the grid off it is 0.
+func (g *Game) gridAlpha() float32 {
+	if g.debugger.Grid == debugger.GridOff {
+		return 0
+	}
+	return g.rulerAlpha()
+}
 
 // slideTicks is how many ticks the trays take to open or shut: 0.3 s at
 // 60 Hz.

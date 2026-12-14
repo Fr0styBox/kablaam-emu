@@ -14,7 +14,9 @@
 // code around PC; clicking a line there sets or clears a breakpoint at it.
 // Down the picture's left edge, the raster ruler marks the Scanline the PPU
 // is on, with vblank's Scanlines below the picture, and ticks where the NMI
-// went high and where a breakpoint stopped it.
+// went high and where a breakpoint stopped it. The picture caption, in the
+// PPU memory tray, names the picture's scale, and its # button cycles a grid
+// over the picture: off, tiles, pixels, tiles and pixels.
 package main
 
 import (
