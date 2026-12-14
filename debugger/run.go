@@ -86,7 +86,11 @@ type RunControl struct {
 	toFrame     uint64 // the Frame RunToFrame runs to, while running; 0 means none, since Frame 0 is never ahead
 	breakpoints map[uint16]bool
 	err         error // the CPU's error that stopped emulation
+	ruler       Ruler // what the Steps did, for the raster ruler
 }
+
+// Ruler returns the raster ruler's record of what run control's Steps did.
+func (r *RunControl) Ruler() *Ruler { return &r.ruler }
 
 // State returns whether the Console is running, paused or stopped.
 func (r *RunControl) State() State { return r.state }
@@ -243,11 +247,14 @@ func (r *RunControl) step(c *nes.Console, done func() bool) {
 // reports whether done ended it.
 func (r *RunControl) run(c *nes.Console, done func() bool) bool {
 	for {
+		r.ruler.before(c)
 		if _, err := c.Step(); err != nil {
 			r.state, r.err = Stopped, err
 			return false
 		}
+		r.ruler.after(c)
 		if r.HasBreakpoint(c.CPU.PC) && !interruptPending(&c.CPU) {
+			r.ruler.mark(c, BreakpointTick)
 			r.pause(PausedAtBreakpoint)
 			return false
 		}
