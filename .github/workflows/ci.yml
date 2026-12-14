@@ -9,15 +9,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
       # The SingleStepTests data (~600 MB) and the test ROMs are pinned by hash,
       # so they are cached until a pin in singlesteptests.go or manifest.go changes.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: testdata/cache
           key: testdata-${{ hashFiles('internal/testroms/singlesteptests.go', 'internal/testroms/manifest.go') }}
