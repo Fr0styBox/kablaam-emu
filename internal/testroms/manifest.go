@@ -286,21 +286,25 @@ var Manifest = []Entry{
 	spriteF8("blargg/sprite_overflow_tests/2.Details", Gate, spriteChecksFrames,
 		blargg("sprite_overflow_tests/2.Details.nes", "6405a7ff1042fe7a50d9bfe521e43460a3251799425bd3e1863b29b67e7cd587")),
 
-	// Landmarks: sprite behavior past milestone 5's Gates.
-	spriteF8("blargg/sprite_hit_tests_2005/07.screen_bottom", Landmark, spriteChecksFrames,
+	// Sprite behavior past milestone 5's Gates. Planned as Landmarks,
+	// promoted once they passed.
+	spriteF8("blargg/sprite_hit_tests_2005/07.screen_bottom", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/07.screen_bottom.nes", "05849956f80267838c5b6556310266b794078a4300841cbb36339fd141905a0b")),
-	spriteF8("blargg/sprite_hit_tests_2005/08.double_height", Landmark, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/08.double_height", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/08.double_height.nes", "127fd966b6b32d6d88a53c5f59d7e938827783c9ad056091f119be1c4ab21c71")),
-	spriteF8("blargg/sprite_hit_tests_2005/09.timing_basics", Landmark, spriteTimingFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/09.timing_basics", Gate, spriteTimingFrames,
 		blargg("sprite_hit_tests_2005.10.05/09.timing_basics.nes", "311698c717e50150edd0b5fd0016c41de686463205c20efb5630d6adb90859fd")),
-	spriteF8("blargg/sprite_hit_tests_2005/10.timing_order", Landmark, spriteTimingFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/10.timing_order", Gate, spriteTimingFrames,
 		blargg("sprite_hit_tests_2005.10.05/10.timing_order.nes", "0f36bc07bfe51c416e3cc1a5231053572aa6b15aa60e6d2fd0568be49b6dc2e9")),
-	spriteF8("blargg/sprite_hit_tests_2005/11.edge_timing", Landmark, spriteTimingFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/11.edge_timing", Gate, spriteTimingFrames,
 		blargg("sprite_hit_tests_2005.10.05/11.edge_timing.nes", "5a7c121f6e76617be88a0a7035c0e402293be5c685c95b97190a8d70835736ab")),
+	spriteF8("blargg/sprite_overflow_tests/5.Emulator", Gate, spriteChecksFrames,
+		blargg("sprite_overflow_tests/5.Emulator.nes", "cf994454219696de82794f0b84f2bd63458444d12a1171c85bba8697ab94acb4")),
+
+	// Landmarks: sprite overflow timing and the PPU's buggy sprite
+	// evaluation after the 8th sprite.
 	spriteF8("blargg/sprite_overflow_tests/3.Timing", Landmark, spriteTimingFrames,
 		blargg("sprite_overflow_tests/3.Timing.nes", "2252ec8fc35932b408f409ef9b6863edf084aa871fc10ad180b0ac4c2468ef8c")),
 	spriteF8("blargg/sprite_overflow_tests/4.Obscure", Landmark, spriteChecksFrames,
 		blargg("sprite_overflow_tests/4.Obscure.nes", "aebf2199344321465ae0d8dcd81f6c528c7f661f31f1814711365b4e573a8263")),
-	spriteF8("blargg/sprite_overflow_tests/5.Emulator", Landmark, spriteChecksFrames,
-		blargg("sprite_overflow_tests/5.Emulator.nes", "cf994454219696de82794f0b84f2bd63458444d12a1171c85bba8697ab94acb4")),
 }
