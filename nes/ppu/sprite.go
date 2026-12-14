@@ -182,8 +182,13 @@ func (p *PPU) evaluateSprites() {
 				p.SpriteOverflow = true
 				return
 			}
+			if sprite == 0 {
+				p.SpriteZeroInRange = true
+			}
 			copy(p.SecondaryOAM[slot*bytesPerSprite:], p.OAM[sprite*bytesPerSprite:(sprite+1)*bytesPerSprite])
 			slot++
+		} else if sprite == 0 {
+			p.SpriteZeroInRange = false
 		}
 	}
 }

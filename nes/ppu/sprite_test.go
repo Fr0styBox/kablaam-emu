@@ -128,6 +128,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x5F, 50, 0x80, 50},
 					[4]byte{0x62, 63, 0xE3, 63},
 				)
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -169,6 +170,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x60, 14, 0, 14},
 				)
 				p.SpriteOverflow = true
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -247,6 +249,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x58, 7, 0, 7},
 				)
 				p.SpriteOverflow = true
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -284,6 +287,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x61, 6, 0, 6},
 					[4]byte{0x61, 7, 0, 7},
 				)
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -358,6 +362,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0xEF, 7, 0, 7},
 				)
 				p.SpriteOverflow = true
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -559,6 +564,68 @@ func TestSpriteEvaluation(t *testing.T) {
 				p.SecondaryOAM = secondaryOAMWith([4]byte{0xEB, 0x51, 0x43, 0xC0})
 				p.SpriteOverflow = true
 			},
+		},
+		{
+			// OAM sprite 0 at Y 100 ($64) is on Scanline 101, so Scanline
+			// 100 keeps it, in slot 0, and records that slot 0 is sprite 0.
+			name: "Scanline 100 keeping OAM sprite 0 sets SpriteZeroInRange",
+			start: ppu.PPU{
+				Scanline:     100,
+				Dot:          256,
+				Mask:         maskSprites,
+				OAM:          oamWith(map[int][4]byte{0: {0x64, 0x21, 0x02, 0x48}}),
+				SecondaryOAM: staleSecondaryOAM(),
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x1001
+				p.SecondaryOAM = secondaryOAMWith([4]byte{0x64, 0x21, 0x02, 0x48})
+				p.SpriteZeroInRange = true
+			},
+		},
+		{
+			// Sprite 0 at Y 80 ($50) is out of range; sprite 1, at Y 100,
+			// fills slot 0 instead. The flag starts set, as an earlier
+			// line's evaluation would leave it.
+			name: "Scanline 100 with sprite 1 in slot 0 and sprite 0 out of range clears SpriteZeroInRange",
+			start: ppu.PPU{
+				Scanline: 100,
+				Dot:      256,
+				Mask:     maskSprites,
+				OAM: oamWith(map[int][4]byte{
+					0: {0x50, 0x21, 0x02, 0x48},
+					1: {0x64, 0x33, 0x01, 0x70},
+				}),
+				SecondaryOAM:      staleSecondaryOAM(),
+				SpriteZeroInRange: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x1001
+				p.SecondaryOAM = secondaryOAMWith([4]byte{0x64, 0x33, 0x01, 0x70})
+				p.SpriteZeroInRange = false
+			},
+		},
+		{
+			// The same OAM as the row above, which clears the flag with
+			// rendering on. With it off nothing is evaluated, so the flag
+			// stays as an earlier line left it.
+			name: "rendering off (Mask $E7) leaves SpriteZeroInRange set",
+			start: ppu.PPU{
+				Scanline: 100,
+				Dot:      256,
+				Mask:     maskNoRendering,
+				OAM: oamWith(map[int][4]byte{
+					0: {0x50, 0x21, 0x02, 0x48},
+					1: {0x64, 0x33, 0x01, 0x70},
+				}),
+				SecondaryOAM:      staleSecondaryOAM(),
+				SpriteZeroInRange: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 257 },
 		},
 	}
 	for _, tt := range tests {
