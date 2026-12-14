@@ -29,6 +29,7 @@ const (
 	// The Dots of the events while rendering: V's moves (see scrollV),
 	// sprite evaluation, and the odd-frame skip. Coarse X also steps on
 	// every 8th Dot from 8 to 256.
+	lastDrawnPixel            = 255
 	yIncrementDot             = 256 // V moves down a pixel row
 	spriteEvaluationDot       = 256 // the next Scanline's sprites are found, where the hardware's evaluation ends
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
@@ -91,6 +92,8 @@ type PPU struct {
 	SecondaryOAM      [32]byte   // the next Scanline's sprites, up to 8 copied from OAM in OAM order, with unused slots $FF; the pre-render line leaves Scanline 239's
 	SpriteOverflow    bool       // the sprite overflow flag, $2002 bit 5: set when a ninth sprite is in range, cleared on Scanline 261 Dot 1
 	SpriteZeroInRange bool
+	SpriteZeroHitDot  int
+	SpriteZeroHit     bool
 
 	// FrameBuffer is the picture, indexed [y][x]. Each pixel is a colour
 	// from Palette in bits 0-5, with Mask's emphasis bits 5-7 in bits 6-8
@@ -124,6 +127,7 @@ func (p *PPU) Advance(dots int) {
 		if p.Scanline == preRenderLine && p.Dot == vblankDot {
 			p.VBlank = false
 			p.SpriteOverflow = false
+			p.SpriteZeroHit = false
 		}
 
 		// A visible Scanline is drawn whole as its Dot 0 runs (ADR 0002),
@@ -133,6 +137,10 @@ func (p *PPU) Advance(dots int) {
 		if p.Scanline < visibleScanlines && p.Dot == 0 {
 			opaqueBackground := p.drawScanlineBackground()
 			p.drawScanlineSprites(opaqueBackground)
+		}
+
+		if p.Scanline < visibleScanlines && p.Dot == p.SpriteZeroHitDot && p.SpriteZeroHitDot > 0 {
+			p.spriteZeroHit()
 		}
 
 		// Each visible Scanline finds the next one's sprites, all at once

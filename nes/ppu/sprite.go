@@ -49,6 +49,9 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 	if p.Mask&maskSpriteRenderingEnable == 0 || p.Scanline == 0 {
 		return
 	}
+
+	p.SpriteZeroHitDot = 0
+
 	height := p.spriteHeight()
 	colorEmphasis := p.colorEmphasis()
 	// The pixels a lower slot has already won, whether or not it drew there.
@@ -66,9 +69,11 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 		spriteAttributes := s[spriteAttributeByte]
 		spriteTileIndex := s[spriteTileIndexByte]
 		spriteX := s[spriteXPosByte]
+		hFlipped := spriteAttributes&spriteAttributeHorizontalFlip != 0
+		vFlipped := spriteAttributes&spriteAttributeVerticalFlip != 0
 
 		row := p.Scanline - int(spriteY) - spriteYOffset
-		if spriteAttributes&spriteAttributeVerticalFlip != 0 {
+		if vFlipped {
 			row = height - 1 - row
 		}
 
@@ -104,7 +109,8 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// In uint16, not byte, so a sprite near the right edge drops
 			// its last pixels instead of wrapping them round to the left.
 			x := uint16(spriteX) + uint16(pixel)
-			if spriteAttributes&spriteAttributeHorizontalFlip != 0 {
+
+			if hFlipped {
 				x = uint16(spriteX) + uint16(spriteLastColumn) - uint16(pixel)
 			}
 			if x >= screenWidth {
@@ -132,8 +138,13 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// The pixel is this sprite's even if the background covers
 			// it, so the claim comes before the priority check.
 			pixelClaim[x] = true
-			if spriteAttributes&spriteAttributePriorityBit != 0 && opaqueBackground[x] {
-				continue
+			if opaqueBackground[x] {
+				if p.SpriteZeroInRange && sprite == spriteZeroIndex && (p.SpriteZeroHitDot == 0 || hFlipped) && x < lastDrawnPixel {
+					p.SpriteZeroHitDot = int(x) + 1
+				}
+				if spriteAttributes&spriteAttributePriorityBit != 0 {
+					continue
+				}
 			}
 			p.FrameBuffer[p.Scanline][x] = uint16(p.Palette[paletteColor]) | colorEmphasis
 		}
@@ -192,4 +203,9 @@ func (p *PPU) evaluateSprites() {
 			slot++
 		}
 	}
+}
+
+func (p *PPU) spriteZeroHit() {
+	p.SpriteZeroHit = true
+	p.SpriteZeroHitDot = 0
 }
