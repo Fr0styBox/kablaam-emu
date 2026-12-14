@@ -12,6 +12,10 @@ import (
 // window, but can still pass any value that has its methods.
 func (g *Game) SetWindow(w window) { g.window = w }
 
+// SetScreen hands the Shot img as the screen Draw read, standing in for
+// ReadPixels, which needs the GPU.
+func (s *Shot) SetScreen(img *image.RGBA) { s.screen = img }
+
 // RunControl returns the run control that the Debugger's Run panel and keys
 // drive, so the external tests can pause and step the Game.
 func (g *Game) RunControl() *debugger.RunControl { return &g.debugger.Run }
