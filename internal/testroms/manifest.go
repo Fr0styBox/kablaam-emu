@@ -145,10 +145,10 @@ func ppu2005(name string, kind Kind, rom Asset) Entry {
 	return Entry{Name: name, ROM: rom, Kind: kind, Judge: JudgeZeroPage, Result: 0xF0}
 }
 
-// sprite2005 returns the entry for a sprite_hit_tests_2005 or
+// spriteF8 returns the entry for a sprite_hit_tests_2005 or
 // sprite_overflow_tests ROM, which leaves its result at $F8 and runs for
 // frames. Their readmes list each ROM's error codes.
-func sprite2005(name string, kind Kind, frames int, rom Asset) Entry {
+func spriteF8(name string, kind Kind, frames int, rom Asset) Entry {
 	return Entry{Name: name, ROM: rom, Kind: kind, Judge: JudgeZeroPage, Result: 0xF8, Frames: frames}
 }
 
@@ -158,16 +158,18 @@ func sprite2005(name string, kind Kind, frames int, rom Asset) Entry {
 // result in when they were added. Both suites store the result before their
 // slow on-screen and beeped report, so a budget only has to reach that store.
 const (
-	// spriteChecksFrames: each check waits for VBL, then runs about one
-	// frame with rendering on and reads $2002, so about 2 frames a check.
-	// The most any of these ROMs runs is 10 checks (sprite hit 01.basics,
-	// which passed in frame 26), after about 7 frames of setup.
+	// spriteChecksFrames is the budget of the ROMs without timing checks.
+	// Each check waits for VBL, then runs about one frame with rendering on
+	// and reads $2002, so about 2 frames a check. The most any of these ROMs
+	// runs is 10 checks (sprite hit 01.basics, which passed in frame 26),
+	// after about 7 frames of setup.
 	spriteChecksFrames = 120
-	// spriteTimingFrames: each timing check first syncs the CPU to the PPU
-	// clock (sync_ppu_20, in ppu_sync.a), which steps its reads by a third
-	// of a CPU cycle a frame until VBL lines up: up to about 25 frames. The
-	// most any of these ROMs runs is 7 (sprite overflow 3.Timing), about 190
-	// frames at worst; sprite hit 11.edge_timing passed in frame 70.
+	// spriteTimingFrames is the budget of the timing ROMs. Each timing check
+	// first syncs the CPU to the PPU clock (sync_ppu_20, in ppu_sync.a),
+	// which steps its reads by a third of a CPU cycle a frame until VBL lines
+	// up: up to about 25 frames. The most any of these ROMs runs is 7 (sprite
+	// overflow 3.Timing), about 190 frames at worst; sprite hit
+	// 11.edge_timing passed in frame 70.
 	spriteTimingFrames = 300
 )
 
@@ -267,38 +269,38 @@ var Manifest = []Entry{
 
 	// Milestone 5's Gates: sprite 0 hit 01-06 and sprite overflow 1-2. They
 	// already passed when they were added, so they joined as Gates.
-	sprite2005("blargg/sprite_hit_tests_2005/01.basics", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/01.basics", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/01.basics.nes", "51819e8e502bd88fe3b7244198a074dbeef2e848f66c587be04b04f1f0d4bb52")),
-	sprite2005("blargg/sprite_hit_tests_2005/02.alignment", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/02.alignment", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/02.alignment.nes", "125bbb3ce1e67370f1f4559c2ad3221e52a3e98880b9789400292b5f3a8b39e6")),
-	sprite2005("blargg/sprite_hit_tests_2005/03.corners", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/03.corners", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/03.corners.nes", "9dd57776bc6267fe6183c5521d67cbe3fccc6662ae545eb2c419949bf39644d3")),
-	sprite2005("blargg/sprite_hit_tests_2005/04.flip", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/04.flip", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/04.flip.nes", "5f7142bddb51b7577f93fa22f9f668efebbeea00346d7255089e1863acb9d46a")),
-	sprite2005("blargg/sprite_hit_tests_2005/05.left_clip", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/05.left_clip", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/05.left_clip.nes", "69b329658c17b953f149c2f0de77eb272089df22c815bd2fd3d6f43206791c13")),
-	sprite2005("blargg/sprite_hit_tests_2005/06.right_edge", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/06.right_edge", Gate, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/06.right_edge.nes", "8e6653fcb869e06873e29e5e4423122ea72ba0bf38f3ba9e39f471420db759a4")),
-	sprite2005("blargg/sprite_overflow_tests/1.Basics", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_overflow_tests/1.Basics", Gate, spriteChecksFrames,
 		blargg("sprite_overflow_tests/1.Basics.nes", "1a6782f63ccb3a3dd1aa6a24272036c9c3aa232c2d1ff0b21e872741a3ee4fe2")),
-	sprite2005("blargg/sprite_overflow_tests/2.Details", Gate, spriteChecksFrames,
+	spriteF8("blargg/sprite_overflow_tests/2.Details", Gate, spriteChecksFrames,
 		blargg("sprite_overflow_tests/2.Details.nes", "6405a7ff1042fe7a50d9bfe521e43460a3251799425bd3e1863b29b67e7cd587")),
 
 	// Landmarks: sprite behavior past milestone 5's Gates.
-	sprite2005("blargg/sprite_hit_tests_2005/07.screen_bottom", Landmark, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/07.screen_bottom", Landmark, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/07.screen_bottom.nes", "05849956f80267838c5b6556310266b794078a4300841cbb36339fd141905a0b")),
-	sprite2005("blargg/sprite_hit_tests_2005/08.double_height", Landmark, spriteChecksFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/08.double_height", Landmark, spriteChecksFrames,
 		blargg("sprite_hit_tests_2005.10.05/08.double_height.nes", "127fd966b6b32d6d88a53c5f59d7e938827783c9ad056091f119be1c4ab21c71")),
-	sprite2005("blargg/sprite_hit_tests_2005/09.timing_basics", Landmark, spriteTimingFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/09.timing_basics", Landmark, spriteTimingFrames,
 		blargg("sprite_hit_tests_2005.10.05/09.timing_basics.nes", "311698c717e50150edd0b5fd0016c41de686463205c20efb5630d6adb90859fd")),
-	sprite2005("blargg/sprite_hit_tests_2005/10.timing_order", Landmark, spriteTimingFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/10.timing_order", Landmark, spriteTimingFrames,
 		blargg("sprite_hit_tests_2005.10.05/10.timing_order.nes", "0f36bc07bfe51c416e3cc1a5231053572aa6b15aa60e6d2fd0568be49b6dc2e9")),
-	sprite2005("blargg/sprite_hit_tests_2005/11.edge_timing", Landmark, spriteTimingFrames,
+	spriteF8("blargg/sprite_hit_tests_2005/11.edge_timing", Landmark, spriteTimingFrames,
 		blargg("sprite_hit_tests_2005.10.05/11.edge_timing.nes", "5a7c121f6e76617be88a0a7035c0e402293be5c685c95b97190a8d70835736ab")),
-	sprite2005("blargg/sprite_overflow_tests/3.Timing", Landmark, spriteTimingFrames,
+	spriteF8("blargg/sprite_overflow_tests/3.Timing", Landmark, spriteTimingFrames,
 		blargg("sprite_overflow_tests/3.Timing.nes", "2252ec8fc35932b408f409ef9b6863edf084aa871fc10ad180b0ac4c2468ef8c")),
-	sprite2005("blargg/sprite_overflow_tests/4.Obscure", Landmark, spriteChecksFrames,
+	spriteF8("blargg/sprite_overflow_tests/4.Obscure", Landmark, spriteChecksFrames,
 		blargg("sprite_overflow_tests/4.Obscure.nes", "aebf2199344321465ae0d8dcd81f6c528c7f661f31f1814711365b4e573a8263")),
-	sprite2005("blargg/sprite_overflow_tests/5.Emulator", Landmark, spriteChecksFrames,
+	spriteF8("blargg/sprite_overflow_tests/5.Emulator", Landmark, spriteChecksFrames,
 		blargg("sprite_overflow_tests/5.Emulator.nes", "cf994454219696de82794f0b84f2bd63458444d12a1171c85bba8697ab94acb4")),
 }
