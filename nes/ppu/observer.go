@@ -14,3 +14,9 @@ func (p *PPU) reportRegisterWritten(reg Register, v byte, scanline, dot int) {
 		p.observer.RegisterWritten(reg, v, scanline, dot)
 	}
 }
+
+func (p *PPU) reportScanlineDrawn(scanline int, v uint16, x byte) {
+	if p.observer != nil {
+		p.observer.ScanlineDrawn(scanline, v, x)
+	}
+}

@@ -233,6 +233,16 @@ type drawn struct {
 	x        byte
 }
 
+// String prints a write as the CPU sees it: register $2000-$2007, a hex byte.
+func (w written) String() string {
+	return fmt.Sprintf("$%04X=$%02X at %d,%d", 0x2000+int(w.reg), w.v, w.scanline, w.dot)
+}
+
+// String prints a draw with V in hex.
+func (d drawn) String() string {
+	return fmt.Sprintf("Scanline %d V=$%04X X=%d", d.scanline, d.v, d.x)
+}
+
 // fakeObserver records every event the PPU reports, in order.
 type fakeObserver struct {
 	writes []written
@@ -292,10 +302,10 @@ func checkObserver(t *testing.T, tt observerTest) {
 	}
 
 	if !slices.Equal(obs.writes, tt.wantWrites) {
-		t.Errorf("RegisterWritten calls:\n got %+v\nwant %+v", obs.writes, tt.wantWrites)
+		t.Errorf("RegisterWritten calls:\n got %v\nwant %v", obs.writes, tt.wantWrites)
 	}
 	if !slices.Equal(obs.draws, tt.wantDraws) {
-		t.Errorf("ScanlineDrawn calls:\n got %+v\nwant %+v", obs.draws, tt.wantDraws)
+		t.Errorf("ScanlineDrawn calls:\n got %v\nwant %v", obs.draws, tt.wantDraws)
 	}
 }
 

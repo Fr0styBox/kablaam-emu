@@ -11,6 +11,7 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // fakeCart is a cartridge with a flat 64 KiB PRG space, indexed by full CPU
@@ -39,6 +40,27 @@ func (c *fakeCart) WriteCHR(addr uint16, v uint8)  { c.chr[addr] = v }
 func (c *fakeCart) Mirroring() cartridge.Mirroring { return c.mirroring }
 func (c *fakeCart) A12(high bool, dots uint64)     { c.a12 = append(c.a12, a12Report{high, dots}) }
 
+// ppuWrite is one RegisterWritten call a writeObserver received.
+type ppuWrite struct {
+	reg      ppu.Register
+	v        uint8
+	scanline int
+	dot      int
+}
+
+// writeObserver records the PPU register writes it is told of, in order. The
+// Console tests check only where writes are reported; the ppu package's own
+// tests cover the drawn Scanlines, so it ignores those.
+type writeObserver struct {
+	writes []ppuWrite
+}
+
+func (o *writeObserver) RegisterWritten(reg ppu.Register, v uint8, scanline, dot int) {
+	o.writes = append(o.writes, ppuWrite{reg, v, scanline, dot})
+}
+
+func (o *writeObserver) ScanlineDrawn(scanline int, v uint16, x uint8) {}
+
 // consoleStepTest is one table row for a Console test: a starting Console and
 // cartridge, one Step, and the expected result.
 type consoleStepTest struct {
@@ -55,12 +77,18 @@ type consoleStepTest struct {
 	mirroring cartridge.Mirroring // the cartridge's Mirroring
 	wantCHR   map[uint16]uint8    // CHR bytes Step should write; every other byte must stay the same
 	wantA12   []a12Report         // the A12 reports Step should make, in order
+
+	// The PPU register writes Step should report, in order. Only a row that
+	// sets it attaches an observer, so the other rows run with none.
+	wantWrites []ppuWrite
 }
 
 // checkConsoleStep sets up tt's cartridge, connects tt.start to it, runs one
 // Step and expects the Console to end as tt.start changed by tt.want, after
 // tt.cycles cycles, and the cartridge to end as it started changed by
-// tt.wantCart and tt.wantCHR, having had the A12 reports in tt.wantA12.
+// tt.wantCart and tt.wantCHR, having had the A12 reports in tt.wantA12. A row
+// with tt.wantWrites gets an observer on the PPU, which must be told of
+// exactly those writes.
 func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 	t.Helper()
 
@@ -83,7 +111,11 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 
 	got := tt.start
 	got.Connect(cart)
-	// Copied after Connect, so the wiring Connect sets up matches.
+	var obs writeObserver
+	if tt.wantWrites != nil {
+		got.PPU.Observe(&obs)
+	}
+	// Copied after Connect and Observe, so the wiring they set up matches.
 	want := got
 	if tt.want != nil {
 		tt.want(&want)
@@ -91,6 +123,9 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 
 	cycles, err := got.Step()
 	checkErr(t, "Step", err, tt.wantErr)
+	if !slices.Equal(obs.writes, tt.wantWrites) {
+		t.Errorf("PPU register writes reported = %+v, want %+v", obs.writes, tt.wantWrites)
+	}
 	if cycles != tt.cycles {
 		t.Errorf("Step returned %d cycles, want %d", cycles, tt.cycles)
 	}
