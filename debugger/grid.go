@@ -22,6 +22,12 @@ const (
 	gridModes               // how many there are
 )
 
+// tiles reports whether g draws the tile grid.
+func (g Grid) tiles() bool { return g == GridTiles || g == GridTilesAndPixels }
+
+// pixels reports whether g draws the pixel grid.
+func (g Grid) pixels() bool { return g == GridPixels || g == GridTilesAndPixels }
+
 // Next is the grid that [#] switches to from g: off, tiles, pixels, tiles
 // and pixels, then off again.
 func (g Grid) Next() Grid { return (g + 1) % gridModes }
@@ -68,24 +74,30 @@ var Scale float  // screen pixels per Dot
 var Tiles float  // 1 draws the tile grid
 var Pixels float // 1 draws the pixel grid
 
+const tileDots = 8        // a tile is 8 Dots wide and 8 high
+const lightLuma = 0.5     // above it a colour counts as light
+const tileShift = 0.45    // how far a tile line moves its colour toward black or white
+const pixelShade = 0.8    // what a pixel line keeps of its colour
+
 func Fragment(dst vec4, src vec2, color vec4) vec4 {
 	c := imageSrc0At(src)
 	p := floor(src - imageSrc0Origin())
 	if Tiles > 0 {
-		t := mod(p, Scale*8)
-		if t.x == Scale*8-1 || t.y == Scale*8-1 {
+		tile := Scale * tileDots
+		t := mod(p, tile)
+		if t.x == tile-1 || t.y == tile-1 {
 			// Rec. 601 luma: how bright the colour looks.
-			if dot(c.rgb, vec3(0.299, 0.587, 0.114)) > 0.5 {
-				return vec4(c.rgb*0.45, 1) * color
+			if dot(c.rgb, vec3(0.299, 0.587, 0.114)) > lightLuma {
+				return vec4(c.rgb*(1-tileShift), 1) * color
 			}
-			return vec4(c.rgb+(1-c.rgb)*0.45, 1) * color
+			return vec4(c.rgb+(1-c.rgb)*tileShift, 1) * color
 		}
 	}
 	// At 1x every screen pixel is a Dot's last, so there is no grid to draw.
 	if Pixels > 0 && Scale > 1 {
 		d := mod(p, Scale)
 		if d.x == Scale-1 || d.y == Scale-1 {
-			return vec4(c.rgb*0.8, 1) * color
+			return vec4(c.rgb*pixelShade, 1) * color
 		}
 	}
 	return vec4(0)
@@ -107,7 +119,7 @@ func (v *gridView) draw(screen, picture *ebiten.Image, grid Grid, at image.Point
 		return
 	}
 	if v.shader == nil {
-		s, err := ebiten.NewShader([]byte(gridShaderSource))
+		s, err := newGridShader()
 		if err != nil {
 			// The source is a constant, which TestGridShaderCompiles
 			// compiles, so this is a bug, not a state the user can reach.
@@ -128,17 +140,22 @@ func (v *gridView) draw(screen, picture *ebiten.Image, grid Grid, at image.Point
 	sop.Images[0] = v.scaled
 	sop.Uniforms = map[string]any{
 		"Scale":  float32(scale),
-		"Tiles":  flag(grid == GridTiles || grid == GridTilesAndPixels),
-		"Pixels": flag(grid == GridPixels || grid == GridTilesAndPixels),
+		"Tiles":  uniformBool(grid.tiles()),
+		"Pixels": uniformBool(grid.pixels()),
 	}
 	sop.GeoM.Translate(float64(at.X), float64(at.Y))
 	sop.ColorScale.ScaleAlpha(alpha)
 	screen.DrawRectShader(size.X, size.Y, v.shader, &sop)
 }
 
-// flag is on as a shader's uniform: 1 for true, 0 for false. Kage has no
-// bool uniforms.
-func flag(on bool) float32 {
+// newGridShader compiles gridShaderSource.
+func newGridShader() (*ebiten.Shader, error) {
+	return ebiten.NewShader([]byte(gridShaderSource))
+}
+
+// uniformBool returns on as a shader uniform: 1 for true, 0 for false,
+// since Kage has no bool uniforms.
+func uniformBool(on bool) float32 {
 	if on {
 		return 1
 	}
