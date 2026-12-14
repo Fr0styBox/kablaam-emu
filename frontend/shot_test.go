@@ -52,9 +52,14 @@ func TestShotWaitsForTheTraysToOpen(t *testing.T) {
 	if s.Ready() {
 		t.Errorf("Ready() a tick before the trays open = true, want false while they slide")
 	}
-	shotTick(t, s, 1)
-	if !s.Ready() {
-		t.Errorf("Ready() once the trays open = false, want true")
+	for i := 0; !s.Ready(); i++ {
+		if i == 60 {
+			t.Fatalf("Ready() still false a second after the trays opened")
+		}
+		shotTick(t, s, 1)
+	}
+	if got := g.RulerAlpha(); got != 1 {
+		t.Errorf("RulerAlpha() once Ready = %v, want 1, the raster ruler all the way faded in", got)
 	}
 	if got, want := layoutWidth(s), openWidth; got != want {
 		t.Errorf("Layout width = %d, want %d, the trays all the way open", got, want)
@@ -106,8 +111,8 @@ func TestShotWritesThePNGAndCloses(t *testing.T) {
 	if got.Bounds() != screen.Bounds() {
 		t.Errorf("PNG bounds = %v, want the screen's %v", got.Bounds(), screen.Bounds())
 	}
-	if r, g, b, a := got.At(3, 1).RGBA(); r>>8 != 0x12 || g>>8 != 0x34 || b>>8 != 0x56 || a>>8 != 0xFF {
-		t.Errorf("PNG at (3, 1) = #%02X%02X%02X alpha %02X, want #123456 alpha FF", r>>8, g>>8, b>>8, a>>8)
+	if px, want := color.RGBAModel.Convert(got.At(3, 1)), screen.RGBAAt(3, 1); px != want {
+		t.Errorf("PNG at (3, 1) = %v, want the screen's %v", px, want)
 	}
 }
 

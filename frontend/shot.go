@@ -3,6 +3,7 @@ package frontend
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"io"
 
@@ -58,18 +59,21 @@ func (s *Shot) Update() error {
 }
 
 // Ready reports whether the screen shows what the Shot captures: run
-// control has paused at Frame, or emulation can't run, and the trays have
-// finished their slide.
+// control has paused at Frame, or emulation can't run, and the trays are at
+// rest: shut, or open with the raster ruler all the way faded in.
 func (s *Shot) Ready() bool {
 	d := s.Game.drawer
-	slid := d.open && d.tick == slideTicks || !d.open && d.tick == 0
+	slid := d.open && d.tick == slideTicks && s.Game.rulerFade == rulerFadeTicks || !d.open && d.tick == 0
 	running := s.Game.Console != nil && s.Game.debugger.Run.State() == debugger.Running
 	return s.started && slid && !running
 }
 
-// Draw draws the Game, and once the Shot is Ready, reads the screen back
-// for the next Update to write.
+// Draw draws the Game on black, as the window shows it, and once the Shot
+// is Ready, reads the screen back for the next Update to write. Without the
+// black, what the Game leaves undrawn, such as the background to an error
+// when the ROM didn't load, would be transparent in the PNG.
 func (s *Shot) Draw(screen *ebiten.Image) {
+	screen.Fill(color.Black)
 	s.Game.Draw(screen)
 	if s.screen == nil && s.Ready() {
 		img := image.NewRGBA(screen.Bounds())

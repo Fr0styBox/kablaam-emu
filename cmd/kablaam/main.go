@@ -15,10 +15,25 @@
 // Down the picture's left edge, the raster ruler marks the Scanline the PPU
 // is on, with vblank's Scanlines below the picture, and ticks where the NMI
 // went high and where a breakpoint stopped it.
+//
+// With -shot, it saves a screenshot instead and exits:
+//
+//	go run ./cmd/kablaam -shot out.png -frames 90 -debugger path/to/game.nes
+//
+// It runs the ROM to the start of Frame -frames (60 if not given), pauses
+// there, and saves the window's contents as a PNG: the picture, any error
+// over it, and with -debugger the trays all the way open, but not the
+// window's frame. It counts Frames, not seconds, so the same command gives
+// the same picture each time, and it runs them as fast as it can rather than
+// at 60 a second. The window opens without taking focus. The flags go before
+// the ROM.
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -27,22 +42,87 @@ import (
 	"github.com/seanscott00/kablaam-emu/frontend"
 )
 
+const usage = "usage: kablaam [-shot out.png [-frames n] [-debugger]] <rom.nes>"
+
+// options is what the command line asks for.
+type options struct {
+	rom      string
+	shot     string // the PNG to save the screenshot to; "" plays the ROM instead
+	frames   uint64 // the Frame the screenshot is taken at the start of
+	debugger bool   // whether the screenshot shows the Debugger's trays
+}
+
+// parseArgs reads the command line's arguments, without the program name.
+func parseArgs(args []string) (options, error) {
+	var o options
+	fs := flag.NewFlagSet("kablaam", flag.ContinueOnError)
+	fs.SetOutput(io.Discard) // main prints the error and usage itself
+	fs.StringVar(&o.shot, "shot", "", "save a screenshot to this PNG and exit")
+	fs.Uint64Var(&o.frames, "frames", 60, "take the screenshot at the start of this Frame")
+	fs.BoolVar(&o.debugger, "debugger", false, "open the Debugger's trays for the screenshot")
+	if err := fs.Parse(args); err != nil {
+		return options{}, err
+	}
+	if fs.NArg() != 1 {
+		return options{}, errors.New("want exactly one ROM, after any flags")
+	}
+	o.rom = fs.Arg(0)
+	if o.shot == "" {
+		var err error
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "frames" || f.Name == "debugger" {
+				err = fmt.Errorf("-%s needs -shot", f.Name)
+			}
+		})
+		if err != nil {
+			return options{}, err
+		}
+	}
+	if o.frames == 0 {
+		return options{}, errors.New("-frames must be 1 or more: Frame 0 never starts")
+	}
+	return o, nil
+}
+
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: kablaam <rom.nes>")
+	o, err := parseArgs(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
-	path := os.Args[1]
-	rom, err := os.ReadFile(path)
+	rom, err := os.ReadFile(o.rom)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-
-	ebiten.SetWindowSize(frontend.WindowWidth, frontend.WindowHeight)
-	ebiten.SetWindowTitle("kablaam - " + filepath.Base(path))
-	if err := ebiten.RunGame(frontend.NewGame(rom)); err != nil {
+	if err := run(o, rom); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// run opens the window and plays rom, or takes the screenshot o asks for.
+func run(o options, rom []byte) error {
+	ebiten.SetWindowSize(frontend.WindowWidth, frontend.WindowHeight)
+	ebiten.SetWindowTitle("kablaam - " + filepath.Base(o.rom))
+	game := frontend.NewGame(rom)
+	if o.shot == "" {
+		return ebiten.RunGame(game)
+	}
+
+	f, err := os.Create(o.shot)
+	if err != nil {
+		return err
+	}
+	shot := &frontend.Shot{Game: game, Frame: o.frames, Debugger: o.debugger, Out: f}
+	// The Shot counts ticks, not seconds, so it needn't wait for the clock:
+	// one tick per drawn frame, with no vsync, runs as fast as it can.
+	ebiten.SetVsyncEnabled(false)
+	ebiten.SetTPS(ebiten.SyncWithFPS)
+	err = ebiten.RunGameWithOptions(shot, &ebiten.RunGameOptions{InitUnfocused: true})
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
