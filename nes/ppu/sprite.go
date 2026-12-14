@@ -1,0 +1,189 @@
+package ppu
+
+// OAM and the sprites: 64 sprites of 4 bytes each, in the order the
+// sprite-byte constants below name. Sprite evaluation copies up to 8 of
+// them, in that layout, into SecondaryOAM, and the draw reads them there.
+const (
+	bytesPerSprite         = 4
+	spriteFiller           = 0xFF // fills SecondaryOAM's unused slots; an empty slot fetches tile $FF (ADR 0005)
+	maxSpritesPerScanline  = 8    // the sprites one Scanline can show; a ninth sets the overflow flag
+	singleTileSpriteHeight = 8    // an 8x8 sprite's height; an 8x16 sprite is two tiles, twice as tall
+	spriteWidth            = 8    // pixels across, one tile, whatever the height
+	spriteLastColumn       = spriteWidth - 1
+	spriteYOffset          = 1   // a sprite at Y starts on Scanline Y+1: each Scanline draws what the one before it evaluated
+	spriteTileBit0         = 0x1 // in 8x16, tile bit 0 picks the pattern table, and the rest the top tile
+)
+
+// A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
+// an OAM address modulo bytesPerSprite.
+const (
+	spriteYPosByte = iota
+	spriteTileIndexByte
+	spriteAttributeByte
+	spriteXPosByte
+)
+
+// A sprite's attribute byte.
+const (
+	oamAttributeBits              = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
+	spriteAttributePaletteBits    = 0x3  // bits 0-1: sprite palette 4-7
+	spriteAttributePriorityBit    = 0x20 // bit 5: behind the background, where the background is opaque
+	spriteAttributeHorizontalFlip = 0x40 // bit 6: the row is drawn right to left
+	spriteAttributeVerticalFlip   = 0x80 // bit 7: the rows are drawn bottom to top, over both tiles of an 8x16 sprite
+)
+
+// drawScanlineSprites draws the current Scanline's sprites, the ones in
+// SecondaryOAM, over the background in FrameBuffer, all at once (ADR 0002).
+// opaqueBackground is what drawScanlineBackground returned for this
+// Scanline.
+//
+// Where sprites overlap, the lowest slot with an opaque pixel wins the
+// pixel, and only then does its priority bit weigh it against the
+// background. So a sprite behind an opaque background pixel still hides the
+// sprites in higher slots there, as on the hardware.
+//
+// Scanline 0 draws none: the pre-render line doesn't evaluate, so
+// SecondaryOAM still holds what Scanline 239 found for Scanline 240.
+func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
+	if p.Mask&maskSpriteRenderingEnable == 0 || p.Scanline == 0 {
+		return
+	}
+	height := p.spriteHeight()
+	colorEmphasis := p.colorEmphasis()
+	// The pixels a lower slot has already won, whether or not it drew there.
+	var pixelClaim [screenWidth]bool
+	for sprite := range maxSpritesPerScanline {
+		s := p.SecondaryOAM[sprite*bytesPerSprite:][:bytesPerSprite]
+		spriteY := s[spriteYPosByte]
+		// An empty slot draws nothing: the hardware fetches tile $FF for
+		// it but loads a transparent pattern. No sprite at Y 255 is ever
+		// kept, so Y alone marks one.
+		if spriteY == spriteFiller {
+			continue
+		}
+
+		spriteAttributes := s[spriteAttributeByte]
+		spriteTileIndex := s[spriteTileIndexByte]
+		spriteX := s[spriteXPosByte]
+
+		row := p.Scanline - int(spriteY) - spriteYOffset
+		if spriteAttributes&spriteAttributeVerticalFlip != 0 {
+			row = height - 1 - row
+		}
+
+		// The pattern: an 8x8 sprite's from the table Ctrl bit 3 picks. An
+		// 8x16 sprite is a pair of tiles in the table its tile bit 0 picks,
+		// the even one on top and the odd one below it.
+		var baseAddr uint16
+
+		if height == singleTileSpriteHeight {
+			if p.Ctrl&ctrlSpriteTileSelect != 0 {
+				baseAddr = patternTableSize
+			}
+		} else {
+			if spriteTileIndex&spriteTileBit0 != 0 {
+				baseAddr = patternTableSize
+			}
+			spriteTileIndex = spriteTileIndex &^ spriteTileBit0
+			if row >= singleTileSpriteHeight {
+				spriteTileIndex++
+				row %= singleTileSpriteHeight
+			}
+		}
+
+		plane0Address := baseAddr | uint16(spriteTileIndex)<<bytesPerTileShift | uint16(row)
+		plane0Data := p.read(plane0Address)
+
+		plane1Address := plane0Address + plane1Offset
+		plane1Data := p.read(plane1Address)
+
+		paletteID := spriteAttributes & spriteAttributePaletteBits
+
+		for pixel := range spriteWidth {
+			// In uint16, not byte, so a sprite near the right edge drops
+			// its last pixels instead of wrapping them round to the left.
+			x := uint16(spriteX) + uint16(pixel)
+			if spriteAttributes&spriteAttributeHorizontalFlip != 0 {
+				x = uint16(spriteX) + uint16(spriteLastColumn) - uint16(pixel)
+			}
+			if x >= screenWidth {
+				continue
+			}
+			if pixelClaim[x] {
+				continue
+			}
+
+			plane0Bit := plane0Data >> (leftmostPixelBit - pixel) & 1
+			plane1Bit := plane1Data >> (leftmostPixelBit - pixel) & 1
+			pixelColor := plane1Bit<<1 | plane0Bit
+			if pixelColor == transparentColor {
+				continue
+			}
+			// The left-column clip goes by screen position, like the
+			// background's. A hidden pixel is transparent, so it claims
+			// nothing.
+			if x < leftColumnWidth && p.Mask&maskLeftColumnSpritesShow == 0 {
+				continue
+			}
+
+			paletteColor := paletteSprites | paletteID*colorsPerPalette | pixelColor
+
+			// The pixel is this sprite's even if the background covers
+			// it, so the claim comes before the priority check.
+			pixelClaim[x] = true
+			if spriteAttributes&spriteAttributePriorityBit != 0 && opaqueBackground[x] {
+				continue
+			}
+			p.FrameBuffer[p.Scanline][x] = uint16(p.Palette[paletteColor]) | colorEmphasis
+		}
+	}
+}
+
+// spriteHeight returns the sprites' height in Scanlines from Ctrl bit 5:
+// 8, or 16 for 8x16 sprites. Evaluation and the draw both read it, each
+// when it runs.
+func (p *PPU) spriteHeight() int {
+	if p.Ctrl&ctrlSpriteSize == 0 {
+		return singleTileSpriteHeight
+	}
+	return singleTileSpriteHeight * 2
+}
+
+// evaluateSprites finds the sprites on the next Scanline, with rendering on:
+// it copies the first 8 in OAM order into SecondaryOAM and sets
+// SpriteOverflow if a ninth is in range. A sprite at Y is on Scanlines Y+1
+// to Y+height, so this Scanline keeps those whose Y it is, or is up to
+// height-1 Scanlines past. With rendering off, SecondaryOAM and the flag
+// stay as they are.
+//
+// The hardware's overflow check goes wrong after the eighth sprite, and
+// can miss a ninth or see one that isn't there; that bug is Deferred, and
+// this check is the correct one.
+func (p *PPU) evaluateSprites() {
+	if !p.renderingOn() {
+		return
+	}
+	// Empty every slot first, as the hardware does on Dots 1-64, so the
+	// slots no sprite fills are left $FF.
+	for i := range p.SecondaryOAM {
+		p.SecondaryOAM[i] = spriteFiller
+	}
+	height := p.spriteHeight()
+	slot := 0
+	for sprite := range len(p.OAM) / bytesPerSprite {
+		// In int, not byte: a sprite at Y 255 plus its height would wrap
+		// round to the top Scanlines.
+		y := int(p.OAM[sprite*bytesPerSprite])
+		row := p.Scanline - y
+		if row >= 0 && row < height {
+			// SecondaryOAM is full: the ninth only sets the flag, and the
+			// slots are complete, so the search can stop.
+			if slot == maxSpritesPerScanline {
+				p.SpriteOverflow = true
+				return
+			}
+			copy(p.SecondaryOAM[slot*bytesPerSprite:], p.OAM[sprite*bytesPerSprite:(sprite+1)*bytesPerSprite])
+			slot++
+		}
+	}
+}

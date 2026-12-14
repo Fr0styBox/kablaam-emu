@@ -237,6 +237,14 @@ func fillRow(fb *[240][256]uint16, y int, v uint16) {
 	}
 }
 
+// fillPixels sets pixels from up to, but not including, to of row y of fb
+// to v.
+func fillPixels(fb *[240][256]uint16, y, from, to int, v uint16) {
+	for x := from; x < to; x++ {
+		fb[y][x] = v
+	}
+}
+
 // offscreenOAM returns OAM with every byte $FF: 64 sprites at Y 255, which
 // no Scanline's evaluation keeps. A zero OAM is 64 sprites at Y 0 instead,
 // on Scanlines 1-8.
@@ -293,6 +301,16 @@ func staleSecondaryOAM() (s [32]byte) {
 		s[i] = 0x5A
 	}
 	return s
+}
+
+// opaqueTileFF returns CHR with tile $FF of the $0000 table, $0FF0-$0FFF,
+// all $FF: colour 3 in every pixel of every row. An empty SecondaryOAM slot
+// names tile $FF, so a draw that took it for a sprite would show.
+func opaqueTileFF() (chr [0x2000]byte) {
+	for i := 0x0FF0; i <= 0x0FFF; i++ {
+		chr[i] = 0xFF
+	}
+	return chr
 }
 
 // drawTest is one table row for background drawing: a starting PPU and

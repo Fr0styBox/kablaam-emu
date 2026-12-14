@@ -1,8 +1,8 @@
 package ppu
 
 // The PPU's memory: its 14-bit address space, with CHR at $0000-$1FFF, the
-// nametables from $2000 and palette RAM from $3F00; and OAM, which is
-// outside it.
+// nametables from $2000 and palette RAM from $3F00. OAM is outside it, and
+// its layout is with the sprites (see sprite.go).
 const (
 	// The nametables: four 1 KiB slots, each 960 tile bytes (32×30) and then
 	// 64 attribute bytes.
@@ -21,24 +21,6 @@ const (
 	paletteSize      = 32     // entries; $3F20-$3FFF repeats them
 	colorsPerPalette = 4      // so a palette's first entry is its number × 4
 	paletteSprites   = 0x10   // index bit 4: the sprite palettes, $10-$1F
-
-	// OAM: 64 sprites of 4 bytes each, in the order the sprite-byte
-	// constants below name. Sprite evaluation copies up to 8 of them, in
-	// that layout, into SecondaryOAM.
-	oamAttributeBits       = 0xE3 // the bits an attribute byte stores; OAM has no memory for bits 2-4
-	bytesPerSprite         = 4
-	spriteFiller           = 0xFF // fills SecondaryOAM's unused slots; an empty slot fetches tile $FF (ADR 0005)
-	maxSpritesPerScanline  = 8    // the sprites one Scanline can show; a ninth sets the overflow flag
-	singleTileSpriteHeight = 8    // an 8x8 sprite's height; an 8x16 sprite is two tiles, twice as tall
-)
-
-// A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
-// an OAM address modulo bytesPerSprite.
-const (
-	spriteYPosByte = iota
-	spriteTileIndexByte
-	spriteAttributeByte
-	spriteXPosByte
 )
 
 // Mirroring is how the cartridge wires the PPU's 2 KiB of nametable memory
