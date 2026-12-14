@@ -319,3 +319,206 @@ func TestBackgroundA12(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
 	}
 }
+
+// More Ctrl values for the sprite A12 rows: 8x8 sprites at $1000 (bit 3
+// alone), and 8x16 sprites (bit 5 alone), which ignore bit 3.
+const (
+	ctrlSprites1000 = 0x08
+	ctrlSprites8x16 = 0x20
+)
+
+func TestSpriteA12(t *testing.T) {
+	tests := []drawTest{
+		{
+			// Sprite group 1 is Dots 257-264; its 4th Dot sets A12 to the
+			// sprite table's level, $1000's high. Mask shows only the
+			// background: the sprites are fetched whenever rendering is on.
+			// Dot 260 runs with Dots at 200003.
+			name: "sprite group 1 raises A12 on Dot 260 with sprites at $1000 (Ctrl $08), shown or not",
+			start: ppu.PPU{
+				Scanline: 30,
+				Dot:      257,
+				Dots:     200000,
+				Ctrl:     ctrlSprites1000,
+				Mask:     maskBackground,
+			},
+			dots: 4,
+			want: func(p *ppu.PPU) {
+				p.Dot = 261
+				p.A12 = true
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 1, true, 200003 },
+		},
+		{
+			// Row 1's PPU one Dot later, with its high report on record.
+			// Sprite group 1's 8th Dot sets A12 back low. Dot 264 runs with
+			// Dots at 210007.
+			name: "sprite group 1 drops A12 on Dot 264",
+			start: ppu.PPU{
+				Scanline: 30,
+				Dot:      261,
+				Dots:     210004,
+				Ctrl:     ctrlSprites1000,
+				Mask:     maskBackground,
+				A12:      true,
+			},
+			cart: fakeCartridge{A12Calls: 1, A12High: true, A12Dots: 210003},
+			dots: 4,
+			want: func(p *ppu.PPU) {
+				p.Dot = 265
+				p.A12 = false
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 2, false, 210007 },
+		},
+		{
+			// A12 went high on Dot 260 with the sprites at $1000; a $2000
+			// write has since moved them to $0000. The 8th Dot still drops
+			// A12. Dot 264 runs at Dots 220007.
+			name: "a sprite group whose table moved to $0000 after its Dot 4 still drops A12 on its Dot 8",
+			start: ppu.PPU{
+				Scanline: 30,
+				Dot:      262,
+				Dots:     220005,
+				Mask:     maskBackground,
+				A12:      true,
+			},
+			cart: fakeCartridge{A12Calls: 1, A12High: true, A12Dots: 220003},
+			dots: 3,
+			want: func(p *ppu.PPU) {
+				p.Dot = 265
+				p.A12 = false
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 2, false, 220007 },
+		},
+		{
+			// From background group 31 to the end of the prefetch groups,
+			// with the background at $0000: only the 8 sprite groups move
+			// A12, a rise and a fall each, the last on Dot 320 (Dots
+			// 230079). V steps on Dots 248 and 256, moves down on 256, takes
+			// T's horizontal bits ($0000) on 257 and steps on 328 and 336:
+			// $1002.
+			name: "Dots 241-336 with only the sprites at $1000 make 16 changes, the last low on Dot 320",
+			start: ppu.PPU{
+				Scanline:     30,
+				Dot:          241,
+				Dots:         230000,
+				Ctrl:         ctrlSprites1000,
+				Mask:         maskBackground,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
+			},
+			dots: 96,
+			want: func(p *ppu.PPU) {
+				p.Dot = 337
+				p.V = 0x1002
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 16, false, 230079 },
+		},
+		{
+			// Every Ctrl bit but the sprite table's and the 8x16 one: the
+			// sprite groups set A12 low, which it already is. The
+			// background is at $1000, but its groups are outside the row.
+			name: "8x8 sprites at $0000 make no changes on Dots 257-320 (Ctrl $D7)",
+			start: ppu.PPU{
+				Scanline: 30,
+				Dot:      257,
+				Dots:     240000,
+				Ctrl:     0xD7,
+				Mask:     maskBackground,
+			},
+			dots: 64,
+			want: func(p *ppu.PPU) {
+				p.Dot = 321
+			},
+		},
+		{
+			// 34 background groups and 8 sprite groups, all at $1000, each
+			// a rise and a fall: 84 changes, the last on Dot 336 (Dots
+			// 250335). V moves as in TestBackgroundA12's whole-line row.
+			name: "a visible Scanline's Dots 1-340 with both tables at $1000 make 84 changes, the last low on Dot 336",
+			start: ppu.PPU{
+				Scanline:     30,
+				Dot:          1,
+				Dots:         250000,
+				Ctrl:         ctrlBackground1000 | ctrlSprites1000,
+				Mask:         maskBackground,
+				OAM:          offscreenOAM(),
+				SecondaryOAM: emptySecondaryOAM(),
+			},
+			dots: 340,
+			want: func(p *ppu.PPU) {
+				p.Scanline, p.Dot = 31, 0
+				p.V = 0x1002
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 84, false, 250335 },
+		},
+		{
+			// The pre-render line fetches sprites as a visible line does,
+			// here with only the sprites shown. The copies from T ($0000)
+			// leave V at $0000. The last fall is on Dot 320 (Dots 260063).
+			name: "the pre-render line's sprite groups make 16 changes, the last low on Dot 320",
+			start: ppu.PPU{
+				Scanline: 261,
+				Dot:      257,
+				Dots:     260000,
+				Ctrl:     ctrlSprites1000,
+				Mask:     maskSprites,
+			},
+			dots: 64,
+			want: func(p *ppu.PPU) {
+				p.Dot = 321
+			},
+			wantCart: func(c *fakeCartridge) { c.A12Calls, c.A12High, c.A12Dots = 16, false, 260063 },
+		},
+		{
+			// Scanline 240 fetches nothing, sprites included.
+			name: "Scanline 240 makes no changes with sprites at $1000",
+			start: ppu.PPU{
+				Scanline: 240,
+				Dot:      257,
+				Dots:     270000,
+				Ctrl:     ctrlSprites1000,
+				Mask:     maskBackground,
+			},
+			dots: 64,
+			want: func(p *ppu.PPU) {
+				p.Dot = 321
+			},
+		},
+		{
+			// Nor does vblank's last line, just before the pre-render line.
+			name: "Scanline 260 makes no changes with sprites at $1000",
+			start: ppu.PPU{
+				Scanline: 260,
+				Dot:      257,
+				Dots:     280000,
+				VBlank:   true,
+				Ctrl:     ctrlSprites1000,
+				Mask:     maskBackground,
+			},
+			dots: 64,
+			want: func(p *ppu.PPU) {
+				p.Dot = 321
+			},
+		},
+		{
+			// With neither the background nor the sprites shown, a visible
+			// line fetches no sprites either.
+			name: "rendering off makes no changes with sprites at $1000",
+			start: ppu.PPU{
+				Scanline: 30,
+				Dot:      257,
+				Dots:     290000,
+				Ctrl:     ctrlSprites1000,
+				Mask:     maskNoRendering,
+			},
+			dots: 64,
+			want: func(p *ppu.PPU) {
+				p.Dot = 321
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}

@@ -34,6 +34,8 @@ const (
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
 	verticalCopyRangeStart    = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
 	verticalCopyRangeEnd      = 304
+	spriteGroupRangeStart     = 257
+	spriteGroupRangeEnd       = 320
 	prefetchRangeStart        = 321 // Dots 321-336 fetch the next line's first two tiles
 	prefetchRangeEnd          = 336
 	oddFrameLastDotBeforeSkip = 338 // on the pre-render line of an odd Frame, the PPU goes from this Dot straight to 340, skipping 339
@@ -235,6 +237,10 @@ func (p *PPU) inFetchGroup() bool {
 	return (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd)
 }
 
+func (p *PPU) inSpriteGroup() bool {
+	return p.Dot >= spriteGroupRangeStart && p.Dot <= spriteGroupRangeEnd
+}
+
 // isFetching reports whether the PPU is fetching tiles: rendering is on, and
 // the Scanline is a visible one or the pre-render line. Then V moves by
 // itself and the fetches, not V, drive A12 (ADR 0005).
@@ -304,16 +310,15 @@ func (p *PPU) checkA12() {
 		// pattern table is $1000, and drops it on its 8th. A $2000 write
 		// between the two can't strand it high: the 8th Dot drops it
 		// whatever Ctrl says.
-		if p.inFetchGroup() {
-			switch p.Dot % pixelsPerTile {
-			case tileGroup8thDot:
-				p.setA12(false)
-			case tileGroup4thDot:
-				if p.Ctrl&ctrlBackgroundTileSelect != 0 {
-					p.setA12(true)
-				}
+		switch p.Dot % pixelsPerTile {
+		case tileGroup8thDot:
+			p.setA12(false)
+		case tileGroup4thDot:
+			if (p.inFetchGroup() && p.Ctrl&ctrlBackgroundTileSelect != 0) || (p.inSpriteGroup() && p.Ctrl&ctrlSpriteTileSelect != 0) {
+				p.setA12(true)
 			}
 		}
+
 		// The fetches take A12 over from V on the pre-render line, and its
 		// Dot 0 is between groups, where they hold it low.
 		if p.Scanline == preRenderLine && p.Dot == 0 {
