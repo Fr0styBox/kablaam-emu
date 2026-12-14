@@ -40,6 +40,7 @@ const (
 // $2002 (PPUSTATUS) bits.
 const (
 	statusSpriteOverflow = 0x20 // bit 5: sprite overflow
+	statusSpriteZeroHit  = 0x40 // bit 6: sprite 0 hit
 	statusVBlank         = 0x80 // bit 7: vblank
 )
 
@@ -68,8 +69,8 @@ func (p *PPU) ReadRegister(reg Register) byte {
 	case StatusRegister:
 		// Vblank goes out in bit 7, and the read clears it, which also lowers
 		// NMI. It resets the write latch whether or not vblank was set.
-		// Sprite overflow goes out in bit 5 and stays set: only the
-		// pre-render line clears it.
+		// Sprite 0 hit and sprite overflow go out in bits 6 and 5 and
+		// stay set: only the pre-render line clears them.
 		p.W = false
 		var status byte
 		if p.VBlank {
@@ -78,6 +79,9 @@ func (p *PPU) ReadRegister(reg Register) byte {
 		}
 		if p.SpriteOverflow {
 			status |= statusSpriteOverflow
+		}
+		if p.SpriteZeroHit {
+			status |= statusSpriteZeroHit
 		}
 		return status
 	case OAMDataRegister:

@@ -128,6 +128,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x5F, 50, 0x80, 50},
 					[4]byte{0x62, 63, 0xE3, 63},
 				)
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -169,6 +170,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x60, 14, 0, 14},
 				)
 				p.SpriteOverflow = true
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -247,6 +249,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x58, 7, 0, 7},
 				)
 				p.SpriteOverflow = true
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -284,6 +287,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0x61, 6, 0, 6},
 					[4]byte{0x61, 7, 0, 7},
 				)
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -358,6 +362,7 @@ func TestSpriteEvaluation(t *testing.T) {
 					[4]byte{0xEF, 7, 0, 7},
 				)
 				p.SpriteOverflow = true
+				p.SpriteZeroInRange = true
 			},
 		},
 		{
@@ -559,6 +564,68 @@ func TestSpriteEvaluation(t *testing.T) {
 				p.SecondaryOAM = secondaryOAMWith([4]byte{0xEB, 0x51, 0x43, 0xC0})
 				p.SpriteOverflow = true
 			},
+		},
+		{
+			// OAM sprite 0 at Y 100 ($64) is on Scanline 101, so Scanline
+			// 100 keeps it, in slot 0, and records that slot 0 is sprite 0.
+			name: "Scanline 100 keeping OAM sprite 0 sets SpriteZeroInRange",
+			start: ppu.PPU{
+				Scanline:     100,
+				Dot:          256,
+				Mask:         maskSprites,
+				OAM:          oamWith(map[int][4]byte{0: {0x64, 0x21, 0x02, 0x48}}),
+				SecondaryOAM: staleSecondaryOAM(),
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x1001
+				p.SecondaryOAM = secondaryOAMWith([4]byte{0x64, 0x21, 0x02, 0x48})
+				p.SpriteZeroInRange = true
+			},
+		},
+		{
+			// Sprite 0 at Y 80 ($50) is out of range; sprite 1, at Y 100,
+			// fills slot 0 instead. The flag starts set, as an earlier
+			// line's evaluation would leave it.
+			name: "Scanline 100 with sprite 1 in slot 0 and sprite 0 out of range clears SpriteZeroInRange",
+			start: ppu.PPU{
+				Scanline: 100,
+				Dot:      256,
+				Mask:     maskSprites,
+				OAM: oamWith(map[int][4]byte{
+					0: {0x50, 0x21, 0x02, 0x48},
+					1: {0x64, 0x33, 0x01, 0x70},
+				}),
+				SecondaryOAM:      staleSecondaryOAM(),
+				SpriteZeroInRange: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 257
+				p.V = 0x1001
+				p.SecondaryOAM = secondaryOAMWith([4]byte{0x64, 0x33, 0x01, 0x70})
+				p.SpriteZeroInRange = false
+			},
+		},
+		{
+			// The same OAM as the row above, which clears the flag with
+			// rendering on. With it off nothing is evaluated, so the flag
+			// stays as an earlier line left it.
+			name: "rendering off (Mask $E7) leaves SpriteZeroInRange set",
+			start: ppu.PPU{
+				Scanline: 100,
+				Dot:      256,
+				Mask:     maskNoRendering,
+				OAM: oamWith(map[int][4]byte{
+					0: {0x50, 0x21, 0x02, 0x48},
+					1: {0x64, 0x33, 0x01, 0x70},
+				}),
+				SecondaryOAM:      staleSecondaryOAM(),
+				SpriteZeroInRange: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 257 },
 		},
 	}
 	for _, tt := range tests {
@@ -1418,6 +1485,601 @@ func TestSpriteMask(t *testing.T) {
 				p.Dot = 1
 				fillRow(&p.FrameBuffer, 11, 0xA1)
 				copy(p.FrameBuffer[11][8:], []uint16{0xB7, 0xB7, 0x95, 0x95, 0xA6, 0xA6})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkDraw(t, tt) })
+	}
+}
+
+// The draw rows run Dot 0 of Scanline 11, where the Scanline is drawn
+// whole, with the background and sprites shown in the left column too and
+// slot 0 holding OAM's sprite 0 (SpriteZeroInRange). A hit at pixel x is
+// due on Dot x+1, the Dot that outputs that pixel, so the draw only
+// records the Dot; the flag waits for it.
+func TestSpriteZeroHit(t *testing.T) {
+	tests := []drawTest{
+		{
+			// Background tile 2 is colour 1 ($11) throughout, at pixels
+			// 16-31. Sprite tile 3, pattern $3F in both planes, is colour 0
+			// at its pixels 0-1 and colour 3 ($37) at 2-7: at X 20, opaque
+			// from pixel 22. The first opaque pair is at 22, so the hit is
+			// due on Dot 23, not on 21 (the sprite's X) or 22 (the pixel).
+			name: "sprite 0 at X 20 with pattern $3F over opaque background makes a hit due on Dot 23",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0x3F, 0x38: 0x3F}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 22, 28, 0x37)
+				p.SpriteZeroHitDot = 23
+			},
+		},
+		{
+			// Sprite tile 3 is colour 3 ($37) throughout, at pixels 20-27.
+			// Nametable byte 2 is tile 0, transparent, at pixels 16-23, and
+			// byte 3 tile 2, colour 1 ($11), at 24-31. The sprite is
+			// opaque from 20, but the background only from 24, so the hit
+			// is due on Dot 25.
+			name: "sprite 0 at X 20 over background transparent at pixels 16-23 makes a hit due on Dot 25",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 24, 32, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 20, 28, 0x37)
+				p.SpriteZeroHitDot = 25
+			},
+		},
+		{
+			// Sprite tile 4, pattern $C0, is opaque at its pixels 0-1;
+			// flipped (attribute $40) at X 20, those land on 27 and 26.
+			// The background is opaque at 16-31, so the hit is the
+			// leftmost of the two, 26, due on Dot 27.
+			name: "horizontally flipped sprite 0 with pattern $C0 at X 20 makes a hit due on Dot 27",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 4, 0x40, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x40: 0xC0, 0x48: 0xC0}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 26, 28, 0x37)
+				p.SpriteZeroHitDot = 27
+			},
+		},
+		{
+			// Attribute $20: behind the background, which is opaque at
+			// 16-31, so the sprite at 20-27 is hidden throughout. The hit
+			// goes by opacity, not by what is drawn, so it is due on Dot
+			// 21.
+			name: "sprite 0 behind the background (attribute $20) still makes a hit due",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x20, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+				p.SpriteZeroHitDot = 21
+			},
+		},
+		{
+			// Ctrl $20: 8x16. The sprite at Y 2 is on Scanline 11's row 8,
+			// its bottom tile's row 0: tile 5, colour 3 throughout. The top
+			// tile, 4, is transparent, so a hit read from it finds nothing.
+			name: "8x16 sprite 0 overlapping with its bottom tile makes a hit due",
+			start: ppu.PPU{
+				Scanline:          11,
+				Ctrl:              0x20,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{2, 4, 0x00, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x50: 0xFF, 0x58: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 20, 28, 0x37)
+				p.SpriteZeroHitDot = 21
+			},
+		},
+		{
+			// The first Dot 25 row's overlap, but slot 0 holds some other
+			// sprite, so no hit is due.
+			name: "with SpriteZeroInRange clear, slot 0's sprite over opaque background makes no hit",
+			start: ppu.PPU{
+				Scanline:     11,
+				Mask:         maskBackgroundSprites,
+				V:            0x0002,
+				Nametables:   [2048]byte{2: 2, 3: 2},
+				Palette:      [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM: secondaryOAMWith([4]byte{10, 3, 0x00, 20}),
+				FrameBuffer:  staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 20, 28, 0x37)
+			},
+		},
+		{
+			// Slot 0, sprite 0, is at X 100, where the background is
+			// transparent; slot 1's sprite, at X 20, overlaps the opaque
+			// background at 16-31. Only sprite 0 hits.
+			name: "slot 1 overlapping while slot 0 doesn't makes no hit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 100}, [4]byte{10, 3, 0x00, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 20, 28, 0x37)
+				fillPixels(&p.FrameBuffer, 11, 100, 108, 0x37)
+			},
+		},
+		{
+			// Sprite tile 5, pattern $01, is opaque at its pixel 7 only:
+			// at X 247, pixel 254. Nametable byte 31 puts opaque
+			// background at 248-255. Pixel 254 is the last that can hit,
+			// on Dot 255.
+			name: "sprite 0 opaque only at pixel 254 makes a hit due on Dot 255",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{31: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 5, 0x00, 247}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x50: 0x01, 0x58: 0x01}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 248, 256, 0x11)
+				p.FrameBuffer[11][254] = 0x37
+				p.SpriteZeroHitDot = 255
+			},
+		},
+		{
+			// One pixel right of the row above: at X 248 the opaque pixel
+			// is 255, over opaque background, but pixel 255 never hits.
+			name: "sprite 0 opaque only at pixel 255 makes no hit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{31: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 5, 0x00, 248}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x50: 0x01, 0x58: 0x01}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 248, 256, 0x11)
+				p.FrameBuffer[11][255] = 0x37
+			},
+		},
+		{
+			// Mask $1C: both shown, sprites in the left column, the
+			// background not. Background tile 2 is at 0-15 but hidden at
+			// 0-7, the whole of the sprite at X 0, so no pixel overlaps.
+			name: "Mask bit 1 clear with sprite 0 at X 0 makes no hit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              0x1C,
+				V:                 0x0002,
+				Nametables:        [2048]byte{0: 2, 1: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 0}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 8, 16, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 0, 8, 0x37)
+			},
+		},
+		{
+			// Mask $1C again; the sprite at X 4 covers 4-11. The
+			// background is hidden at 4-7 and shown from 8, the first
+			// pixel past the clip, so the hit is due on Dot 9.
+			name: "Mask bit 1 clear with sprite 0 at X 4 makes a hit due on Dot 9",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              0x1C,
+				V:                 0x0002,
+				Nametables:        [2048]byte{0: 2, 1: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 4}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 8, 16, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 4, 12, 0x37)
+				p.SpriteZeroHitDot = 9
+			},
+		},
+		{
+			// Mask $1A: both shown, the background in the left column, the
+			// sprites not. The sprite at X 4 is hidden at 4-7 and drawn
+			// from 8, so the hit is due on Dot 9 again.
+			name: "Mask bit 2 clear with sprite 0 at X 4 makes a hit due on Dot 9",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              0x1A,
+				V:                 0x0002,
+				Nametables:        [2048]byte{0: 2, 1: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 4}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 0, 16, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 8, 12, 0x37)
+				p.SpriteZeroHitDot = 9
+			},
+		},
+		{
+			// Both layers shown in the left column: the sprite at X 0
+			// hits at pixel 0, the first Dot that outputs a pixel.
+			name: "Mask bits 1 and 2 set with sprite 0 at X 0 makes a hit due on Dot 1",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{0: 2, 1: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 0}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 0, 16, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 0, 8, 0x37)
+				p.SpriteZeroHitDot = 1
+			},
+		},
+		{
+			// Mask $14: sprites only. The nametable still names opaque
+			// tiles at 16-31, but the background isn't drawn.
+			name: "background off (Mask $14) makes no hit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskSpritesLeft,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 20, 28, 0x37)
+			},
+		},
+		{
+			// Mask $0A: the background only. Sprite 0 overlaps it but
+			// isn't drawn.
+			name: "sprites off (Mask $0A) makes no hit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackground,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+			},
+		},
+		{
+			// SecondaryOAM and SpriteZeroInRange as Scanline 239 left them,
+			// sprite 0 at Y 239 ($EF), X 20, over opaque background. The
+			// pre-render line doesn't evaluate, so Scanline 0 draws no
+			// sprites and finds no hit.
+			name: "Scanline 0 makes no hit even with SpriteZeroInRange set and SecondaryOAM overlapping",
+			start: ppu.PPU{
+				Scanline:          0,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{0xEF, 3, 0x00, 20}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 0, backdrop)
+				fillPixels(&p.FrameBuffer, 0, 16, 32, 0x11)
+			},
+		},
+		{
+			// A hit left due from an earlier Scanline, on Dot 23. Sprite 0
+			// at X 100 is over transparent background, so this Scanline
+			// has none.
+			name: "a Scanline with no overlap clears a stale SpriteZeroHitDot",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{2: 2, 3: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 100}),
+				SpriteZeroInRange: true,
+				SpriteZeroHitDot:  23,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 1
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 16, 32, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 100, 108, 0x37)
+				p.SpriteZeroHitDot = 0
+			},
+		},
+		{
+			// The timing rows start mid-Scanline with a hit already due,
+			// as the draw at Dot 0 left it. Dot 22 is the one before.
+			name: "running Dot 22 with a hit due on Dot 23 leaves SpriteZeroHit clear",
+			start: ppu.PPU{
+				Scanline:          11,
+				Dot:               22,
+				Mask:              maskBackgroundSprites,
+				SpriteZeroInRange: true,
+				SpriteZeroHitDot:  23,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 23
+				p.SpriteZeroHit = false
+			},
+		},
+		{
+			// The hit fires on its Dot and is no longer due, so a later
+			// Scanline that skips the draw can't fire it again.
+			name: "running Dot 23 with a hit due on Dot 23 sets SpriteZeroHit and clears SpriteZeroHitDot",
+			start: ppu.PPU{
+				Scanline:          11,
+				Dot:               23,
+				Mask:              maskBackgroundSprites,
+				SpriteZeroInRange: true,
+				SpriteZeroHitDot:  23,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 24
+				p.SpriteZeroHit = true
+				p.SpriteZeroHitDot = 0
+			},
+		},
+		{
+			// Dots 21, 22 and 23: one CPU cycle's worth, ending on the hit.
+			name: "three Dots from Dot 21 set SpriteZeroHit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Dot:               21,
+				Mask:              maskBackgroundSprites,
+				SpriteZeroInRange: true,
+				SpriteZeroHitDot:  23,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) {
+				p.Dot = 24
+				p.SpriteZeroHit = true
+				p.SpriteZeroHitDot = 0
+			},
+		},
+		{
+			// Dots 23, 24 and 25: the hit, then 2 Dots past it. Dot 24 ends
+			// a tile fetch, so coarse X steps.
+			name: "three Dots from Dot 23 set SpriteZeroHit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Dot:               23,
+				Mask:              maskBackgroundSprites,
+				SpriteZeroInRange: true,
+				SpriteZeroHitDot:  23,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) {
+				p.Dot = 26
+				p.V = 0x0001
+				p.SpriteZeroHit = true
+				p.SpriteZeroHitDot = 0
+			},
+		},
+		{
+			// The draw and the hit in one Advance: Dot 0 finds the hit at
+			// pixel 0 and Dot 1 fires it, the earliest a hit can come.
+			name: "two Dots from Dot 0 with sprite 0 at X 0 set SpriteZeroHit",
+			start: ppu.PPU{
+				Scanline:          11,
+				Mask:              maskBackgroundSprites,
+				V:                 0x0002,
+				Nametables:        [2048]byte{0: 2, 1: 2},
+				Palette:           [32]byte{0: backdrop, 1: 0x11, 0x13: 0x37},
+				SecondaryOAM:      secondaryOAMWith([4]byte{10, 3, 0x00, 0}),
+				SpriteZeroInRange: true,
+				FrameBuffer:       staleFrame(),
+			},
+			cart: fakeCartridge{CHR: [0x2000]byte{0x20: 0xFF, 0x30: 0xFF, 0x38: 0xFF}},
+			dots: 2,
+			want: func(p *ppu.PPU) {
+				p.Dot = 2
+				fillRow(&p.FrameBuffer, 11, backdrop)
+				fillPixels(&p.FrameBuffer, 11, 0, 16, 0x11)
+				fillPixels(&p.FrameBuffer, 11, 0, 8, 0x37)
+				p.SpriteZeroHit = true
+			},
+		},
+		{
+			// The pre-render line's Dot 0 comes before the clear.
+			name: "running Scanline 261 Dot 0 leaves SpriteZeroHit set",
+			start: ppu.PPU{
+				Scanline:      261,
+				Dot:           0,
+				SpriteZeroHit: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) { p.Dot = 1 },
+		},
+		{
+			name: "running Scanline 261 Dot 1 clears SpriteZeroHit",
+			start: ppu.PPU{
+				Scanline:      261,
+				Dot:           1,
+				SpriteZeroHit: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 2
+				p.SpriteZeroHit = false
+			},
+		},
+		{
+			// Dots 0, 1 and 2: one CPU cycle's worth, past the clear.
+			name: "three Dots from Scanline 261 Dot 0 clear SpriteZeroHit",
+			start: ppu.PPU{
+				Scanline:      261,
+				Dot:           0,
+				SpriteZeroHit: true,
+			},
+			dots: 3,
+			want: func(p *ppu.PPU) {
+				p.Dot = 3
+				p.SpriteZeroHit = false
+			},
+		},
+		{
+			// $E7 sets every Mask bit but the two rendering bits: the clear
+			// doesn't wait for rendering.
+			name: "with rendering off, running Scanline 261 Dot 1 still clears SpriteZeroHit",
+			start: ppu.PPU{
+				Scanline:      261,
+				Dot:           1,
+				Mask:          maskNoRendering,
+				SpriteZeroHit: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 2
+				p.SpriteZeroHit = false
+			},
+		},
+		{
+			// The start of vblank sets VBlank and leaves the hit flag.
+			name: "running Scanline 241 Dot 1 leaves SpriteZeroHit set",
+			start: ppu.PPU{
+				Scanline:      241,
+				Dot:           1,
+				SpriteZeroHit: true,
+			},
+			dots: 1,
+			want: func(p *ppu.PPU) {
+				p.Dot = 2
+				p.VBlank = true
 			},
 		},
 	}

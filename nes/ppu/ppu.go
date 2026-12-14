@@ -71,25 +71,28 @@ const (
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
 type PPU struct {
-	Scanline       int        // the Scanline of the next Dot to run, 0-261
-	Dot            int        // the next Dot to run on Scanline, 0-340
-	Dots           uint64     // Dots run since power-on; it only grows, so the A12 reports can time edges
-	Frame          uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries, and its odd values mark the Frames that may skip a Dot
-	VBlank         bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
-	Ctrl           byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
-	Mask           byte       // the last byte written to $2001 (PPUMASK)
-	W              bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
-	V              uint16     // the current VRAM address, 15 bits: where the next $2007 access goes, and while rendering the tile being fetched
-	T              uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, the second $2006 write copies it to V, and rendering copies it back in parts
-	X              byte       // fine X scroll, 0-7, from the first $2005 write
-	ReadBuffer     byte       // what the next $2007 read returns: each read returns it and refills it from V
-	Nametables     [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
-	Palette        [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
-	OAMAddress     byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
-	OAM            [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
-	A12            bool       // the A12 level last reported to the cartridge: from the fetches while fetching, V bit 12 otherwise
-	SecondaryOAM   [32]byte   // the next Scanline's sprites, up to 8 copied from OAM in OAM order, with unused slots $FF; the pre-render line leaves Scanline 239's
-	SpriteOverflow bool       // the sprite overflow flag, $2002 bit 5: set when a ninth sprite is in range, cleared on Scanline 261 Dot 1
+	Scanline          int        // the Scanline of the next Dot to run, 0-261
+	Dot               int        // the next Dot to run on Scanline, 0-340
+	Dots              uint64     // Dots run since power-on; it only grows, so the A12 reports can time edges
+	Frame             uint64     // Frames completed; the Test-ROM harness watches it for Frame boundaries, and its odd values mark the Frames that may skip a Dot
+	VBlank            bool       // the vblank flag: set on Scanline 241 Dot 1, cleared on Scanline 261 Dot 1
+	Ctrl              byte       // the last byte written to $2000 (PPUCTRL); bit 7 enables NMI
+	Mask              byte       // the last byte written to $2001 (PPUMASK)
+	W                 bool       // the write latch $2005 and $2006 share: false means the next write is the first; a $2002 read resets it
+	V                 uint16     // the current VRAM address, 15 bits: where the next $2007 access goes, and while rendering the tile being fetched
+	T                 uint16     // the temporary VRAM address: $2000, $2005 and $2006 build it, the second $2006 write copies it to V, and rendering copies it back in parts
+	X                 byte       // fine X scroll, 0-7, from the first $2005 write
+	ReadBuffer        byte       // what the next $2007 read returns: each read returns it and refills it from V
+	Nametables        [2048]byte // the 2 KiB of nametable RAM, laid into $2000-$2FFF by the cartridge's Mirroring
+	Palette           [32]byte   // palette RAM, $3F00-$3F1F: 32 entries of 6 bits, four of them shared (see paletteIndex)
+	OAMAddress        byte       // where the next $2004 access goes in OAM, set by $2003; a byte, so it wraps from $FF to $00
+	OAM               [256]byte  // object attribute memory: 64 sprites of 4 bytes, with bits 2-4 of each attribute byte always 0
+	A12               bool       // the A12 level last reported to the cartridge: from the fetches while fetching, V bit 12 otherwise
+	SecondaryOAM      [32]byte   // the next Scanline's sprites, up to 8 copied from OAM in OAM order, with unused slots $FF; the pre-render line leaves Scanline 239's
+	SpriteOverflow    bool       // the sprite overflow flag, $2002 bit 5: set when a ninth sprite is in range, cleared on Scanline 261 Dot 1
+	SpriteZeroInRange bool       // the last evaluation kept OAM's sprite 0, so slot 0 holds it: only sprite 0 can make a sprite 0 hit
+	SpriteZeroHitDot  int        // the Dot on this Scanline where the draw found a sprite 0 hit due, 1-255; 0 for none
+	SpriteZeroHit     bool       // the sprite 0 hit flag, $2002 bit 6: set on the hit's Dot, cleared on Scanline 261 Dot 1
 
 	// FrameBuffer is the picture, indexed [y][x]. Each pixel is a colour
 	// from Palette in bits 0-5, with Mask's emphasis bits 5-7 in bits 6-8
@@ -123,6 +126,7 @@ func (p *PPU) Advance(dots int) {
 		if p.Scanline == preRenderLine && p.Dot == vblankDot {
 			p.VBlank = false
 			p.SpriteOverflow = false
+			p.SpriteZeroHit = false
 		}
 
 		// A visible Scanline is drawn whole as its Dot 0 runs (ADR 0002),
@@ -132,6 +136,14 @@ func (p *PPU) Advance(dots int) {
 		if p.Scanline < visibleScanlines && p.Dot == 0 {
 			opaqueBackground := p.drawScanlineBackground()
 			p.drawScanlineSprites(opaqueBackground)
+		}
+
+		// The draw found sprite 0's hit, but the flag waits for the Dot
+		// that outputs the pixel (ADR 0002). The hit is then no longer
+		// due, so it fires once.
+		if p.Scanline < visibleScanlines && p.Dot == p.SpriteZeroHitDot && p.SpriteZeroHitDot > 0 {
+			p.SpriteZeroHit = true
+			p.SpriteZeroHitDot = 0
 		}
 
 		// Each visible Scanline finds the next one's sprites, all at once

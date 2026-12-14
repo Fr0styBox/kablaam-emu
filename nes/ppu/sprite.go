@@ -10,8 +10,10 @@ const (
 	singleTileSpriteHeight = 8    // an 8x8 sprite's height; an 8x16 sprite is two tiles, twice as tall
 	spriteWidth            = 8    // pixels across, one tile, whatever the height
 	spriteLastColumn       = spriteWidth - 1
-	spriteYOffset          = 1   // a sprite at Y starts on Scanline Y+1: each Scanline draws what the one before it evaluated
-	spriteTileBit0         = 0x1 // in 8x16, tile bit 0 picks the pattern table, and the rest the top tile
+	spriteYOffset          = 1               // a sprite at Y starts on Scanline Y+1: each Scanline draws what the one before it evaluated
+	spriteTileBit0         = 0x1             // in 8x16, tile bit 0 picks the pattern table, and the rest the top tile
+	spriteZeroIndex        = 0               // the sprite whose overlap with the background sets the hit flag: OAM's first, which evaluation always puts in slot 0
+	noSpriteZeroHitPixel   = screenWidth - 1 // the hardware never flags a hit at the last pixel, 255
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
@@ -44,10 +46,21 @@ const (
 //
 // Scanline 0 draws none: the pre-render line doesn't evaluate, so
 // SecondaryOAM still holds what Scanline 239 found for Scanline 240.
+//
+// The draw also finds sprite 0 hit: the leftmost pixel where sprite 0 is
+// opaque over an opaque background pixel, behind it or not. It records the
+// Dot that outputs that pixel in SpriteZeroHitDot, and Advance sets the
+// flag when that Dot runs. A pixel the left-column clip hides, of either
+// layer, is transparent, so it never hits.
 func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 	if p.Mask&maskSpriteRenderingEnable == 0 || p.Scanline == 0 {
 		return
 	}
+
+	// A hit found on an earlier Scanline has fired by now, so this
+	// Scanline's draw starts with none due.
+	p.SpriteZeroHitDot = 0
+
 	height := p.spriteHeight()
 	colorEmphasis := p.colorEmphasis()
 	// The pixels a lower slot has already won, whether or not it drew there.
@@ -65,9 +78,11 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 		spriteAttributes := s[spriteAttributeByte]
 		spriteTileIndex := s[spriteTileIndexByte]
 		spriteX := s[spriteXPosByte]
+		hFlipped := spriteAttributes&spriteAttributeHorizontalFlip != 0
+		vFlipped := spriteAttributes&spriteAttributeVerticalFlip != 0
 
 		row := p.Scanline - int(spriteY) - spriteYOffset
-		if spriteAttributes&spriteAttributeVerticalFlip != 0 {
+		if vFlipped {
 			row = height - 1 - row
 		}
 
@@ -102,9 +117,12 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 		for pixel := range spriteWidth {
 			// In uint16, not byte, so a sprite near the right edge drops
 			// its last pixels instead of wrapping them round to the left.
+			// x walks left to right on screen whatever the flip, so the
+			// first hit found is the leftmost; a flip reads the pattern
+			// from the other end instead.
 			x := uint16(spriteX) + uint16(pixel)
-			if spriteAttributes&spriteAttributeHorizontalFlip != 0 {
-				x = uint16(spriteX) + uint16(spriteLastColumn) - uint16(pixel)
+			if hFlipped {
+				pixel = spriteLastColumn - pixel
 			}
 			if x >= screenWidth {
 				continue
@@ -131,8 +149,15 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// The pixel is this sprite's even if the background covers
 			// it, so the claim comes before the priority check.
 			pixelClaim[x] = true
-			if spriteAttributes&spriteAttributePriorityBit != 0 && opaqueBackground[x] {
-				continue
+			// Pixel x goes out on Dot x+1, so that is where the hit is
+			// due. Only the first overlap counts.
+			if opaqueBackground[x] {
+				if p.SpriteZeroInRange && sprite == spriteZeroIndex && p.SpriteZeroHitDot == 0 && x < noSpriteZeroHitPixel {
+					p.SpriteZeroHitDot = int(x) + 1
+				}
+				if spriteAttributes&spriteAttributePriorityBit != 0 {
+					continue
+				}
 			}
 			p.FrameBuffer[p.Scanline][x] = uint16(p.Palette[paletteColor]) | colorEmphasis
 		}
@@ -151,9 +176,11 @@ func (p *PPU) spriteHeight() int {
 
 // evaluateSprites finds the sprites on the next Scanline, with rendering on:
 // it copies the first 8 in OAM order into SecondaryOAM and sets
-// SpriteOverflow if a ninth is in range. A sprite at Y is on Scanlines Y+1
+// SpriteOverflow if a ninth is in range. It sets SpriteZeroInRange when
+// it keeps OAM's sprite 0, which as the first checked always takes slot 0,
+// and clears it otherwise. A sprite at Y is on Scanlines Y+1
 // to Y+height, so this Scanline keeps those whose Y it is, or is up to
-// height-1 Scanlines past. With rendering off, SecondaryOAM and the flag
+// height-1 Scanlines past. With rendering off, SecondaryOAM and the flags
 // stay as they are.
 //
 // The hardware's overflow check goes wrong after the eighth sprite, and
@@ -164,10 +191,13 @@ func (p *PPU) evaluateSprites() {
 		return
 	}
 	// Empty every slot first, as the hardware does on Dots 1-64, so the
-	// slots no sprite fills are left $FF.
+	// slots no sprite fills are left $FF, and forget the last line's
+	// sprite 0.
 	for i := range p.SecondaryOAM {
 		p.SecondaryOAM[i] = spriteFiller
 	}
+	p.SpriteZeroInRange = false
+
 	height := p.spriteHeight()
 	slot := 0
 	for sprite := range len(p.OAM) / bytesPerSprite {
@@ -181,6 +211,9 @@ func (p *PPU) evaluateSprites() {
 			if slot == maxSpritesPerScanline {
 				p.SpriteOverflow = true
 				return
+			}
+			if sprite == spriteZeroIndex {
+				p.SpriteZeroInRange = true
 			}
 			copy(p.SecondaryOAM[slot*bytesPerSprite:], p.OAM[sprite*bytesPerSprite:(sprite+1)*bytesPerSprite])
 			slot++
