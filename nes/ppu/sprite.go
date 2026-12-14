@@ -12,6 +12,7 @@ const (
 	spriteLastColumn       = spriteWidth - 1
 	spriteYOffset          = 1   // a sprite at Y starts on Scanline Y+1: each Scanline draws what the one before it evaluated
 	spriteTileBit0         = 0x1 // in 8x16, tile bit 0 picks the pattern table, and the rest the top tile
+	spriteZeroIndex        = 0
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
@@ -168,6 +169,8 @@ func (p *PPU) evaluateSprites() {
 	for i := range p.SecondaryOAM {
 		p.SecondaryOAM[i] = spriteFiller
 	}
+	p.SpriteZeroInRange = false
+
 	height := p.spriteHeight()
 	slot := 0
 	for sprite := range len(p.OAM) / bytesPerSprite {
@@ -182,13 +185,11 @@ func (p *PPU) evaluateSprites() {
 				p.SpriteOverflow = true
 				return
 			}
-			if sprite == 0 {
+			if sprite == spriteZeroIndex {
 				p.SpriteZeroInRange = true
 			}
 			copy(p.SecondaryOAM[slot*bytesPerSprite:], p.OAM[sprite*bytesPerSprite:(sprite+1)*bytesPerSprite])
 			slot++
-		} else if sprite == 0 {
-			p.SpriteZeroInRange = false
 		}
 	}
 }
