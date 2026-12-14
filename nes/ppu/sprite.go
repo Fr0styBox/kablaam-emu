@@ -13,6 +13,7 @@ const (
 	spriteYOffset          = 1   // a sprite at Y starts on Scanline Y+1: each Scanline draws what the one before it evaluated
 	spriteTileBit0         = 0x1 // in 8x16, tile bit 0 picks the pattern table, and the rest the top tile
 	spriteZeroIndex        = 0
+	noSpriteZeroHitPixel   = 255
 )
 
 // A sprite's 4 bytes in OAM, by their offset from the sprite's first byte:
@@ -109,9 +110,8 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// In uint16, not byte, so a sprite near the right edge drops
 			// its last pixels instead of wrapping them round to the left.
 			x := uint16(spriteX) + uint16(pixel)
-
 			if hFlipped {
-				x = uint16(spriteX) + uint16(spriteLastColumn) - uint16(pixel)
+				pixel = spriteLastColumn - pixel
 			}
 			if x >= screenWidth {
 				continue
@@ -139,7 +139,7 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// it, so the claim comes before the priority check.
 			pixelClaim[x] = true
 			if opaqueBackground[x] {
-				if p.SpriteZeroInRange && sprite == spriteZeroIndex && (p.SpriteZeroHitDot == 0 || hFlipped) && x < lastDrawnPixel {
+				if p.SpriteZeroInRange && sprite == spriteZeroIndex && p.SpriteZeroHitDot == 0 && x < noSpriteZeroHitPixel {
 					p.SpriteZeroHitDot = int(x) + 1
 				}
 				if spriteAttributes&spriteAttributePriorityBit != 0 {

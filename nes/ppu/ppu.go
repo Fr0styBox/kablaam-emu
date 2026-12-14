@@ -29,7 +29,6 @@ const (
 	// The Dots of the events while rendering: V's moves (see scrollV),
 	// sprite evaluation, and the odd-frame skip. Coarse X also steps on
 	// every 8th Dot from 8 to 256.
-	lastDrawnPixel            = 255
 	yIncrementDot             = 256 // V moves down a pixel row
 	spriteEvaluationDot       = 256 // the next Scanline's sprites are found, where the hardware's evaluation ends
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
