@@ -70,15 +70,6 @@ const (
 	vramA12 = 0x1000 // V bit 12: A12 while the PPU isn't fetching (ADR 0005)
 )
 
-type Observer interface {
-	RegisterWritten(reg Register, v byte, scanline, dot int)
-	ScanlineDrawn(scanline int, v uint16, x byte)
-}
-
-func (p *PPU) Observe(o Observer) {
-	p.o = o
-}
-
 // PPU is the picture processing unit's state. The exported fields are state,
 // so Tooling can save and inspect them (ADR 0003). The zero PPU is the
 // power-on state: Scanline 0, Dot 0, vblank clear.
@@ -111,8 +102,8 @@ type PPU struct {
 	// (ADR 0003).
 	FrameBuffer [visibleScanlines][screenWidth]uint16
 
-	cart Cartridge // set by Connect
-	o    Observer
+	cart     Cartridge // set by Connect
+	observer Observer
 }
 
 // Connect attaches the cartridge the PPU reaches CHR and Mirroring through,
