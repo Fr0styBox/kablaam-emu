@@ -112,7 +112,7 @@ func (p *PPU) ReadRegister(reg Register) byte {
 // WriteRegister writes v to register reg. Writes to read-only $2002 are
 // ignored.
 func (p *PPU) WriteRegister(reg Register, v byte) {
-	p.reportRegisterWritten(reg, v, p.Scanline, p.Dot)
+	p.reportRegisterWritten(reg, v)
 	switch reg {
 	case CtrlRegister:
 		// Bits 0-1 also select the base nametable, which T keeps.

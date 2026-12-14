@@ -138,7 +138,7 @@ func (p *PPU) Advance(dots int) {
 		// The sprites go over the background, which tells them where it is
 		// opaque.
 		if p.Scanline < visibleScanlines && p.Dot == 0 {
-			p.reportScanlineDrawn(p.Scanline, p.V, p.X)
+			p.reportScanlineDrawn()
 			opaqueBackground := p.drawScanlineBackground()
 			p.drawScanlineSprites(opaqueBackground)
 		}
