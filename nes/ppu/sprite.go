@@ -65,54 +65,52 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 	colorEmphasis := p.colorEmphasis()
 	// The pixels a lower slot has already won, whether or not it drew there.
 	var pixelClaim [screenWidth]bool
-	for sprite := range maxSpritesPerScanline {
-		s := p.SecondaryOAM[sprite*bytesPerSprite:][:bytesPerSprite]
-		spriteY := s[spriteYPosByte]
+	for slot := range maxSpritesPerScanline {
+		sprite := p.secondaryOAMSprite(slot)
+
 		// An empty slot draws nothing: the hardware fetches tile $FF for
 		// it but loads a transparent pattern. No sprite at Y 255 is ever
 		// kept, so Y alone marks one.
-		if spriteY == spriteFiller {
+		if sprite.y == spriteFiller {
 			continue
 		}
 
-		spriteAttributes := s[spriteAttributeByte]
-		spriteTileIndex := s[spriteTileIndexByte]
-		spriteX := s[spriteXPosByte]
-		hFlipped := spriteAttributes&spriteAttributeHorizontalFlip != 0
-		vFlipped := spriteAttributes&spriteAttributeVerticalFlip != 0
+		hFlipped := sprite.attributes&spriteAttributeHorizontalFlip != 0
+		vFlipped := sprite.attributes&spriteAttributeVerticalFlip != 0
 
-		row := p.Scanline - int(spriteY) - spriteYOffset
+		row := p.Scanline - int(sprite.y) - spriteYOffset
 		if vFlipped {
 			row = height - 1 - row
 		}
 
 		// The pattern: an 8x8 sprite's from the table Ctrl bit 3 picks. An
 		// 8x16 sprite is a pair of tiles in the table its tile bit 0 picks,
-		// the even one on top and the odd one below it.
+		// the even one on top and the odd one below it. tileIndex is the
+		// tile fetched, which for 8x16 is not the sprite's own.
 		var baseAddr uint16
-
+		tileIndex := sprite.tileIndex
 		if height == singleTileSpriteHeight {
 			if p.Ctrl&ctrlSpriteTileSelect != 0 {
 				baseAddr = patternTableSize
 			}
 		} else {
-			if spriteTileIndex&spriteTileBit0 != 0 {
+			if tileIndex&spriteTileBit0 != 0 {
 				baseAddr = patternTableSize
 			}
-			spriteTileIndex = spriteTileIndex &^ spriteTileBit0
+			tileIndex = tileIndex &^ spriteTileBit0
 			if row >= singleTileSpriteHeight {
-				spriteTileIndex++
+				tileIndex++
 				row %= singleTileSpriteHeight
 			}
 		}
 
-		plane0Address := baseAddr | uint16(spriteTileIndex)<<bytesPerTileShift | uint16(row)
+		plane0Address := baseAddr | uint16(tileIndex)<<bytesPerTileShift | uint16(row)
 		plane0Data := p.read(plane0Address)
 
 		plane1Address := plane0Address + plane1Offset
 		plane1Data := p.read(plane1Address)
 
-		paletteID := spriteAttributes & spriteAttributePaletteBits
+		paletteID := sprite.attributes & spriteAttributePaletteBits
 
 		for pixel := range spriteWidth {
 			// In uint16, not byte, so a sprite near the right edge drops
@@ -120,7 +118,7 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// x walks left to right on screen whatever the flip, so the
 			// first hit found is the leftmost; a flip reads the pattern
 			// from the other end instead.
-			x := uint16(spriteX) + uint16(pixel)
+			x := uint16(sprite.x) + uint16(pixel)
 			if hFlipped {
 				pixel = spriteLastColumn - pixel
 			}
@@ -152,10 +150,10 @@ func (p *PPU) drawScanlineSprites(opaqueBackground [screenWidth]bool) {
 			// Pixel x goes out on Dot x+1, so that is where the hit is
 			// due. Only the first overlap counts.
 			if opaqueBackground[x] {
-				if p.SpriteZeroInRange && sprite == spriteZeroIndex && p.SpriteZeroHitDot == 0 && x < noSpriteZeroHitPixel {
+				if p.SpriteZeroInRange && slot == spriteZeroIndex && p.SpriteZeroHitDot == 0 && x < noSpriteZeroHitPixel {
 					p.SpriteZeroHitDot = int(x) + 1
 				}
-				if spriteAttributes&spriteAttributePriorityBit != 0 {
+				if sprite.attributes&spriteAttributePriorityBit != 0 {
 					continue
 				}
 			}
@@ -219,4 +217,43 @@ func (p *PPU) evaluateSprites() {
 			slot++
 		}
 	}
+}
+
+// spriteReportsA12 reports whether the Dot about to run is in a sprite
+// fetch group whose pattern table is $1000, so that its 4th Dot raises A12
+// (ADR 0005). 8x8 sprites all use the table Ctrl bit 3 picks. An 8x16
+// group uses tile bit 0 of the sprite in its slot, read live, so it sees
+// what Dot 256 evaluated, or on the pre-render line what Scanline 239 left.
+// An empty slot holds tile $FF, so its group fetches from $1000, as the
+// hardware's does.
+func (p *PPU) spriteReportsA12() bool {
+	if !p.inSpriteGroup() {
+		return false
+	}
+	if p.spriteHeight() == singleTileSpriteHeight {
+		return p.Ctrl&ctrlSpriteTileSelect != 0
+	}
+	// Group n, from 0, is Dots 257+8n to 264+8n, and fetches slot n.
+	fetchSlot := (p.Dot - spriteGroupRangeStart) / pixelsPerTile
+	sprite := p.secondaryOAMSprite(fetchSlot)
+	return sprite.tileIndex&spriteTileBit0 != 0
+}
+
+// spriteOAMData is one sprite's 4 bytes, unpacked from OAM's layout.
+type spriteOAMData struct {
+	y          byte
+	tileIndex  byte
+	attributes byte
+	x          byte
+}
+
+// secondaryOAMSprite returns the sprite in SecondaryOAM slot slot, 0-7. An
+// empty slot gives $FF in every field.
+func (p *PPU) secondaryOAMSprite(slot int) spriteOAMData {
+	s := p.SecondaryOAM[slot*bytesPerSprite:][:bytesPerSprite]
+	spriteY := s[spriteYPosByte]
+	spriteAttributes := s[spriteAttributeByte]
+	spriteTileIndex := s[spriteTileIndexByte]
+	spriteX := s[spriteXPosByte]
+	return spriteOAMData{y: spriteY, tileIndex: spriteTileIndex, attributes: spriteAttributes, x: spriteX}
 }

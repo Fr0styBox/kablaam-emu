@@ -27,21 +27,24 @@ const (
 	visibleScanlines = 240 // the Scanlines drawn, and FrameBuffer's rows
 
 	// The Dots of the events while rendering: V's moves (see scrollV),
-	// sprite evaluation, and the odd-frame skip. Coarse X also steps on
-	// every 8th Dot from 8 to 256.
+	// sprite evaluation, the sprite fetches, and the odd-frame skip. Coarse
+	// X also steps on every 8th Dot from 8 to 256.
 	yIncrementDot             = 256 // V moves down a pixel row
 	spriteEvaluationDot       = 256 // the next Scanline's sprites are found, where the hardware's evaluation ends
 	horizontalCopyDot         = 257 // T's horizontal bits go back into V, for the next line
 	verticalCopyRangeStart    = 280 // the pre-render line's Dots 280-304 copy T's vertical bits into V, for the next Frame
 	verticalCopyRangeEnd      = 304
+	spriteGroupRangeStart     = 257 // Dots 257-320 fetch the next line's sprites, one 8-Dot group per SecondaryOAM slot
+	spriteGroupRangeEnd       = 320
 	prefetchRangeStart        = 321 // Dots 321-336 fetch the next line's first two tiles
 	prefetchRangeEnd          = 336
 	oddFrameLastDotBeforeSkip = 338 // on the pre-render line of an odd Frame, the PPU goes from this Dot straight to 340, skipping 339
 
 	// Where a Dot falls in its 8-Dot fetch group, as Dot % 8: each group
-	// fetches one tile, Dots 1-8, 9-16, and so on. A12 takes the group's
-	// pattern table on its 4th Dot and goes low on its 8th, where coarse X
-	// also steps (ADR 0005).
+	// fetches one tile, Dots 1-8, 9-16, and so on, and the sprite groups
+	// from Dot 257 keep the same alignment. A12 takes the group's pattern
+	// table on its 4th Dot and goes low on its 8th, where a background
+	// group's coarse X also steps (ADR 0005).
 	tileGroup4thDot = 4
 	tileGroup8thDot = 0
 )
@@ -210,7 +213,7 @@ func (p *PPU) scrollV() {
 
 	// Coarse X steps after each tile fetch: this line's tiles end on Dots
 	// 8-256, the next line's first two on Dots 328 and 336.
-	if p.inFetchGroup() {
+	if p.inBackgroundGroup() {
 		if p.Dot%pixelsPerTile == tileGroup8thDot {
 			p.incrementCoarseX()
 		}
@@ -228,11 +231,18 @@ func (p *PPU) scrollV() {
 	}
 }
 
-// inFetchGroup reports whether the Dot about to run is in one of the
+// inBackgroundGroup reports whether the Dot about to run is in one of the
 // background's fetch groups: the line's 32 tiles at Dots 1-256, or the next
 // line's first two at Dots 321-336.
-func (p *PPU) inFetchGroup() bool {
+func (p *PPU) inBackgroundGroup() bool {
 	return (p.Dot > 0 && p.Dot <= yIncrementDot) || (p.Dot >= prefetchRangeStart && p.Dot <= prefetchRangeEnd)
+}
+
+// inSpriteGroup reports whether the Dot about to run is in one of the
+// sprites' fetch groups, Dots 257-320: one for each SecondaryOAM slot, which
+// the hardware fetches even when the slot is empty or the sprites are hidden.
+func (p *PPU) inSpriteGroup() bool {
+	return p.Dot >= spriteGroupRangeStart && p.Dot <= spriteGroupRangeEnd
 }
 
 // isFetching reports whether the PPU is fetching tiles: rendering is on, and
@@ -300,24 +310,23 @@ func (p *PPU) checkA12() {
 	}
 
 	if p.isFetching() {
-		// Each group raises A12 on its 4th Dot when the background's
-		// pattern table is $1000, and drops it on its 8th. A $2000 write
-		// between the two can't strand it high: the 8th Dot drops it
-		// whatever Ctrl says.
-		if p.inFetchGroup() {
-			switch p.Dot % pixelsPerTile {
-			case tileGroup8thDot:
-				p.setA12(false)
-			case tileGroup4thDot:
-				if p.Ctrl&ctrlBackgroundTileSelect != 0 {
-					p.setA12(true)
-				}
-			}
-		}
-		// The fetches take A12 over from V on the pre-render line, and its
-		// Dot 0 is between groups, where they hold it low.
-		if p.Scanline == preRenderLine && p.Dot == 0 {
+		// Each group raises A12 on its 4th Dot when its pattern table is
+		// $1000: the background's, or for a sprite group the one its slot's
+		// sprite uses (see spriteReportsA12). It drops A12 on its 8th. A
+		// $2000 write between the two can't strand it high: the 8th Dot
+		// drops it whatever Ctrl says.
+		//
+		// Dot 0 is a multiple of 8 too, and falls between groups, where
+		// the fetches hold A12 low. That is where they take it over from V
+		// on the pre-render line; on the other fetching lines it is
+		// already low there, and this is no change.
+		switch p.Dot % pixelsPerTile {
+		case tileGroup8thDot:
 			p.setA12(false)
+		case tileGroup4thDot:
+			if (p.inBackgroundGroup() && p.Ctrl&ctrlBackgroundTileSelect != 0) || p.spriteReportsA12() {
+				p.setA12(true)
+			}
 		}
 	}
 }
