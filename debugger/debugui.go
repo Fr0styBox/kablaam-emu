@@ -88,7 +88,7 @@ func (d *Debugger) DrawRuler(screen *ebiten.Image, console *nes.Console, gutter 
 // grid follows the scroll each Scanline was drawn with, as Run's Steps
 // recorded it. Call it from the Frontend's Draw, in the Debugger view only.
 func (d *Debugger) DrawGrid(screen, picture *ebiten.Image, at image.Point, scale int, alpha float32) {
-	d.grid.draw(screen, picture, &d.Run, d.Grid, at, scale, alpha)
+	d.grid.draw(screen, picture, d.Run.TileGrid(), d.Grid, at, scale, alpha)
 }
 
 // Update lays out the panels from console's state in trays. The panels only

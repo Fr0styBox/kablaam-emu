@@ -121,8 +121,8 @@ type gridView struct {
 
 // draw draws grid over picture, which is already on screen at scale with its
 // top-left corner at at, faded by alpha, from 0 (unseen) to 1. The tile grid
-// follows the scroll run's record holds for each Scanline.
-func (v *gridView) draw(screen, picture *ebiten.Image, run *RunControl, grid Grid, at image.Point, scale int, alpha float32) {
+// follows the scroll tiles holds for each Scanline.
+func (v *gridView) draw(screen, picture *ebiten.Image, tiles *TileGrid, grid Grid, at image.Point, scale int, alpha float32) {
 	if grid == GridOff || alpha <= 0 {
 		return
 	}
@@ -154,7 +154,7 @@ func (v *gridView) draw(screen, picture *ebiten.Image, run *RunControl, grid Gri
 		v.scaledMask = ebiten.NewImage(size.X, size.Y)
 	}
 	if grid.tiles() {
-		fillTileEdgeMask(v.maskPix, run)
+		fillTileEdgeMask(v.maskPix, tiles)
 		v.mask.WritePixels(v.maskPix)
 		v.scaledMask.Clear()
 		v.scaledMask.DrawImage(v.mask, &op)

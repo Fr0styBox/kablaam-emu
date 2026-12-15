@@ -86,13 +86,17 @@ type RunControl struct {
 	reason      Reason
 	toFrame     uint64 // the Frame RunToFrame runs to, while running; 0 means none, since Frame 0 is never ahead
 	breakpoints map[uint16]bool
-	err         error        // the CPU's error that stopped emulation
-	ruler       Ruler        // what the Steps did, for the raster ruler
-	scroll      scrollRecord // the scroll each visible Scanline was last drawn with, for the tile grid
+	err         error    // the CPU's error that stopped emulation
+	ruler       Ruler    // what the Steps did, for the raster ruler
+	tileGrid    TileGrid // the scroll each visible Scanline was last drawn with, for the tile grid
 }
 
 // Ruler returns the raster ruler's record of what run control's Steps did.
 func (r *RunControl) Ruler() *Ruler { return &r.ruler }
+
+// TileGrid returns the tile grid's record of the scroll each visible
+// Scanline was last drawn with.
+func (r *RunControl) TileGrid() *TileGrid { return &r.tileGrid }
 
 // State returns whether the Console is running, paused or stopped.
 func (r *RunControl) State() State { return r.state }
@@ -252,7 +256,7 @@ func (r *RunControl) step(c *nes.Console, done func() bool) {
 // replaced PPU doesn't keep (ADR 0009), so a PPU replaced since the last
 // run, as by loading a Save state, gets it back.
 func (r *RunControl) run(c *nes.Console, done func() bool) bool {
-	c.PPU.Observe(runObserver{r})
+	c.PPU.Observe(runObserver{&r.ruler, &r.tileGrid, &c.PPU})
 	for {
 		r.ruler.before(c)
 		if _, err := c.Step(); err != nil {
@@ -292,15 +296,22 @@ func (r *RunControl) pause(reason Reason) {
 // (ADR 0009). It tells the Ruler of the register writes a Step makes, and
 // records the scroll each visible Scanline is drawn with for the tile grid.
 type runObserver struct {
-	run *RunControl
+	ruler    *Ruler
+	tileGrid *TileGrid
+	ppu      *ppu.PPU // the PPU it is attached to, whose Mask says whether the background is drawn
 }
 
 // RegisterWritten records the write on the Scanline it takes effect on.
 func (o runObserver) RegisterWritten(reg ppu.Register, _ byte, scanline, _ int) {
-	o.run.ruler.write(reg, scanline)
+	o.ruler.write(reg, scanline)
 }
 
-// ScanlineDrawn records the V and fine X scanline is drawn with.
+// ScanlineDrawn records the V and fine X scanline is drawn with, and
+// whether its background is drawn at all.
 func (o runObserver) ScanlineDrawn(scanline int, v uint16, x byte) {
-	o.run.scroll[scanline] = drawnScroll{drawn: true, v: v, x: x}
+	o.tileGrid.drawn(scanline, v, x, o.ppu.Mask&maskBackground != 0)
 }
+
+// maskBackground is Mask's bit 3, set while the PPU draws the background.
+// It mirrors the PPU's own constant, which the PPU doesn't export.
+const maskBackground = 0x08

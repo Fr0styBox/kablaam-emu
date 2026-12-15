@@ -10,6 +10,6 @@ func CompileGridShader() (*ebiten.Shader, error) { return newGridShader() }
 // grid overlay's shader reads it: RGBA, a Dot to a pixel.
 func TileEdgeMask(r *RunControl) []byte {
 	pix := make([]byte, tileEdgeMaskBytes)
-	fillTileEdgeMask(pix, r)
+	fillTileEdgeMask(pix, r.TileGrid())
 	return pix
 }

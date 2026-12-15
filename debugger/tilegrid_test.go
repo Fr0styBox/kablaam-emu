@@ -4,27 +4,39 @@ import (
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/internal/palette"
 	"github.com/seanscott00/kablaam-emu/nes"
 )
+
+// tileEdgesRow is a test row checking the tile grid's edges on one Scanline.
+type tileEdgesRow struct {
+	name     string
+	scanline int
+	want     debugger.TileEdges
+}
+
+// checkTileEdges runs each row as a subtest against g.
+func checkTileEdges(t *testing.T, g *debugger.TileGrid, rows []tileEdgesRow) {
+	t.Helper()
+	for _, tt := range rows {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := g.Edges(tt.scanline); got != tt.want {
+				t.Errorf("Edges(%d) = %+v, want %+v", tt.scanline, got, tt.want)
+			}
+		})
+	}
+}
 
 func TestTileEdgesBeforeAnyScanlineIsDrawn(t *testing.T) {
 	// With no Scanline reported yet, the grid is the screen's own: lines
 	// after every 8th Dot across, and under every 8th Scanline.
 	var r debugger.RunControl
-	tests := []struct {
-		scanline int
-		want     debugger.TileEdges
-	}{
-		{0, debugger.TileEdges{FineX: 0, LastRow: false}},
-		{7, debugger.TileEdges{FineX: 0, LastRow: true}},
-		{8, debugger.TileEdges{FineX: 0, LastRow: false}},
-		{239, debugger.TileEdges{FineX: 0, LastRow: true}},
-	}
-	for _, tt := range tests {
-		if got := r.TileEdges(tt.scanline); got != tt.want {
-			t.Errorf("TileEdges(%d) = %+v, want %+v", tt.scanline, got, tt.want)
-		}
-	}
+	checkTileEdges(t, r.TileGrid(), []tileEdgesRow{
+		{"the first Scanline is inside a tile", 0, debugger.TileEdges{FineX: 0, LastRow: false}},
+		{"the 8th Scanline is a last row", 7, debugger.TileEdges{FineX: 0, LastRow: true}},
+		{"the 9th Scanline starts the next row of tiles", 8, debugger.TileEdges{FineX: 0, LastRow: false}},
+		{"the picture's last Scanline is a last row", 239, debugger.TileEdges{FineX: 0, LastRow: true}},
+	})
 }
 
 func TestTileEdgesFollowTheScroll(t *testing.T) {
@@ -36,21 +48,13 @@ func TestTileEdgesFollowTheScroll(t *testing.T) {
 	r.RunFrame(c) // Frame 0 is drawn as power-on left it
 	r.RunFrame(c) // Frame 1 is drawn scrolled; Frame 2's Scanline 0 too
 
-	tests := []struct {
-		scanline int
-		want     debugger.TileEdges
-	}{
-		{0, debugger.TileEdges{FineX: 3, LastRow: false}},
-		{2, debugger.TileEdges{FineX: 3, LastRow: true}},
-		{7, debugger.TileEdges{FineX: 3, LastRow: false}},
-		{10, debugger.TileEdges{FineX: 3, LastRow: true}},
-		{239, debugger.TileEdges{FineX: 3, LastRow: false}},
-	}
-	for _, tt := range tests {
-		if got := r.TileEdges(tt.scanline); got != tt.want {
-			t.Errorf("TileEdges(%d) = %+v, want %+v", tt.scanline, got, tt.want)
-		}
-	}
+	checkTileEdges(t, r.TileGrid(), []tileEdgesRow{
+		{"the first Scanline shows row 5", 0, debugger.TileEdges{FineX: 3, LastRow: false}},
+		{"row 7 is on Scanline 2", 2, debugger.TileEdges{FineX: 3, LastRow: true}},
+		{"the screen's own last row isn't the tiles'", 7, debugger.TileEdges{FineX: 3, LastRow: false}},
+		{"8 Scanlines on is a last row again", 10, debugger.TileEdges{FineX: 3, LastRow: true}},
+		{"the picture's last Scanline", 239, debugger.TileEdges{FineX: 3, LastRow: false}},
+	})
 }
 
 func TestTileEdgesSplitScreen(t *testing.T) {
@@ -71,20 +75,40 @@ func TestTileEdgesSplitScreen(t *testing.T) {
 	}
 
 	tests := []struct {
+		name     string
 		scanline int
 		want     byte // FineX
 	}{
-		{100, 3},
-		{101, 6},
-		{200, 6}, // the beam's own Scanline, drawn as its Dot 0 ran
-		{201, 3}, // last Frame's
-		{239, 3},
+		{"the last Scanline before the change", 100, 3},
+		{"the first Scanline after it", 101, 6},
+		{"the beam's own Scanline, drawn as its Dot 0 ran", 200, 6},
+		{"last Frame's, below the beam", 201, 3},
+		{"last Frame's last Scanline", 239, 3},
 	}
 	for _, tt := range tests {
-		if got := r.TileEdges(tt.scanline).FineX; got != tt.want {
-			t.Errorf("TileEdges(%d).FineX = %d, want %d", tt.scanline, got, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			if got := r.TileGrid().Edges(tt.scanline).FineX; got != tt.want {
+				t.Errorf("Edges(%d).FineX = %d, want %d", tt.scanline, got, tt.want)
+			}
+		})
 	}
+}
+
+func TestTileEdgesWithTheBackgroundOff(t *testing.T) {
+	// With the background off the picture is the backdrop, and V stands
+	// still if sprites are off too: there are no tiles to mark, so the grid
+	// is the screen's own, whatever scroll V was left holding.
+	c := newConsole(t, nil)
+	c.PPU.V = 0x7000 // fine Y 7, which would make every Scanline a last row
+	c.PPU.X = 3
+	var r debugger.RunControl
+	r.RunFrame(c)
+	r.RunFrame(c)
+
+	checkTileEdges(t, r.TileGrid(), []tileEdgesRow{
+		{"the first Scanline is inside a tile", 0, debugger.TileEdges{FineX: 0, LastRow: false}},
+		{"the 8th Scanline is a last row", 7, debugger.TileEdges{FineX: 0, LastRow: true}},
+	})
 }
 
 // scrollTo scrolls c's background fineX Dots right and fineY down, as two
@@ -92,9 +116,12 @@ func TestTileEdgesSplitScreen(t *testing.T) {
 // copies the scroll into V. The fine X takes effect at once; the fine Y
 // waits for the pre-render Scanline.
 func scrollTo(c *nes.Console, fineX, fineY byte) {
-	const backgroundOn = 0x0A // background on, left column shown
+	const (
+		backgroundOn = 0x0A // background on, left column shown
+		tFineYShift  = 12   // T keeps its fine Y in bits 12-14
+	)
 	c.PPU.X = fineX
-	c.PPU.T = uint16(fineY) << 12 // T's fine Y is bits 12-14
+	c.PPU.T = uint16(fineY) << tFineYShift
 	c.PPU.Mask = backgroundOn
 }
 
@@ -126,10 +153,12 @@ func TestTileEdgeMask(t *testing.T) {
 		{"scrolled, the corner", scrolled, 12, 10, true, true},
 	}
 	for _, tt := range tests {
-		i := 4 * (tt.y*256 + tt.x) // RGBA, 256 Dots to a row
-		col, row := tt.mask[i] != 0, tt.mask[i+1] != 0
-		if col != tt.wantCol || row != tt.wantRow {
-			t.Errorf("%s: Dot (%d, %d) column, row = %t, %t, want %t, %t", tt.name, tt.x, tt.y, col, row, tt.wantCol, tt.wantRow)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			i := 4 * (tt.y*palette.Width + tt.x) // RGBA
+			col, row := tt.mask[i] != 0, tt.mask[i+1] != 0
+			if col != tt.wantCol || row != tt.wantRow {
+				t.Errorf("Dot (%d, %d) column, row = %t, %t, want %t, %t", tt.x, tt.y, col, row, tt.wantCol, tt.wantRow)
+			}
+		})
 	}
 }
