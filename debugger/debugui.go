@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // ToggleKey opens and shuts the Debugger's trays.
@@ -61,10 +62,11 @@ type Debugger struct {
 	Grid Grid
 
 	ui         debugui.DebugUI
-	runToFrame int         // the Run panel's Frame field
-	memory     memoryViews // the bottom tray, which keeps its images from tick to tick
-	ruler      rulerView   // the raster ruler, which keeps its image from tick to tick
-	grid       gridView    // the grid overlay, which keeps its shader and image from tick to tick
+	runToFrame int          // the Run panel's Frame field
+	memory     memoryViews  // the bottom tray, which keeps its images from tick to tick
+	ruler      rulerView    // the raster ruler, which keeps its image from tick to tick
+	grid       gridView     // the grid overlay, which keeps its shader and image from tick to tick
+	sprites    spritesPanel // the Sprites (OAM) panel, which keeps its selection and image from tick to tick
 }
 
 // DrawRuler draws the raster ruler from console's state, at the top of
@@ -132,7 +134,7 @@ func (d *Debugger) layoutTrays(ctx *debugui.Context, console *nes.Console, trays
 		ctx.Header("Palette", true, func() {
 			swatchGrid(ctx, Swatches(&console.PPU))
 		})
-		textSection(ctx, "OAM", OAMRows(&console.PPU))
+		d.sprites.layout(ctx, &console.PPU)
 	})
 }
 
@@ -370,6 +372,78 @@ func strokeRect(screen *ebiten.Image, r, clip image.Rectangle, c color.RGBA) {
 	}
 }
 
+// The Sprites (OAM) panel's previews: spritesPerRow to a row, in sheet
+// cells tall enough for an 8x16 sprite, so a change to Ctrl bit 5 never
+// changes the sheet's size.
+const (
+	spritesPerRow   = 16
+	spriteRows      = spriteCount / spritesPerRow
+	sheetCellHeight = 2 * tileSize
+)
+
+// spritesPanel is the Sprites (OAM) panel: all 64 sprites drawn as the PPU
+// draws them, each a button that selects it, and the selected sprite's
+// fields.
+type spritesPanel struct {
+	selected int
+	sheet    view                         // every sprite at 1x, one to a sheet cell
+	cells    [spriteCount]image.Rectangle // each sprite's button, from the last layout
+}
+
+// layout draws the previews from p, and lays out the panel for the next
+// Draw. Like the Run panel's buttons, a click selects as it is laid out,
+// so the outline and fields show the new sprite from the next tick.
+func (s *spritesPanel) layout(ctx *debugui.Context, p *ppu.PPU) {
+	pixels := s.sheet.canvas(spritesPerRow*SpriteWidth, spriteRows*sheetCellHeight)
+	clear(pixels.Pix) // an 8x8 sprite leaves the bottom of its cell as it was
+	for sprite := range spriteCount {
+		DrawSprite(pixels, p, sprite, sheetCell(sprite).Min)
+	}
+	height := SpriteHeight(p)
+
+	ctx.IDScope("Sprites", func() {
+		ctx.Header("Sprites (OAM)", true, func() {
+			widths := make([]int, spritesPerRow)
+			for i := range widths {
+				widths[i] = SpriteWidth * SpritesScale
+			}
+			ctx.SetGridLayout(widths, []int{height * SpritesScale})
+			ctx.Loop(spriteCount, func(sprite int) {
+				ctx.GridCell(func(bounds image.Rectangle) {
+					s.cells[sprite] = bounds
+					ctx.SetGridLayout([]int{-1}, []int{-1})
+					ctx.Button("").On(func() { s.selected = sprite })
+				})
+			})
+
+			// The previews go over the buttons, so they draw after them.
+			// DrawOnlyWidget takes a cell of its own: a thin one.
+			ctx.SetGridLayout([]int{1}, []int{1})
+			ctx.DrawOnlyWidget(func(screen *ebiten.Image) {
+				for sprite, cell := range s.cells {
+					part := sheetCell(sprite)
+					part.Max.Y = part.Min.Y + height
+					s.sheet.drawPart(screen, part, cell.Min, SpritesScale)
+				}
+				selected := s.cells[s.selected]
+				strokeRect(screen, selected, selected, outlineLight)
+				strokeRect(screen, selected.Inset(1), selected, outlineDark)
+			})
+
+			ctx.SetGridLayout(nil, nil)
+			for _, line := range SpriteLines(p, s.selected) {
+				ctx.Text(line)
+			}
+		})
+	})
+}
+
+// sheetCell is where sprite sits in the Sprites panel's sheet.
+func sheetCell(sprite int) image.Rectangle {
+	at := image.Pt(sprite%spritesPerRow*SpriteWidth, sprite/spritesPerRow*sheetCellHeight)
+	return image.Rectangle{at, at.Add(image.Pt(SpriteWidth, sheetCellHeight))}
+}
+
 // view is one of the tray's pictures. Update draws it into pixels on the
 // CPU, and the Draw after uploads pixels to texture, the GPU's copy. Both
 // are made once and reused, so a tick allocates no images.
@@ -394,6 +468,15 @@ func (v *view) draw(screen *ebiten.Image, at image.Point, scale float64) {
 	if v.pixels == nil {
 		return
 	}
+	v.drawPart(screen, v.pixels.Rect, at, scale)
+}
+
+// drawPart draws part of the view onto screen at scale, part's top-left
+// corner at at.
+func (v *view) drawPart(screen *ebiten.Image, part image.Rectangle, at image.Point, scale float64) {
+	if v.pixels == nil {
+		return
+	}
 	if v.texture == nil {
 		v.texture = ebiten.NewImage(v.pixels.Rect.Dx(), v.pixels.Rect.Dy())
 	}
@@ -404,5 +487,5 @@ func (v *view) draw(screen *ebiten.Image, at image.Point, scale float64) {
 	var op ebiten.DrawImageOptions
 	op.GeoM.Scale(scale, scale) // the default filter is nearest, so pixels stay sharp
 	op.GeoM.Translate(float64(at.X), float64(at.Y))
-	screen.DrawImage(v.texture, &op)
+	screen.DrawImage(v.texture.SubImage(part).(*ebiten.Image), &op)
 }
