@@ -75,3 +75,72 @@ func TestFrameCounterWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestFrameSequencer(t *testing.T) {
+	tests := []stateTest{
+		{
+			// The written $80 waits for the restart: until then the 4-step
+			// sequence goes on counting.
+			name:  "two cycles with a restart 3 away run the old sequence",
+			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 1000},
+			run:   func(a *apu.APU) { a.Advance(2) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 1
+				a.FrameCycle = 1002
+			},
+		},
+		{
+			name:  "three cycles with a restart 3 away and FrameCounter $80 restart in 5-step mode at FrameCycle 0",
+			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 1000},
+			run:   func(a *apu.APU) { a.Advance(3) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 0
+				a.FrameCycle = 0
+				a.FiveStep = true
+			},
+		},
+		{
+			name:  "four cycles with a restart 3 away and FrameCounter $00 end at FrameCycle 1 in 4-step mode",
+			start: apu.APU{FiveStep: true, FrameRestartDelay: 3, FrameCycle: 1000},
+			run:   func(a *apu.APU) { a.Advance(4) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 0
+				a.FrameCycle = 1
+				a.FiveStep = false
+			},
+		},
+		{
+			// From FrameCycle 29829 a 4-step wrap would also reach 0, and
+			// set the flag; a restart doesn't.
+			name:  "a restart with the IRQ enabled leaves FrameIRQ clear",
+			start: apu.APU{FrameRestartDelay: 1, FrameCycle: 29829},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 0
+				a.FrameCycle = 0
+			},
+		},
+		{
+			// 29829 is where a 4-step sequence wraps.
+			name:  "5-step mode runs from FrameCycle 29829 to 29830",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29829},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 29830 },
+		},
+		{
+			name:  "5-step mode wraps from FrameCycle 37281 to 0",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 0 },
+		},
+		{
+			name:  "two cycles from FrameCycle 37281 in 5-step mode end at 1, leaving FrameIRQ clear",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281},
+			run:   func(a *apu.APU) { a.Advance(2) },
+			want:  func(a *apu.APU) { a.FrameCycle = 1 },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
