@@ -144,3 +144,140 @@ func TestFrameSequencer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestFrameIRQ(t *testing.T) {
+	tests := []stateTest{
+		{
+			name:  "one cycle from FrameCycle 29826 leaves FrameIRQ clear",
+			start: apu.APU{FrameCycle: 29826},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 29827 },
+		},
+		{
+			name:  "one cycle from FrameCycle 29827 sets FrameIRQ",
+			start: apu.APU{FrameCycle: 29827},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29828
+				a.FrameIRQ = true
+			},
+		},
+		{
+			// As after a $4015 read cleared the flag on 29828.
+			name:  "one cycle from FrameCycle 29828 with FrameIRQ clear sets it",
+			start: apu.APU{FrameCycle: 29828},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29829
+				a.FrameIRQ = true
+			},
+		},
+		{
+			name:  "one cycle from FrameCycle 29829 with FrameIRQ clear sets it and wraps to 0",
+			start: apu.APU{FrameCycle: 29829},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 0
+				a.FrameIRQ = true
+			},
+		},
+		{
+			name:  "one cycle from FrameCycle 0 with FrameIRQ clear leaves it clear",
+			start: apu.APU{FrameCycle: 0},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 1 },
+		},
+		{
+			// One call across the whole range and past the wrap, as a long
+			// instruction or a DMA stall makes.
+			name:  "seven cycles from FrameCycle 29825 set FrameIRQ and end at 2",
+			start: apu.APU{FrameCycle: 29825},
+			run:   func(a *apu.APU) { a.Advance(7) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 2
+				a.FrameIRQ = true
+			},
+		},
+		{
+			name:  "FrameCounter $40 leaves FrameIRQ clear across 29827-29829",
+			start: apu.APU{FrameCounter: 0x40, FrameCycle: 29827},
+			run:   func(a *apu.APU) { a.Advance(3) },
+			want:  func(a *apu.APU) { a.FrameCycle = 0 },
+		},
+		{
+			name:  "5-step mode leaves FrameIRQ clear across 29826-29833",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29826},
+			run:   func(a *apu.APU) { a.Advance(8) },
+			want:  func(a *apu.APU) { a.FrameCycle = 29834 },
+		},
+		{
+			// Only a $4015 read or the inhibit bit clears the flag.
+			name:  "FrameIRQ stays set through 7457 cycles from FrameCycle 0",
+			start: apu.APU{FrameCycle: 0, FrameIRQ: true},
+			run:   func(a *apu.APU) { a.Advance(7457) },
+			want:  func(a *apu.APU) { a.FrameCycle = 7457 },
+		},
+		{
+			// The written $80 waits for the restart, so the 4-step sequence
+			// still ends as usual.
+			name:  "the old 4-step sequence sets FrameIRQ while a restart is pending",
+			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 29827},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 2
+				a.FrameCycle = 29828
+				a.FrameIRQ = true
+			},
+		},
+		{
+			name:  "a pending $00 write leaves the old sequence setting FrameIRQ",
+			start: apu.APU{FrameRestartDelay: 3, FrameCycle: 29827},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 2
+				a.FrameCycle = 29828
+				a.FrameIRQ = true
+			},
+		},
+		{
+			// The inhibit bit acts from the write on, without waiting for the
+			// restart.
+			name:  "a pending $C0 write leaves FrameIRQ clear across 29827-29829",
+			start: apu.APU{FrameCounter: 0xC0, FrameRestartDelay: 3, FrameCycle: 29827},
+			run:   func(a *apu.APU) { a.Advance(3) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 0
+				a.FrameCycle = 0
+				a.FiveStep = true
+			},
+		},
+		{
+			// apu_test 4-jitter and 6-irq_flag_timing: a read 29830 cycles
+			// after the write sees the flag clear, one 29831 after sees it
+			// set. The old sequence, at 20000, would end sooner without the
+			// restart.
+			name:  "29830 cycles after writing $00 leave FrameIRQ clear",
+			start: apu.APU{FrameCycle: 20000},
+			run: func(a *apu.APU) {
+				a.WriteRegister(apu.FrameCounterRegister, 0x00)
+				a.Advance(29830)
+			},
+			want: func(a *apu.APU) { a.FrameCycle = 29827 },
+		},
+		{
+			name:  "29831 cycles after writing $00 set FrameIRQ",
+			start: apu.APU{FrameCycle: 20000},
+			run: func(a *apu.APU) {
+				a.WriteRegister(apu.FrameCounterRegister, 0x00)
+				a.Advance(29831)
+			},
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29828
+				a.FrameIRQ = true
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}

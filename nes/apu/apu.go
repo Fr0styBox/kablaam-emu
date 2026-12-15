@@ -9,8 +9,10 @@ const (
 	frameCounterFiveStep   = 0x80
 )
 const (
-	writeToRestartDelay = 3
-	fiveStepModeCycles  = 37282
+	writeToRestartDelay   = 3
+	fiveStepModeEndCycle  = 37281
+	frameIRQSetRangeStart = 29828
+	frameIRQSetRangeEnd   = 29829
 )
 
 type APU struct {
@@ -23,15 +25,22 @@ type APU struct {
 
 func (a *APU) Advance(cycles int) {
 	for range cycles {
-		a.FrameCycle++
-		if a.FrameCycle == fiveStepModeCycles && a.FiveStep {
-			a.FrameCycle = 0
-		}
 		if a.FrameRestartDelay > 0 {
 			a.FrameRestartDelay--
 			if a.FrameRestartDelay == 0 {
 				a.FrameCycle = 0
 				a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
+				continue
+			}
+		}
+		if (a.FrameCycle == frameIRQSetRangeEnd && !a.FiveStep) || (a.FrameCycle == fiveStepModeEndCycle && a.FiveStep) {
+			a.FrameCycle = 0
+		} else {
+			a.FrameCycle++
+		}
+		if !a.FiveStep && a.FrameCounter&frameCounterIRQInhibit == 0 {
+			if a.FrameCycle == 0 || a.FrameCycle == frameIRQSetRangeStart || a.FrameCycle == frameIRQSetRangeEnd {
+				a.FrameIRQ = true
 			}
 		}
 	}
