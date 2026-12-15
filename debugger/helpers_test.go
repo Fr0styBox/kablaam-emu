@@ -17,6 +17,16 @@ var (
 	// oamDMA is LDA #$00 at $8000, STA $4014 at $8002, which copies page 0
 	// into OAM, and JMP $8005 at $8005.
 	oamDMA = []byte{0xA9, 0x00, 0x8D, 0x14, 0x40, 0x4C, 0x05, 0x80}
+	// registerWrites is LDA #$00 at $8000, then STA $2001, STA $2001 and
+	// STA $2005, then JMP $800B: three PPU register writes, all on
+	// Scanline 0.
+	registerWrites = []byte{
+		0xA9, 0x00,
+		0x8D, 0x01, 0x20,
+		0x8D, 0x01, 0x20,
+		0x8D, 0x05, 0x20,
+		0x4C, 0x0B, 0x80,
+	}
 	// nmiLoop is LDA #$80 at $8000 and STA $2000 at $8002, which turn on the
 	// NMI at vblank, then JMP $8005 at $8005. Its NMI handler at nmiHandler
 	// is RTI. A slice literal can key an element by its index, as

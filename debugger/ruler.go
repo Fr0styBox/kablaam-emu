@@ -3,6 +3,7 @@ package debugger
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/internal/palette"
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // scanlinesPerFrame is how many Scanlines the PPU runs each Frame: the 240
@@ -36,11 +38,16 @@ func RulerRow(scale, scanline int) image.Rectangle {
 }
 
 // The ruler's marks, in window pixels from its left edge. A breakpoint tick
-// sits in the CPU's lane at the left; the beam runs across the whole strip
-// and ends in a point at the picture.
+// sits in the CPU's lane at the left, then the PPU's two lanes: register
+// writes, and a narrower one for sprite 0 hits. The beam runs across the
+// whole strip and ends in a point at the picture.
 const (
 	ch1LaneX       = 2  // where the CPU's lane starts
 	ch1LaneWidth   = 6  // how wide a tick in it is
+	writeLaneX     = 10 // where the PPU's register write lane starts
+	writeLaneWidth = 5  // how wide a tick in it is
+	hitLaneX       = 17 // where the PPU's sprite 0 hit lane starts
+	hitLaneWidth   = 4  // how wide a tick in it is
 	beamPoint      = 6  // how long the beam's point is
 	nmiLabelX      = 3  // where the NMI label starts; it is 18 pixels wide
 	nmiLabelHeight = 16 // how tall ebitenutil's debug font draws it
@@ -58,8 +65,8 @@ type rulerView struct {
 // from 0 (unseen) to 1.
 //
 // The NMI label goes first and the ticks last: the label is taller than a
-// row and crosses the CPU's lane, and run control marks a breakpoint hit on
-// the beam's own Scanline, so the tick must go over both.
+// row and crosses the lanes, and a tick can land on the beam's own
+// Scanline, so the ticks must go over both.
 func (v *rulerView) draw(screen *ebiten.Image, ruler *Ruler, beam int, at image.Point, scale int, alpha float32) {
 	height := rulerHeight(scale)
 	if v.image == nil || v.image.Bounds().Dy() != height {
@@ -83,9 +90,19 @@ func (v *rulerView) draw(screen *ebiten.Image, ruler *Ruler, beam int, at image.
 	drawBeam(img, RulerRow(scale, beam))
 
 	for _, tick := range ticks {
-		if tick.Events&BreakpointTick != 0 {
-			row := RulerRow(scale, tick.Scanline)
-			vector.FillRect(img, ch1LaneX, float32(row.Min.Y), ch1LaneWidth, float32(row.Dy()), ch1Colour, false)
+		row := RulerRow(scale, tick.Scanline)
+		for _, lane := range [...]struct {
+			event  Event
+			x, w   float32
+			colour color.Color
+		}{
+			{BreakpointTick, ch1LaneX, ch1LaneWidth, ch1Colour},
+			{RegisterWriteTick, writeLaneX, writeLaneWidth, ch2Colour},
+			{SpriteZeroHitTick, hitLaneX, hitLaneWidth, ch2Colour},
+		} {
+			if tick.Events&lane.event != 0 {
+				vector.FillRect(img, lane.x, float32(row.Min.Y), lane.w, float32(row.Dy()), lane.colour, false)
+			}
 		}
 	}
 
@@ -116,8 +133,10 @@ func drawBeam(img *ebiten.Image, row image.Rectangle) {
 type Event uint8
 
 const (
-	NMITick        Event = 1 << iota // the PPU's NMI output went high
-	BreakpointTick                   // run control paused at a breakpoint
+	NMITick           Event = 1 << iota // the PPU's NMI output went high
+	BreakpointTick                      // run control paused at a breakpoint
+	RegisterWriteTick                   // the CPU wrote a PPU register; Tick.Writes counts them
+	SpriteZeroHitTick                   // the PPU's sprite 0 hit flag was first seen set
 )
 
 // String names e's events as the constants do, joined by |, with any
@@ -130,7 +149,7 @@ func (e Event) String() string {
 	for _, n := range [...]struct {
 		event Event
 		name  string
-	}{{NMITick, "NMITick"}, {BreakpointTick, "BreakpointTick"}} {
+	}{{NMITick, "NMITick"}, {BreakpointTick, "BreakpointTick"}, {RegisterWriteTick, "RegisterWriteTick"}, {SpriteZeroHitTick, "SpriteZeroHitTick"}} {
 		if e&n.event != 0 {
 			names = append(names, n.name)
 			e &^= n.event
@@ -142,21 +161,36 @@ func (e Event) String() string {
 	return strings.Join(names, "|")
 }
 
+// RegisterWrites counts the writes to each of the PPU's eight registers,
+// indexed by ppu.Register.
+type RegisterWrites [8]int
+
 // Tick is what happened on one Scanline.
 type Tick struct {
 	Scanline int
 	Events   Event
+	Writes   RegisterWrites // the PPU register writes, when Events has RegisterWriteTick
+}
+
+// line is what the Ruler keeps of one Scanline: a Tick, less the Scanline
+// its index in the Frame gives.
+type line struct {
+	events Event
+	writes RegisterWrites
 }
 
 // Ruler is the raster ruler's record of what happened on each Scanline, as
 // run control saw it between Steps (ADR 0009): accurate to one instruction.
+// Register writes come instead from the PPU's observer, at the Scanline
+// each takes effect on.
 // It keeps the Frame the PPU is in and the one before, so that it can show
 // what the picture shows: this Frame's Scanlines above the beam, and last
 // Frame's from the beam down. The zero Ruler is empty.
 type Ruler struct {
-	frame     uint64                   // the Frame now holds
-	now, last [scanlinesPerFrame]Event // this Frame's events, and the one before's
-	nmi       bool                     // the PPU's NMI output after the last Step
+	frame     uint64                  // the Frame now holds
+	now, last [scanlinesPerFrame]line // this Frame's events, and the one before's
+	nmi       bool                    // the PPU's NMI output before the Step running
+	spriteHit bool                    // the PPU's sprite 0 hit flag before the Step running
 }
 
 // Ticks returns the Scanlines with something on them, top first, with the
@@ -165,12 +199,12 @@ type Ruler struct {
 func (r *Ruler) Ticks(beam int) []Tick {
 	var ticks []Tick
 	for scanline := range scanlinesPerFrame {
-		events := r.last[scanline]
+		l := r.last[scanline]
 		if scanline <= beam {
-			events = r.now[scanline]
+			l = r.now[scanline]
 		}
-		if events != 0 {
-			ticks = append(ticks, Tick{scanline, events})
+		if l.events != 0 {
+			ticks = append(ticks, Tick{scanline, l.events, l.writes})
 		}
 	}
 	return ticks
@@ -179,6 +213,7 @@ func (r *Ruler) Ticks(beam int) []Tick {
 // before notes the state the next Step starts from.
 func (r *Ruler) before(c *nes.Console) {
 	r.nmi = c.PPU.NMI()
+	r.spriteHit = c.PPU.SpriteZeroHit
 }
 
 // after records what the Step just run did, on the Scanline the PPU is on
@@ -188,13 +223,34 @@ func (r *Ruler) after(c *nes.Console) {
 	if !r.nmi && c.PPU.NMI() {
 		r.mark(c, NMITick)
 	}
+	if !r.spriteHit && c.PPU.SpriteZeroHit {
+		r.mark(c, SpriteZeroHitTick)
+	}
 }
 
 // mark records event on the Scanline the PPU is on now. Call it once after
 // has run, so the record has moved on to the PPU's Frame.
 func (r *Ruler) mark(c *nes.Console, event Event) {
-	r.now[c.PPU.Scanline] |= event
+	r.now[c.PPU.Scanline].events |= event
 }
+
+// rulerObserver is the PPU observer that tells the Ruler of the register
+// writes a Step makes (ADR 0009). Run control attaches it before it Steps.
+type rulerObserver struct {
+	ruler *Ruler
+}
+
+// RegisterWritten records the write on the Scanline it takes effect on. The
+// write comes during a Step, before after turns the Frame, so the Scanline
+// is one of the Frame now holds.
+func (o rulerObserver) RegisterWritten(reg ppu.Register, _ byte, scanline, _ int) {
+	l := &o.ruler.now[scanline]
+	l.events |= RegisterWriteTick
+	l.writes[reg]++
+}
+
+// ScanlineDrawn does nothing: the ruler ticks only on events.
+func (rulerObserver) ScanlineDrawn(int, uint16, byte) {}
 
 // turnFrame moves the record on to frame, if the PPU has moved on to it.
 // A gap of more than one Frame, which run control never makes, leaves last
@@ -206,8 +262,8 @@ func (r *Ruler) turnFrame(frame uint64) {
 	case r.frame + 1:
 		r.last = r.now
 	default:
-		r.last = [scanlinesPerFrame]Event{}
+		r.last = [scanlinesPerFrame]line{}
 	}
-	r.now = [scanlinesPerFrame]Event{}
+	r.now = [scanlinesPerFrame]line{}
 	r.frame = frame
 }
