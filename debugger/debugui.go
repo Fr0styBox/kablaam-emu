@@ -62,11 +62,11 @@ type Debugger struct {
 	Grid Grid
 
 	ui         debugui.DebugUI
-	runToFrame int         // the Run panel's Frame field
-	memory     memoryViews // the bottom tray, which keeps its images from tick to tick
-	ruler      rulerView   // the raster ruler, which keeps its image from tick to tick
-	grid       gridView    // the grid overlay, which keeps its shader and image from tick to tick
-	sprites    spritesPanel
+	runToFrame int          // the Run panel's Frame field
+	memory     memoryViews  // the bottom tray, which keeps its images from tick to tick
+	ruler      rulerView    // the raster ruler, which keeps its image from tick to tick
+	grid       gridView     // the grid overlay, which keeps its shader and image from tick to tick
+	sprites    spritesPanel // the Sprites (OAM) panel, which keeps its selection and image from tick to tick
 }
 
 // DrawRuler draws the raster ruler from console's state, at the top of
@@ -394,10 +394,10 @@ type spritesPanel struct {
 // Draw. Like the Run panel's buttons, a click selects as it is laid out,
 // so the outline and fields show the new sprite from the next tick.
 func (s *spritesPanel) layout(ctx *debugui.Context, p *ppu.PPU) {
-	sheet := s.sheet.canvas(spritesPerRow*SpriteWidth, spriteRows*sheetCellHeight)
-	clear(sheet.Pix) // an 8x8 sprite leaves the bottom of its cell as it was
+	pixels := s.sheet.canvas(spritesPerRow*SpriteWidth, spriteRows*sheetCellHeight)
+	clear(pixels.Pix) // an 8x8 sprite leaves the bottom of its cell as it was
 	for sprite := range spriteCount {
-		DrawSprite(sheet, p, sprite, sheetCell(sprite).Min)
+		DrawSprite(pixels, p, sprite, sheetCell(sprite).Min)
 	}
 	height := SpriteHeight(p)
 

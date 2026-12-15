@@ -33,7 +33,19 @@ const (
 	attrBehind  = 0x20 // draw the sprite behind the background
 	attrFlipH   = 0x40 // flip the sprite left to right
 	attrFlipV   = 0x80 // flip the sprite top to bottom
+
+	tileTable8x16 = 0x01 // an 8x16 sprite's tile number bit that picks its table
 )
+
+// spriteBytes returns sprite's four bytes in OAM.
+func spriteBytes(p *ppu.PPU, sprite int) []byte {
+	return p.OAM[sprite*bytesPerSprite:][:bytesPerSprite]
+}
+
+// spritePalette returns the palette, 4-7, a sprite's attribute byte picks.
+func spritePalette(attributes byte) int {
+	return colorsPerPalette + int(attributes&attrPalette)
+}
 
 // SpritesScale is the scale the panel draws its sprite previews at.
 const SpritesScale = 2
@@ -42,12 +54,12 @@ const SpritesScale = 2
 // drawn, then sprite's fields, decoded. Y and X are OAM's bytes as they
 // are; the PPU draws a sprite one Scanline below its Y.
 func SpriteLines(p *ppu.PPU, sprite int) []string {
-	b := p.OAM[sprite*bytesPerSprite:][:bytesPerSprite]
+	b := spriteBytes(p, sprite)
 	attributes := b[spriteAttributes]
 	return []string{
 		fmt.Sprintf("%d sprites at %dx, %dx%d", spriteCount, SpritesScale, SpriteWidth, SpriteHeight(p)),
 		fmt.Sprintf("#%d  Y %d  X %d", sprite, b[spriteY], b[spriteX]),
-		fmt.Sprintf("tile $%02X  palette %d", b[spriteTile], colorsPerPalette+int(attributes&attrPalette)),
+		fmt.Sprintf("tile $%02X  palette %d", b[spriteTile], spritePalette(attributes)),
 		fmt.Sprintf("flip H %s  V %s  behind BG %s",
 			onOff(attributes&attrFlipH), onOff(attributes&attrFlipV), onOff(attributes&attrBehind)),
 	}
@@ -67,9 +79,9 @@ func SpriteHeight(p *ppu.PPU) int {
 // its palette and flipped as its attribute byte says. Its colour 0 pixels
 // are left transparent.
 func DrawSprite(dst *image.RGBA, p *ppu.PPU, sprite int, at image.Point) {
-	b := p.OAM[sprite*bytesPerSprite:][:bytesPerSprite]
+	b := spriteBytes(p, sprite)
 	attributes := b[spriteAttributes]
-	colors := paletteColors(p, colorsPerPalette+int(attributes&attrPalette))
+	colors := paletteColors(p, spritePalette(attributes))
 	colors[0] = color.RGBA{}
 
 	height := SpriteHeight(p)
@@ -82,11 +94,8 @@ func DrawSprite(dst *image.RGBA, p *ppu.PPU, sprite int, at image.Point) {
 		plane0 := p.Peek(rowAddr)
 		plane1 := p.Peek(rowAddr + tileSize)
 		for x := range tileSize {
-			// A plane byte's bit 7 is the tile's leftmost pixel, unless
-			// the sprite is flipped left to right.
-			bit := pick(attributes&attrFlipH, x, 7-x)
-			c := plane0>>bit&1 | plane1>>bit&1<<1
-			dst.SetRGBA(at.X+x, at.Y+y, colors[c])
+			column := pick(attributes&attrFlipH, tileSize-1-x, x)
+			dst.SetRGBA(at.X+x, at.Y+y, colors[pixelColor(plane0, plane1, column)])
 		}
 	}
 }
@@ -97,8 +106,8 @@ func DrawSprite(dst *image.RGBA, p *ppu.PPU, sprite int, at image.Point) {
 // the rest picks the even tile of the pair it draws.
 func spritePatternAddr(ctrl, tile byte) uint16 {
 	if ctrl&ctrlSprite8x16 != 0 {
-		table := uint16(tile&0x01) * patternTableBytes
-		return table + uint16(tile&^0x01)*bytesPerTile
+		table := uint16(tile&tileTable8x16) * patternTableBytes
+		return table + uint16(tile&^tileTable8x16)*bytesPerTile
 	}
 	return pick(ctrl&ctrlSpritePatterns, uint16(patternTableBytes), 0) + uint16(tile)*bytesPerTile
 }

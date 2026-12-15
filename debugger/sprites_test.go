@@ -1,6 +1,7 @@
 package debugger_test
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"slices"
@@ -101,11 +102,13 @@ func TestSpriteHeight(t *testing.T) {
 		{0x20, 16}, // bit 5: 8x16 sprites
 	}
 	for _, tt := range tests {
-		c := newViewConsole(nil, cartridge.Horizontal)
-		c.PPU.Ctrl = tt.ctrl
-		if got := debugger.SpriteHeight(&c.PPU); got != tt.want {
-			t.Errorf("SpriteHeight() with Ctrl $%02X = %d, want %d", tt.ctrl, got, tt.want)
-		}
+		t.Run(fmt.Sprintf("Ctrl $%02X", tt.ctrl), func(t *testing.T) {
+			c := newViewConsole(nil, cartridge.Horizontal)
+			c.PPU.Ctrl = tt.ctrl
+			if got := debugger.SpriteHeight(&c.PPU); got != tt.want {
+				t.Errorf("SpriteHeight() = %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
 

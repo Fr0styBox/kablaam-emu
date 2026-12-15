@@ -104,12 +104,17 @@ func drawTile(dst *image.RGBA, p *ppu.PPU, addr uint16, at image.Point, colors [
 		plane0 := p.Peek(addr + uint16(y))
 		plane1 := p.Peek(addr + uint16(y) + tileSize)
 		for x := range tileSize {
-			// A plane byte's bit 7 is the tile's leftmost pixel.
-			bit := 7 - x
-			c := plane0>>bit&1 | plane1>>bit&1<<1
-			dst.SetRGBA(at.X+x, at.Y+y, colors[c])
+			dst.SetRGBA(at.X+x, at.Y+y, colors[pixelColor(plane0, plane1, x)])
 		}
 	}
+}
+
+// pixelColor returns the colour, 0-3, of pixel column, 0 at the left, of
+// a tile row whose plane bytes are plane0 and plane1. A plane
+// byte's bit 7 is the row's leftmost pixel.
+func pixelColor(plane0, plane1 byte, column int) int {
+	bit := tileSize - 1 - column
+	return int(plane0>>bit&1 | plane1>>bit&1<<1)
 }
 
 // ScrollWindow is where the screen's top-left corner sits in the
