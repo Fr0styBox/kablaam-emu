@@ -5,8 +5,8 @@ type Register int
 const FrameCounterRegister Register = 0x17
 
 const (
-	frameCounterIRQInhibit        = 0x40
-	frameCounterExternalSynchMode = 0x80
+	frameCounterIRQInhibit = 0x40
+	frameCounterFiveStep   = 0x80
 )
 const (
 	writeToRestartDelay = 3
@@ -31,7 +31,7 @@ func (a *APU) Advance(cycles int) {
 			a.FrameRestartDelay--
 			if a.FrameRestartDelay == 0 {
 				a.FrameCycle = 0
-				a.FiveStep = a.FrameCounter&frameCounterExternalSynchMode != 0
+				a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
 			}
 		}
 	}
