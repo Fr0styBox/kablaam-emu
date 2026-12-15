@@ -9,6 +9,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // The run control's keys. F1 is ToggleKey.
@@ -85,8 +86,9 @@ type RunControl struct {
 	reason      Reason
 	toFrame     uint64 // the Frame RunToFrame runs to, while running; 0 means none, since Frame 0 is never ahead
 	breakpoints map[uint16]bool
-	err         error // the CPU's error that stopped emulation
-	ruler       Ruler // what the Steps did, for the raster ruler
+	err         error        // the CPU's error that stopped emulation
+	ruler       Ruler        // what the Steps did, for the raster ruler
+	scroll      scrollRecord // the scroll each visible Scanline was last drawn with, for the tile grid
 }
 
 // Ruler returns the raster ruler's record of what run control's Steps did.
@@ -246,11 +248,11 @@ func (r *RunControl) step(c *nes.Console, done func() bool) {
 // at the next instruction pauses it first, and the CPU's error stops it. It
 // reports whether done ended it.
 //
-// It attaches the ruler's PPU observer first, every time: the observer is
-// wiring a replaced PPU doesn't keep (ADR 0009), so a PPU replaced since
-// the last run, as by loading a Save state, gets it back.
+// It attaches its PPU observer first, every time: the observer is wiring a
+// replaced PPU doesn't keep (ADR 0009), so a PPU replaced since the last
+// run, as by loading a Save state, gets it back.
 func (r *RunControl) run(c *nes.Console, done func() bool) bool {
-	c.PPU.Observe(rulerObserver{&r.ruler})
+	c.PPU.Observe(runObserver{r})
 	for {
 		r.ruler.before(c)
 		if _, err := c.Step(); err != nil {
@@ -284,4 +286,21 @@ func interruptPending(c *cpu.CPU) bool {
 // pause pauses for reason, forgetting any Frame RunToFrame was running to.
 func (r *RunControl) pause(reason Reason) {
 	r.state, r.reason, r.toFrame = Paused, reason, 0
+}
+
+// runObserver is the PPU observer run control attaches before it Steps
+// (ADR 0009). It tells the Ruler of the register writes a Step makes, and
+// records the scroll each visible Scanline is drawn with for the tile grid.
+type runObserver struct {
+	run *RunControl
+}
+
+// RegisterWritten records the write on the Scanline it takes effect on.
+func (o runObserver) RegisterWritten(reg ppu.Register, _ byte, scanline, _ int) {
+	o.run.ruler.write(reg, scanline)
+}
+
+// ScanlineDrawn records the V and fine X scanline is drawn with.
+func (o runObserver) ScanlineDrawn(scanline int, v uint16, x byte) {
+	o.run.scroll[scanline] = drawnScroll{drawn: true, v: v, x: x}
 }
