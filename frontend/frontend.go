@@ -175,6 +175,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		op.GeoM.Translate(debugger.SideTrayWidth, 0)
 		g.canvas.DrawImage(g.texture, &op)
 	}
+	// The grid goes over the picture but under the error, which it would
+	// otherwise cut through.
+	if g.drawer.showing() && g.texture != nil {
+		g.debugger.DrawGrid(g.canvas, g.texture, image.Pt(debugger.SideTrayWidth, 0), Scale, g.gridAlpha())
+	}
 	if g.err != nil {
 		ebitenutil.DebugPrintAt(g.canvas, g.err.Error(), debugger.SideTrayWidth, 0)
 	}

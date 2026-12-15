@@ -41,7 +41,6 @@ func TestRulerSitsDownThePicturesLeftEdge(t *testing.T) {
 
 func TestRulerFadesInOnceTheTraysAreOpen(t *testing.T) {
 	// The fade takes 6 ticks, 100 ms, and starts once the trays are at rest.
-	const fadeTicks = 6
 	g, _ := newTrayGame(t, 500, 100)
 	g.ToggleDebugger()
 
@@ -50,8 +49,8 @@ func TestRulerFadesInOnceTheTraysAreOpen(t *testing.T) {
 		want  float32
 	}{
 		{traySlideTicks, 0}, // the trays have just come to rest
-		{fadeTicks / 2, 0.5},
-		{fadeTicks / 2, 1},
+		{rulerFadeTicks / 2, 0.5},
+		{rulerFadeTicks / 2, 1},
 		{5, 1},
 	}
 	ran := 0

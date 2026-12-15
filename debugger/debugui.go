@@ -40,9 +40,11 @@ const (
 // Trays is where the Debugger's three trays sit in the canvas the Frontend
 // draws: one each side of the picture and one below it. Each kind of state
 // has its own: the CPU's on the left, the PPU's on the right, and views of
-// the PPU's memory below.
+// the PPU's memory below, with the picture caption beside them. Scale is
+// the scale the picture between them is drawn at, which the caption names.
 type Trays struct {
 	Left, Right, Bottom image.Rectangle
+	Scale               int
 }
 
 // Debugger is the Debugger's panels, laid out in the trays the Frontend
@@ -54,10 +56,15 @@ type Debugger struct {
 	// and maps its keys; the Run panel's buttons drive it too.
 	Run RunControl
 
+	// Grid is the grid overlay drawn over the picture. The picture
+	// caption's [#] cycles it.
+	Grid Grid
+
 	ui         debugui.DebugUI
 	runToFrame int         // the Run panel's Frame field
 	memory     memoryViews // the bottom tray, which keeps its images from tick to tick
 	ruler      rulerView   // the raster ruler, which keeps its image from tick to tick
+	grid       gridView    // the grid overlay, which keeps its shader and image from tick to tick
 }
 
 // DrawRuler draws the raster ruler from console's state, at the top of
@@ -73,6 +80,14 @@ func (d *Debugger) DrawRuler(screen *ebiten.Image, console *nes.Console, gutter 
 	d.ruler.draw(screen, d.Run.Ruler(), console.PPU.Scanline, gutter.Min, scale, alpha)
 }
 
+// DrawGrid draws the grid overlay Grid names over picture, which the
+// Frontend has drawn at scale with its top-left corner at at, faded by
+// alpha, from 0 (unseen) to 1. With Grid off it draws nothing. Call it from
+// the Frontend's Draw, in the Debugger view only.
+func (d *Debugger) DrawGrid(screen, picture *ebiten.Image, at image.Point, scale int, alpha float32) {
+	d.grid.draw(screen, picture, d.Grid, at, scale, alpha)
+}
+
 // Update lays out the panels from console's state in trays. The panels only
 // read console, which may be nil (no ROM loaded): then the trays have
 // nothing to show. A non-nil console must have its cartridge connected,
@@ -82,7 +97,7 @@ func (d *Debugger) DrawRuler(screen *ebiten.Image, console *nes.Console, gutter 
 func (d *Debugger) Update(console *nes.Console, trays Trays) error {
 	_, err := d.ui.Update(func(ctx *debugui.Context) error {
 		d.layoutTrays(ctx, console, trays)
-		d.memory.layout(ctx, console, trays.Bottom)
+		d.memory.layout(ctx, console, trays.Bottom, func() { d.captionCell(ctx, trays.Scale) })
 		return nil
 	})
 	return err
@@ -243,6 +258,7 @@ func swatchGrid(ctx *debugui.Context, swatches [paletteEntries]Swatch) {
 const (
 	nametablesScale = 2  // the nametables are drawn at 1/nametablesScale size
 	pickerLabel     = 60 // the width of the picker's label
+	gridButtonWidth = 32 // the width of the picture caption's [#]
 )
 
 // patternPalettes names the palettes the pattern tables can be drawn in,
@@ -267,8 +283,10 @@ type memoryViews struct {
 }
 
 // layout draws the views from console's state, and lays them out in the
-// tray at bounds for the next Draw.
-func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds image.Rectangle) {
+// tray at bounds for the next Draw. caption lays out the picture caption,
+// in the tray's free column right of the views, under the picture's right
+// edge.
+func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds image.Rectangle, caption func()) {
 	ctx.Window("PPU memory", bounds, func(debugui.ContainerLayout) {
 		if console == nil {
 			ctx.Text("No ROM loaded.")
@@ -282,7 +300,7 @@ func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds 
 		m.scroll = ScrollWindow(p)
 
 		patternsWidth := 2*PatternTableSize + uiCellSpacing
-		ctx.SetGridLayout([]int{NametablesWidth / nametablesScale, patternsWidth}, []int{NametablesHeight / nametablesScale})
+		ctx.SetGridLayout([]int{NametablesWidth / nametablesScale, patternsWidth, -1}, []int{NametablesHeight / nametablesScale})
 		ctx.GridCell(func(bounds image.Rectangle) {
 			ctx.DrawOnlyWidget(func(screen *ebiten.Image) {
 				m.nametables.draw(screen, bounds.Min, 1.0/nametablesScale)
@@ -309,7 +327,21 @@ func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds 
 			ctx.Text("$0000")
 			ctx.Text("$1000")
 		})
+		ctx.GridCell(func(image.Rectangle) { caption() })
 	})
+}
+
+// captionCell lays out the picture caption: the picture's size and scale,
+// the grid that is on, and [#], which cycles the grid. Like the Run panel's
+// buttons, [#] acts as it is laid out, so the caption names the new grid
+// from the next tick.
+func (d *Debugger) captionCell(ctx *debugui.Context, scale int) {
+	ctx.SetGridLayout(nil, nil)
+	for _, line := range PictureCaption(scale, d.Grid) {
+		ctx.Text(line)
+	}
+	ctx.SetGridLayout([]int{gridButtonWidth}, nil)
+	ctx.Button("#").On(func() { d.Grid = d.Grid.Next() })
 }
 
 // outlineScroll outlines the scroll window, and its copies where it wraps,

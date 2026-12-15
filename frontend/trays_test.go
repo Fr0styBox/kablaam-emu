@@ -12,6 +12,7 @@ const (
 	closedWidth, closedHeight = 768, 720
 	openWidth, openHeight     = 400 + 768 + 400, 720 + 274
 	traySlideTicks            = 18
+	rulerFadeTicks            = 6 // 100 ms, once the trays are at rest
 )
 
 // fakeWindow stands in for the OS window, so the tests can see where the
