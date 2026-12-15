@@ -34,7 +34,7 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 ## Gates and Landmarks
 
 - Every entry is a `Gate` or a `Landmark`.
-- A Gate ROM enters the manifest when its milestone **starts**, but as a `Landmark`, since CI runs every ROM and a red Gate would fail every Unit PR until the milestone is done. It is promoted to `Gate` once it passes, at the latest when the Gate issue closes. Gates for later milestones are listed in `docs/plan/milestones.md` and on their Gate issues, not in the manifest.
+- A Gate ROM enters the manifest when its milestone **starts**, but as a `Landmark`, since CI runs every ROM and a red Gate would fail every Unit PR until the milestone is done. It is promoted to `Gate` once it passes, at the latest when the Gate issue closes. A Gate ROM that already passes when it is added enters as a `Gate`, and a planned Landmark that passes is promoted too. Gates for later milestones are listed in `docs/plan/milestones.md` and on their Gate issues, not in the manifest.
 - A `Landmark` runs. If it fails, it calls `t.Skip("Landmark: <reason>")` and never fails the run. If it passes, it shows as PASS and logs "Landmark now passes; consider promoting".
 - ROMs that a correct emulator *can't* pass are left out of the manifest, with a comment saying why (e.g. `mmc3_test_2` test 6, which tests the alternate MMC3 revision).
 

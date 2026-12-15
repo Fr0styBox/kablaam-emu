@@ -18,7 +18,10 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 - **Scope from the plan.** Before calling any behavior out of scope or a Landmark, grep `docs/plan/milestones.md` for the test ROMs that cover it; a later milestone's Gate is still a Gate.
 - **Name what SingleStepTests alone covers.** Under each instruction, list the modes no hand-written row reaches: `Other modes ($16 $0E): SingleStepTests only.`
 - **New exported field on a Core struct:** find every struct literal of that type in the repo's tests, in every package (`grep -rn 'PPU{' --include=*_test.go .`), and list in the Test list each start state that needs the field. Other packages' whole-struct compares break on it too. For a CPU field, also add a `TestUnknownOpcode` row with the field non-zero, so the error path's state restore covers it.
+- **A "none" value can't also be a real value.** When a new field uses a value (often 0) to mean "nothing pending", add a row where a real value equals it, such as Dot 0 with no hit due. Otherwise the first implementation that fires on the real value turns every older row red at once.
+- **Check that the output can tell the layers apart.** When a mechanism combines two sources (sprites over the background), ask what one part must learn from the other, and whether the output the rows check can tell the cases apart. `FrameBuffer` can't tell a background pixel of `$21` from the `$21` backdrop. If it can't, raise it in the proposal, before row 1.
 - **Row text is unique within its `TestXxx` heading.** `cmd/tick` matches rows by heading plus text prefix.
+- **A heading is exactly the test name**: `**TestConsoleObserver**` or `### TestConsoleObserver`, with nothing after it. `cmd/tick` compares the whole heading, so a suffix such as `(nes)` makes every row under it unmatchable. Put a package note on the line below.
 
 ## The loop
 

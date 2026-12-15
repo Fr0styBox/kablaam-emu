@@ -173,8 +173,9 @@ const (
 	spriteTimingFrames = 300
 )
 
-// Manifest is every test ROM the harness runs. A ROM joins as a Gate when the
-// milestone it gates starts; see docs/plan/milestones.md.
+// Manifest is every test ROM the harness runs. A Gate ROM joins as a Landmark
+// when the milestone it gates starts, and becomes a Gate once it passes; see
+// docs/agents/test-rom-harness.md.
 var Manifest = []Entry{
 	{
 		Name:  "nestest/official",
