@@ -204,14 +204,17 @@ func (r *Ruler) Ticks(beam int) []Tick {
 			l = r.now[scanline]
 		}
 		if l.events != 0 {
-			ticks = append(ticks, Tick{scanline, l.events, l.writes})
+			ticks = append(ticks, Tick{Scanline: scanline, Events: l.events, Writes: l.writes})
 		}
 	}
 	return ticks
 }
 
-// before notes the state the next Step starts from.
+// before notes the state the next Step starts from, with the record moved
+// on to the PPU's Frame, so the writes the Step makes land in it even when
+// the Frame changed between Steps, as loading a Save state can.
 func (r *Ruler) before(c *nes.Console) {
+	r.turnFrame(c.PPU.Frame)
 	r.nmi = c.PPU.NMI()
 	r.spriteHit = c.PPU.SpriteZeroHit
 }
@@ -234,19 +237,24 @@ func (r *Ruler) mark(c *nes.Console, event Event) {
 	r.now[c.PPU.Scanline].events |= event
 }
 
+// write records a write to reg on scanline. The write comes during a Step,
+// once before has moved the record on to the PPU's Frame, so scanline is
+// one of the Frame now holds.
+func (r *Ruler) write(reg ppu.Register, scanline int) {
+	l := &r.now[scanline]
+	l.events |= RegisterWriteTick
+	l.writes[reg]++
+}
+
 // rulerObserver is the PPU observer that tells the Ruler of the register
 // writes a Step makes (ADR 0009). Run control attaches it before it Steps.
 type rulerObserver struct {
 	ruler *Ruler
 }
 
-// RegisterWritten records the write on the Scanline it takes effect on. The
-// write comes during a Step, before after turns the Frame, so the Scanline
-// is one of the Frame now holds.
+// RegisterWritten records the write on the Scanline it takes effect on.
 func (o rulerObserver) RegisterWritten(reg ppu.Register, _ byte, scanline, _ int) {
-	l := &o.ruler.now[scanline]
-	l.events |= RegisterWriteTick
-	l.writes[reg]++
+	o.ruler.write(reg, scanline)
 }
 
 // ScanlineDrawn does nothing: the ruler ticks only on events.

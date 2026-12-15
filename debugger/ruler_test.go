@@ -146,6 +146,28 @@ func TestRulerTicks(t *testing.T) {
 			want: []debugger.Tick{{Scanline: 0, Events: debugger.RegisterWriteTick, Writes: debugger.RegisterWrites{ppu.MaskRegister: 1}}},
 		},
 		{
+			// A loaded Save state can put the PPU in another Frame
+			// between Steps; the next Step's writes are that Frame's.
+			name:    "writes tick in the Frame the PPU was moved to",
+			program: registerWrites,
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				r.StepInstruction(c)
+				c.PPU.Frame += 5
+				r.StepInstruction(c)
+			},
+			want: []debugger.Tick{{Scanline: 0, Events: debugger.RegisterWriteTick, Writes: debugger.RegisterWrites{ppu.MaskRegister: 1}}},
+		},
+		{
+			// The flag stays set for the rest of the Frame, but only the
+			// Scanline it was first seen on ticks.
+			name: "a sprite 0 hit",
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				setUpSpriteZeroHit(c)
+				r.RunFrame(c) // Frame 0, ending a few Dots into Frame 1's Scanline 0
+			},
+			want: []debugger.Tick{{Scanline: spriteZeroY + 1, Events: debugger.SpriteZeroHitTick}},
+		},
+		{
 			name: "last Frame's tick clears once the beam reaches its Scanline",
 			actions: func(r *debugger.RunControl, c *nes.Console) {
 				r.AddBreakpoint(0x8002)
@@ -168,18 +190,19 @@ func TestRulerTicks(t *testing.T) {
 	}
 }
 
-func TestRulerTicksSpriteZeroHit(t *testing.T) {
-	// Every background pixel is opaque and sprite 0 is opaque too, so the
-	// hit comes on the first Scanline the sprite is drawn on. The flag
-	// stays set until the pre-render Scanline, but only that first
-	// Scanline ticks.
+// spriteZeroY is where setUpSpriteZeroHit puts sprite 0. The PPU draws a
+// sprite from Scanline Y+1.
+const spriteZeroY = 50
+
+// setUpSpriteZeroHit makes c's PPU find a sprite 0 hit on the first
+// Scanline sprite 0 is drawn on, Scanline spriteZeroY+1: every background
+// pixel is opaque and sprite 0 is opaque too. The flag then stays set until
+// the pre-render Scanline.
+func setUpSpriteZeroHit(c *nes.Console) {
 	const (
-		spriteY      = 50 // the PPU draws a sprite from Scanline Y+1
-		hitScanline  = spriteY + 1
 		opaque       = 0x01 // a tile with every pixel colour 1
 		maskRendered = 0x1E // background and sprites on, left column shown
 	)
-	c := newConsole(t, nil)
 	// The cartridge has CHR RAM, written through $2006 and $2007: the
 	// tile's first bit plane all set, its second all clear.
 	c.PPU.WriteRegister(ppu.AddressRegister, 0x00)
@@ -190,14 +213,6 @@ func TestRulerTicksSpriteZeroHit(t *testing.T) {
 	for i := range c.PPU.Nametables {
 		c.PPU.Nametables[i] = opaque
 	}
-	copy(c.PPU.OAM[:], []byte{spriteY, opaque, 0x00, 100})
+	copy(c.PPU.OAM[:], []byte{spriteZeroY, opaque, 0x00, 100})
 	c.PPU.Mask = maskRendered
-
-	var r debugger.RunControl
-	r.RunFrame(c) // Frame 0, ending a few Dots into Frame 1's Scanline 0
-
-	want := []debugger.Tick{{Scanline: hitScanline, Events: debugger.SpriteZeroHitTick}}
-	if got := r.Ruler().Ticks(c.PPU.Scanline); !slices.Equal(got, want) {
-		t.Errorf("Ticks(%d) = %v, want %v", c.PPU.Scanline, got, want)
-	}
 }
