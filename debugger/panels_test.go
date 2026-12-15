@@ -177,31 +177,3 @@ func TestSwatches(t *testing.T) {
 		})
 	}
 }
-
-func TestOAMRows(t *testing.T) {
-	var p ppu.PPU
-	copy(p.OAM[0:], []byte{0x10, 0xA2, 0x03, 0x50})   // sprite 0
-	copy(p.OAM[252:], []byte{0xEF, 0xFF, 0xE3, 0xF8}) // sprite 63
-
-	got := debugger.OAMRows(&p)
-
-	if len(got) != 64 {
-		t.Fatalf("len(OAMRows()) = %d, want 64, one per sprite", len(got))
-	}
-	tests := []struct {
-		name   string
-		sprite int
-		want   string
-	}{
-		{"first sprite", 0, " 0  Y $10  Tile $A2  Attr $03  X $50"},
-		{"untouched sprite", 1, " 1  Y $00  Tile $00  Attr $00  X $00"},
-		{"last sprite", 63, "63  Y $EF  Tile $FF  Attr $E3  X $F8"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got[tt.sprite] != tt.want {
-				t.Errorf("OAMRows()[%d] = %q, want %q", tt.sprite, got[tt.sprite], tt.want)
-			}
-		})
-	}
-}

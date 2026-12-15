@@ -166,20 +166,3 @@ func Swatches(p *ppu.PPU) [paletteEntries]Swatch {
 	}
 	return swatches
 }
-
-// OAM holds 64 sprites of 4 bytes: Y, tile, attributes, X.
-const (
-	spriteCount    = 64
-	bytesPerSprite = 4
-)
-
-// OAMRows is the OAM panel's table: one row per sprite, its number and then
-// its four bytes, raw.
-func OAMRows(p *ppu.PPU) []string {
-	rows := make([]string, 0, spriteCount)
-	for sprite := range spriteCount {
-		b := p.OAM[sprite*bytesPerSprite:][:bytesPerSprite]
-		rows = append(rows, fmt.Sprintf("%2d  Y $%02X  Tile $%02X  Attr $%02X  X $%02X", sprite, b[0], b[1], b[2], b[3]))
-	}
-	return rows
-}

@@ -1,0 +1,104 @@
+package debugger
+
+// This file draws the Sprites (OAM) panel's previews and describes the
+// sprite picked in it. Like the PPU memory views, it reads the PPU only
+// through its exported state and Peek, and it knows nothing of debugui, so
+// the panel can be rebuilt on other widgets without it changing.
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
+)
+
+// OAM holds 64 sprites of 4 bytes: Y, tile, attributes, X.
+const (
+	spriteCount    = 64
+	bytesPerSprite = 4
+)
+
+// A sprite's four bytes in OAM, in order.
+const (
+	spriteY = iota
+	spriteTile
+	spriteAttributes
+	spriteX
+)
+
+// The attribute byte's bits.
+const (
+	attrPalette = 0x03 // the sprite palette, 0-3, which is palette 4-7
+	attrBehind  = 0x20 // draw the sprite behind the background
+	attrFlipH   = 0x40 // flip the sprite left to right
+	attrFlipV   = 0x80 // flip the sprite top to bottom
+)
+
+// SpritesScale is the scale the panel draws its sprite previews at.
+const SpritesScale = 2
+
+// SpriteLines is the Sprites panel's text under its previews: how they are
+// drawn, then sprite's fields, decoded. Y and X are OAM's bytes as they
+// are; the PPU draws a sprite one Scanline below its Y.
+func SpriteLines(p *ppu.PPU, sprite int) []string {
+	b := p.OAM[sprite*bytesPerSprite:][:bytesPerSprite]
+	attributes := b[spriteAttributes]
+	return []string{
+		fmt.Sprintf("%d sprites at %dx, %dx%d", spriteCount, SpritesScale, SpriteWidth, SpriteHeight(p)),
+		fmt.Sprintf("#%d  Y %d  X %d", sprite, b[spriteY], b[spriteX]),
+		fmt.Sprintf("tile $%02X  palette %d", b[spriteTile], colorsPerPalette+int(attributes&attrPalette)),
+		fmt.Sprintf("flip H %s  V %s  behind BG %s",
+			onOff(attributes&attrFlipH), onOff(attributes&attrFlipV), onOff(attributes&attrBehind)),
+	}
+}
+
+// SpriteWidth is every sprite's width, in NES pixels.
+const SpriteWidth = tileSize
+
+// SpriteHeight is the sprites' height, in NES pixels, as Ctrl bit 5 sets
+// it: 8, or 16 for 8x16 sprites.
+func SpriteHeight(p *ppu.PPU) int {
+	return pick(p.Ctrl&ctrlSprite8x16, 2*tileSize, tileSize)
+}
+
+// DrawSprite draws sprite, 0-63, into dst with its top-left corner at at,
+// as the PPU would draw it, at 1x: SpriteWidth by SpriteHeight pixels, in
+// its palette and flipped as its attribute byte says. Its colour 0 pixels
+// are left transparent.
+func DrawSprite(dst *image.RGBA, p *ppu.PPU, sprite int, at image.Point) {
+	b := p.OAM[sprite*bytesPerSprite:][:bytesPerSprite]
+	attributes := b[spriteAttributes]
+	colors := paletteColors(p, colorsPerPalette+int(attributes&attrPalette))
+	colors[0] = color.RGBA{}
+
+	height := SpriteHeight(p)
+	addr := spritePatternAddr(p.Ctrl, b[spriteTile])
+	for y := range height {
+		row := pick(attributes&attrFlipV, height-1-y, y)
+		// An 8x16 sprite's bottom tile is the next one in its table, so
+		// its rows start a whole tile on from the top one's.
+		rowAddr := addr + uint16(row/tileSize*bytesPerTile+row%tileSize)
+		plane0 := p.Peek(rowAddr)
+		plane1 := p.Peek(rowAddr + tileSize)
+		for x := range tileSize {
+			// A plane byte's bit 7 is the tile's leftmost pixel, unless
+			// the sprite is flipped left to right.
+			bit := pick(attributes&attrFlipH, x, 7-x)
+			c := plane0>>bit&1 | plane1>>bit&1<<1
+			dst.SetRGBA(at.X+x, at.Y+y, colors[c])
+		}
+	}
+}
+
+// spritePatternAddr returns where in CHR a sprite with tile number tile
+// starts, under Ctrl ctrl. An 8x8 sprite's table is Ctrl bit 3's. An 8x16
+// sprite ignores that bit: its tile number's bit 0 picks the table, and
+// the rest picks the even tile of the pair it draws.
+func spritePatternAddr(ctrl, tile byte) uint16 {
+	if ctrl&ctrlSprite8x16 != 0 {
+		table := uint16(tile&0x01) * patternTableBytes
+		return table + uint16(tile&^0x01)*bytesPerTile
+	}
+	return pick(ctrl&ctrlSpritePatterns, uint16(patternTableBytes), 0) + uint16(tile)*bytesPerTile
+}
