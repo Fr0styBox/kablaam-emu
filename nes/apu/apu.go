@@ -7,7 +7,8 @@ const FrameCounterRegister Register = 0x17
 const (
 	frameCounterIRQInhibit        = 0x40
 	frameCounterExternalSynchMode = 0x80
-
+)
+const (
 	writeToRestartDelay = 3
 	fiveStepModeCycles  = 37282
 )
