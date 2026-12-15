@@ -39,7 +39,8 @@ var tileRow0 = [16]byte{0: 0b1010_0000, 8: 0b0110_0000}
 
 // newViewConsole returns a Console on an NROM board with chr as its CHR-ROM,
 // wired with mirroring, and testPalette in palette RAM. The views only read
-// the PPU, so it is never reset or run.
+// the PPU, so it is never reset; only the test that checks them against the
+// Core runs it.
 func newViewConsole(chr []byte, mirroring cartridge.Mirroring) *nes.Console {
 	var c nes.Console
 	c.Connect(cartridge.NewNROM(make([]byte, 0x4000), chr, mirroring))
