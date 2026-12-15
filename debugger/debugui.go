@@ -84,10 +84,11 @@ func (d *Debugger) DrawRuler(screen *ebiten.Image, console *nes.Console, gutter 
 
 // DrawGrid draws the grid overlay Grid names over picture, which the
 // Frontend has drawn at scale with its top-left corner at at, faded by
-// alpha, from 0 (unseen) to 1. With Grid off it draws nothing. Call it from
-// the Frontend's Draw, in the Debugger view only.
+// alpha, from 0 (unseen) to 1. With Grid off it draws nothing. The tile
+// grid follows the scroll each Scanline was drawn with, as Run's Steps
+// recorded it. Call it from the Frontend's Draw, in the Debugger view only.
 func (d *Debugger) DrawGrid(screen, picture *ebiten.Image, at image.Point, scale int, alpha float32) {
-	d.grid.draw(screen, picture, d.Grid, at, scale, alpha)
+	d.grid.draw(screen, picture, d.Run.TileGrid(), d.Grid, at, scale, alpha)
 }
 
 // Update lays out the panels from console's state in trays. The panels only

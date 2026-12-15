@@ -246,20 +246,6 @@ func (r *Ruler) write(reg ppu.Register, scanline int) {
 	l.writes[reg]++
 }
 
-// rulerObserver is the PPU observer that tells the Ruler of the register
-// writes a Step makes (ADR 0009). Run control attaches it before it Steps.
-type rulerObserver struct {
-	ruler *Ruler
-}
-
-// RegisterWritten records the write on the Scanline it takes effect on.
-func (o rulerObserver) RegisterWritten(reg ppu.Register, _ byte, scanline, _ int) {
-	o.ruler.write(reg, scanline)
-}
-
-// ScanlineDrawn does nothing: the ruler ticks only on events.
-func (rulerObserver) ScanlineDrawn(int, uint16, byte) {}
-
 // turnFrame moves the record on to frame, if the PPU has moved on to it.
 // A gap of more than one Frame, which run control never makes, leaves last
 // empty.
