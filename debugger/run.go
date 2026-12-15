@@ -245,7 +245,12 @@ func (r *RunControl) step(c *nes.Console, done func() bool) {
 // run Steps the Console until done reports true after a Step. A breakpoint
 // at the next instruction pauses it first, and the CPU's error stops it. It
 // reports whether done ended it.
+//
+// It attaches the ruler's PPU observer first, every time: the observer is
+// wiring a replaced PPU doesn't keep (ADR 0009), so a PPU replaced since
+// the last run, as by loading a Save state, gets it back.
 func (r *RunControl) run(c *nes.Console, done func() bool) bool {
+	c.PPU.Observe(rulerObserver{&r.ruler})
 	for {
 		r.ruler.before(c)
 		if _, err := c.Step(); err != nil {

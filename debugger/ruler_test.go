@@ -7,6 +7,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // The NMI rises as vblank starts, at Scanline 241 Dot 1.
@@ -42,6 +43,7 @@ func TestEventString(t *testing.T) {
 		{debugger.NMITick, "NMITick"},
 		{debugger.NMITick | debugger.BreakpointTick, "NMITick|BreakpointTick"},
 		{debugger.BreakpointTick | 0x80, "BreakpointTick|Event(0x80)"},
+		{debugger.RegisterWriteTick | debugger.SpriteZeroHitTick, "RegisterWriteTick|SpriteZeroHitTick"},
 	}
 	for _, tt := range tests {
 		if got := tt.e.String(); got != tt.want {
@@ -89,7 +91,10 @@ func TestRulerTicks(t *testing.T) {
 					r.StepScanline(c)
 				}
 			},
-			want: []debugger.Tick{{Scanline: nmiScanline, Events: debugger.NMITick}},
+			want: []debugger.Tick{
+				{Scanline: 0, Events: debugger.RegisterWriteTick, Writes: debugger.RegisterWrites{ppu.CtrlRegister: 1}}, // the program's STA $2000
+				{Scanline: nmiScanline, Events: debugger.NMITick},
+			},
 		},
 		{
 			// The step stops a few Dots into Frame 1, so the beam is at
@@ -101,6 +106,66 @@ func TestRulerTicks(t *testing.T) {
 				r.StepFrame(c)
 			},
 			want: []debugger.Tick{{Scanline: nmiScanline, Events: debugger.NMITick}},
+		},
+		{
+			name:    "register writes on one Scanline share a tick that counts them",
+			program: registerWrites,
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				for range 4 {
+					r.StepInstruction(c)
+				}
+			},
+			want: []debugger.Tick{{
+				Scanline: 0,
+				Events:   debugger.RegisterWriteTick,
+				// An array literal can key its elements by index too.
+				Writes: debugger.RegisterWrites{ppu.MaskRegister: 2, ppu.ScrollRegister: 1},
+			}},
+		},
+		{
+			// The step ends several Scanlines on, after the DMA's stall,
+			// but the writes take effect where the instruction started.
+			name:    "an OAM DMA is 256 writes to OAMDATA",
+			program: oamDMA,
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				r.StepInstruction(c)
+				r.StepInstruction(c)
+			},
+			want: []debugger.Tick{{Scanline: 0, Events: debugger.RegisterWriteTick, Writes: debugger.RegisterWrites{ppu.OAMDataRegister: 256}}},
+		},
+		{
+			// A PPU replaced, as by loading a Save state, comes without
+			// the observer, which is wiring (ADR 0009).
+			name:    "writes still tick once the PPU has lost its observer",
+			program: registerWrites,
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				r.StepInstruction(c)
+				c.PPU.Observe(nil)
+				r.StepInstruction(c)
+			},
+			want: []debugger.Tick{{Scanline: 0, Events: debugger.RegisterWriteTick, Writes: debugger.RegisterWrites{ppu.MaskRegister: 1}}},
+		},
+		{
+			// A loaded Save state can put the PPU in another Frame
+			// between Steps; the next Step's writes are that Frame's.
+			name:    "writes tick in the Frame the PPU was moved to",
+			program: registerWrites,
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				r.StepInstruction(c)
+				c.PPU.Frame += 5
+				r.StepInstruction(c)
+			},
+			want: []debugger.Tick{{Scanline: 0, Events: debugger.RegisterWriteTick, Writes: debugger.RegisterWrites{ppu.MaskRegister: 1}}},
+		},
+		{
+			// The flag stays set for the rest of the Frame, but only the
+			// Scanline it was first seen on ticks.
+			name: "a sprite 0 hit",
+			actions: func(r *debugger.RunControl, c *nes.Console) {
+				setUpSpriteZeroHit(c)
+				r.RunFrame(c) // Frame 0, ending a few Dots into Frame 1's Scanline 0
+			},
+			want: []debugger.Tick{{Scanline: spriteZeroY + 1, Events: debugger.SpriteZeroHitTick}},
 		},
 		{
 			name: "last Frame's tick clears once the beam reaches its Scanline",
@@ -123,4 +188,31 @@ func TestRulerTicks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// spriteZeroY is where setUpSpriteZeroHit puts sprite 0. The PPU draws a
+// sprite from Scanline Y+1.
+const spriteZeroY = 50
+
+// setUpSpriteZeroHit makes c's PPU find a sprite 0 hit on the first
+// Scanline sprite 0 is drawn on, Scanline spriteZeroY+1: every background
+// pixel is opaque and sprite 0 is opaque too. The flag then stays set until
+// the pre-render Scanline.
+func setUpSpriteZeroHit(c *nes.Console) {
+	const (
+		opaque       = 0x01 // a tile with every pixel colour 1
+		maskRendered = 0x1E // background and sprites on, left column shown
+	)
+	// The cartridge has CHR RAM, written through $2006 and $2007: the
+	// tile's first bit plane all set, its second all clear.
+	c.PPU.WriteRegister(ppu.AddressRegister, 0x00)
+	c.PPU.WriteRegister(ppu.AddressRegister, opaque*16)
+	for _, row := range [16]byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF} {
+		c.PPU.WriteRegister(ppu.DataRegister, row)
+	}
+	for i := range c.PPU.Nametables {
+		c.PPU.Nametables[i] = opaque
+	}
+	copy(c.PPU.OAM[:], []byte{spriteZeroY, opaque, 0x00, 100})
+	c.PPU.Mask = maskRendered
 }
