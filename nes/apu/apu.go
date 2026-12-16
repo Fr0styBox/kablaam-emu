@@ -229,3 +229,15 @@ func (a *APU) ReadRegister(reg Register) byte {
 func (a *APU) IRQ() bool {
 	return a.FrameIRQ
 }
+
+func (a *APU) PowerOn() {
+	a.FrameCounter = 0
+	a.FiveStep = false
+	a.FrameCycle = 0
+	a.FrameRestartDelay = 3
+	a.FrameIRQ = false
+	a.Pulse1Length.reset()
+	a.Pulse2Length.reset()
+	a.TriangleLength.reset()
+	a.NoiseLength.reset()
+}
