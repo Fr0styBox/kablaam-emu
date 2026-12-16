@@ -13,8 +13,12 @@ type Register int
 
 // The registers built so far.
 const (
-	StatusRegister       Register = 0x15 // $4015: read, the frame IRQ flag in bit 6
-	FrameCounterRegister Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
+	Pulse1LengthRegister   Register = 0x03
+	Pulse2LengthRegister   Register = 0x07
+	TriangleLengthRegister Register = 0x0B
+	NoiseLengthRegister    Register = 0x0F
+	StatusRegister         Register = 0x15 // $4015: read, the frame IRQ flag in bit 6
+	FrameCounterRegister   Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
 )
 
 // $4017 (frame counter) bits. Bits 0-5 are unused.
@@ -52,6 +56,10 @@ type APU struct {
 	FrameCycle        int  // CPU cycles since the sequence restarted or wrapped, 0 to the mode's end cycle
 	FrameRestartDelay int  // cycles until a $4017 write restarts the sequence, 1-3; 0 for none pending
 	FrameIRQ          bool // the frame IRQ flag, $4015 bit 6: set at the end of a 4-step sequence, cleared by a $4015 read or the inhibit bit
+	Pulse1Length      LengthCounter
+	Pulse2Length      LengthCounter
+	TriangleLength    LengthCounter
+	NoiseLength       LengthCounter
 }
 
 // Advance runs the APU for cycles CPU cycles, one at a time, so that every
@@ -108,6 +116,22 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.FrameRestartDelay = writeToRestartDelay
 		if v&frameCounterIRQInhibit != 0 {
 			a.FrameIRQ = false
+		}
+	case Pulse1LengthRegister:
+		if a.Pulse1Length.Enabled {
+			a.Pulse1Length.Count = byte(pulses[v>>lengthCounterShift])
+		}
+	case Pulse2LengthRegister:
+		if a.Pulse2Length.Enabled {
+			a.Pulse2Length.Count = byte(pulses[v>>lengthCounterShift])
+		}
+	case TriangleLengthRegister:
+		if a.TriangleLength.Enabled {
+			a.TriangleLength.Count = byte(pulses[v>>lengthCounterShift])
+		}
+	case NoiseLengthRegister:
+		if a.NoiseLength.Enabled {
+			a.NoiseLength.Count = byte(pulses[v>>lengthCounterShift])
 		}
 	}
 }
