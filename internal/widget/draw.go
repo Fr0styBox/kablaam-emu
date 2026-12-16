@@ -18,6 +18,15 @@ func HRule(dst *ebiten.Image, x0, x1, y int) {
 	Fill(dst, image.Rect(x0, y, x1, y+1), Rule)
 }
 
+// Outline draws a 1 px outline just inside r, such as a highlight's in a
+// memory view.
+func Outline(dst *ebiten.Image, r image.Rectangle, c color.Color) {
+	Fill(dst, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1), c)     // top
+	Fill(dst, image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), c)     // bottom
+	Fill(dst, image.Rect(r.Min.X, r.Min.Y+1, r.Min.X+1, r.Max.Y-1), c) // left
+	Fill(dst, image.Rect(r.Max.X-1, r.Min.Y+1, r.Max.X, r.Max.Y-1), c) // right
+}
+
 // Spine draws a tray's channel spine down its left edge, and returns the
 // rest of the tray.
 func Spine(dst *ebiten.Image, tray image.Rectangle, ch color.RGBA) image.Rectangle {

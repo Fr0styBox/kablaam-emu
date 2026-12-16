@@ -1,7 +1,6 @@
 package debugger
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 
@@ -10,14 +9,13 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
-	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // ToggleKey opens and shuts the Debugger's trays.
 const ToggleKey = ebiten.KeyF1
 
-// The trays' sizes, in window pixels. A side tray has room for the widest
-// panel line, with the padding and scroll bar around it; the bottom tray has
+// The trays' sizes, in window pixels. A side tray has room for a
+// disassembly line with its bytes; the bottom tray has
 // room for four nametables at half size, 256x240, under debugui's title bar
 // and inside its padding.
 const (
@@ -32,13 +30,6 @@ const (
 	uiCellSpacing    = 4  // between grid cells
 )
 
-// Swatch grid: the background palettes on one row, the sprite palettes on
-// the next, as they sit in palette RAM.
-const (
-	swatchSize    = 20 // each swatch's width and height, in window pixels
-	swatchColumns = paletteEntries / 2
-)
-
 // Trays is where the Debugger's three trays sit in the canvas the Frontend
 // draws: one each side of the picture and one below it. Each kind of state
 // has its own: the CPU's on the left, the PPU's on the right, and views of
@@ -50,9 +41,8 @@ type Trays struct {
 }
 
 // Debugger is the Debugger's panels, laid out in the trays the Frontend
-// makes room for, and the run control they drive. Each panel is a section of
-// its tray, collapsed or expanded by its header. The zero Debugger is ready
-// to use.
+// makes room for, and the run control they drive. The zero Debugger is
+// ready to use.
 type Debugger struct {
 	// Run decides how far the Console runs. The Frontend runs its Frames
 	// and maps its keys; the Run panel's buttons drive it too.
@@ -63,12 +53,12 @@ type Debugger struct {
 	Grid Grid
 
 	ui         debugui.DebugUI
-	cpu        cpuTray      // the CPU tray, drawn with the widget kit
-	runToFrame int          // the Run panel's Frame field
-	memory     memoryViews  // the bottom tray, which keeps its images from tick to tick
-	ruler      rulerView    // the raster ruler, which keeps its image from tick to tick
-	grid       gridView     // the grid overlay, which keeps its shader and image from tick to tick
-	sprites    spritesPanel // the Sprites (OAM) panel, which keeps its selection and image from tick to tick
+	cpu        cpuTray     // the CPU tray, drawn with the widget kit
+	ppu        ppuTray     // the PPU tray, drawn with the widget kit
+	runToFrame int         // the Run panel's Frame field
+	memory     memoryViews // the bottom tray, which keeps its images from tick to tick
+	ruler      rulerView   // the raster ruler, which keeps its image from tick to tick
+	grid       gridView    // the grid overlay, which keeps its shader and image from tick to tick
 }
 
 // DrawRuler draws the raster ruler from console's state, at the top of
@@ -98,14 +88,19 @@ func (d *Debugger) DrawGrid(screen, picture *ebiten.Image, at image.Point, scale
 // nothing to show. A non-nil console must have its cartridge connected,
 // because the PPU memory views read CHR through it. The Run panel's buttons
 // drive console through Run, and the CPU tray's breakpoint gutter sets Run's
-// breakpoints. in is the tick's mouse and keys for the CPU tray, in the
-// coordinates trays are in; debugui reads its own from Ebitengine. Call it
-// once per tick while the trays show, from the Frontend's Update.
+// breakpoints. in is the tick's mouse and keys for the CPU and PPU trays,
+// in the coordinates trays are in; debugui reads its own from Ebitengine.
+// Call it once per tick while the trays show, from the Frontend's Update.
 func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) error {
 	d.cpu.update(console, &d.Run, trays.Left, in)
+	d.ppu.update(console, &d.Run, trays.Right, in)
 	_, err := d.ui.Update(func(ctx *debugui.Context) error {
-		d.layoutTrays(ctx, console, trays)
-		d.memory.layout(ctx, console, trays.Bottom, func() { d.captionCell(ctx, trays.Scale) })
+		// The Run panel sits in the bottom tray's free column, over the
+		// picture caption, until the control row is rebuilt (#196).
+		d.memory.layout(ctx, console, trays.Bottom, func() {
+			d.runSection(ctx, console)
+			d.captionCell(ctx, trays.Scale)
+		})
 		return nil
 	})
 	return err
@@ -115,77 +110,41 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) er
 // Draw.
 func (d *Debugger) Draw(screen *ebiten.Image) {
 	d.cpu.draw(screen)
+	d.ppu.draw(screen)
 	d.ui.Draw(screen)
-}
-
-// layoutTrays lays out the PPU tray as a debugui window, with a section per
-// panel; the CPU tray is drawn with the widget kit (cputray.go). The Run
-// panel sits at the top of the PPU tray until the control row is rebuilt
-// under the picture. debugui has no fixed windows, so the tray can still be
-// dragged or resized; trays is only where it first opens, and debugui keeps
-// wherever it is moved to after that.
-func (d *Debugger) layoutTrays(ctx *debugui.Context, console *nes.Console, trays Trays) {
-	ctx.Window("PPU", trays.Right, func(debugui.ContainerLayout) {
-		if console == nil {
-			ctx.Text("No ROM loaded.")
-			return
-		}
-		d.runSection(ctx, console)
-		textSection(ctx, "Registers", PPULines(&console.PPU))
-		ctx.Header("Palette", true, func() {
-			swatchGrid(ctx, Swatches(&console.PPU))
-		})
-		d.sprites.layout(ctx, &console.PPU)
-	})
-}
-
-// textSection lays out a panel that is only lines of text, under a header
-// that starts expanded. debugui names a header by where Header is called
-// from, which is the same line here for every panel, so each one gets its
-// own ID scope, named by its title.
-func textSection(ctx *debugui.Context, title string, lines []string) {
-	ctx.IDScope(title, func() {
-		ctx.Header(title, true, func() {
-			for _, line := range lines {
-				ctx.Text(line)
-			}
-		})
-	})
 }
 
 // runFieldWidths is the grid for the Run panel's run-to-Frame row: a label, a
 // field and a button.
-var runFieldWidths = []int{-2, -2, -1}
+var runFieldWidths = []int{-3, -2, -1}
 
 // runSection lays out the Run panel: run control's state, a button for
-// each step with its key, and run to Frame N. Breakpoints have no controls
-// here: the Disassembly panel sets them. The buttons act as they are laid
-// out, so the state line shows them from the next tick.
+// each step with its key, two to a row to fit the bottom tray's column, and
+// run to Frame N. Breakpoints have no controls here: the CPU tray sets them.
+// The buttons act as they are laid out, so the state line shows them from
+// the next tick.
 func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 	run := &d.Run
-	ctx.IDScope("Run", func() {
-		ctx.Header("Run", true, func() {
-			ctx.Text(run.Status(console))
+	ctx.SetGridLayout(nil, nil)
+	ctx.Text(run.Status(console))
 
-			ctx.SetGridLayout([]int{-1, -1, -1, -1}, nil)
-			pause := "Pause"
-			if run.State() != Running {
-				pause = "Resume"
-			}
-			ctx.Button(keyLabel(pause, PauseKey)).On(run.TogglePause)
-			ctx.Button(keyLabel("Step", StepInstructionKey)).On(func() { run.StepInstruction(console) })
-			ctx.Button(keyLabel("Scanline", StepScanlineKey)).On(func() { run.StepScanline(console) })
-			ctx.Button(keyLabel("Frame", StepFrameKey)).On(func() { run.StepFrame(console) })
+	ctx.SetGridLayout([]int{-1, -1}, nil)
+	pause := "Pause"
+	if run.State() != Running {
+		pause = "Resume"
+	}
+	ctx.Button(keyLabel(pause, PauseKey)).On(run.TogglePause)
+	ctx.Button(keyLabel("Step", StepInstructionKey)).On(func() { run.StepInstruction(console) })
+	ctx.Button(keyLabel("Scanline", StepScanlineKey)).On(func() { run.StepScanline(console) })
+	ctx.Button(keyLabel("Frame", StepFrameKey)).On(func() { run.StepFrame(console) })
 
-			ctx.SetGridLayout(runFieldWidths, nil)
-			ctx.Text("Run to Frame")
-			ctx.NumberField(&d.runToFrame, 1)
-			ctx.Button("Run").On(func() {
-				if d.runToFrame > 0 {
-					run.RunToFrame(console, uint64(d.runToFrame))
-				}
-			})
-		})
+	ctx.SetGridLayout(runFieldWidths, nil)
+	ctx.Text("Run to Frame")
+	ctx.NumberField(&d.runToFrame, 1)
+	ctx.Button("Run").On(func() {
+		if d.runToFrame > 0 {
+			run.RunToFrame(console, uint64(d.runToFrame))
+		}
 	})
 }
 
@@ -193,37 +152,6 @@ func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 // same, such as "Step  F10".
 func keyLabel(action string, key ebiten.Key) string {
 	return action + "  " + key.String()
-}
-
-// swatchGrid lays out the swatches as filled squares, swatchColumns to a row,
-// then each row's colour numbers in hex, a palette of 4 to a group.
-func swatchGrid(ctx *debugui.Context, swatches [paletteEntries]Swatch) {
-	widths := make([]int, swatchColumns)
-	for i := range widths {
-		widths[i] = swatchSize
-	}
-	ctx.SetGridLayout(widths, []int{swatchSize})
-	for _, s := range swatches {
-		ctx.GridCell(func(bounds image.Rectangle) {
-			ctx.DrawOnlyWidget(func(screen *ebiten.Image) {
-				// screen is already clipped to the panel, so a swatch
-				// scrolled out of view draws nothing.
-				screen.SubImage(bounds.Inset(1)).(*ebiten.Image).Fill(s.RGBA)
-			})
-		})
-	}
-
-	ctx.SetGridLayout(nil, nil)
-	for row, name := range []string{"BG ", "SPR"} {
-		line := name
-		for i, s := range swatches[row*swatchColumns:][:swatchColumns] {
-			if i%colorsPerPalette == 0 {
-				line += " "
-			}
-			line += fmt.Sprintf(" %02X", s.Value)
-		}
-		ctx.Text(line)
-	}
 }
 
 // The PPU memory tray, in window pixels: the nametables at half size on the
@@ -257,10 +185,9 @@ type memoryViews struct {
 }
 
 // layout draws the views from console's state, and lays them out in the
-// tray at bounds for the next Draw. caption lays out the picture caption,
-// in the tray's free column right of the views, under the picture's right
-// edge.
-func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds image.Rectangle, caption func()) {
+// tray at bounds for the next Draw. column lays out the tray's free column
+// right of the views, under the picture's right edge.
+func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds image.Rectangle, column func()) {
 	ctx.Window("PPU memory", bounds, func(debugui.ContainerLayout) {
 		if console == nil {
 			ctx.Text("No ROM loaded.")
@@ -301,7 +228,7 @@ func (m *memoryViews) layout(ctx *debugui.Context, console *nes.Console, bounds 
 			ctx.Text("$0000")
 			ctx.Text("$1000")
 		})
-		ctx.GridCell(func(image.Rectangle) { caption() })
+		ctx.GridCell(func(image.Rectangle) { column() })
 	})
 }
 
@@ -342,78 +269,6 @@ func strokeRect(screen *ebiten.Image, r, clip image.Rectangle, c color.RGBA) {
 			screen.SubImage(edge).(*ebiten.Image).Fill(c)
 		}
 	}
-}
-
-// The Sprites (OAM) panel's previews: spritesPerRow to a row, in sheet
-// cells tall enough for an 8x16 sprite, so a change to Ctrl bit 5 never
-// changes the sheet's size.
-const (
-	spritesPerRow   = 16
-	spriteRows      = spriteCount / spritesPerRow
-	sheetCellHeight = 2 * tileSize
-)
-
-// spritesPanel is the Sprites (OAM) panel: all 64 sprites drawn as the PPU
-// draws them, each a button that selects it, and the selected sprite's
-// fields.
-type spritesPanel struct {
-	selected int
-	sheet    view                         // every sprite at 1x, one to a sheet cell
-	cells    [spriteCount]image.Rectangle // each sprite's button, from the last layout
-}
-
-// layout draws the previews from p, and lays out the panel for the next
-// Draw. Like the Run panel's buttons, a click selects as it is laid out,
-// so the outline and fields show the new sprite from the next tick.
-func (s *spritesPanel) layout(ctx *debugui.Context, p *ppu.PPU) {
-	pixels := s.sheet.canvas(spritesPerRow*SpriteWidth, spriteRows*sheetCellHeight)
-	clear(pixels.Pix) // an 8x8 sprite leaves the bottom of its cell as it was
-	for sprite := range spriteCount {
-		DrawSprite(pixels, p, sprite, sheetCell(sprite).Min)
-	}
-	height := SpriteHeight(p)
-
-	ctx.IDScope("Sprites", func() {
-		ctx.Header("Sprites (OAM)", true, func() {
-			widths := make([]int, spritesPerRow)
-			for i := range widths {
-				widths[i] = SpriteWidth * SpritesScale
-			}
-			ctx.SetGridLayout(widths, []int{height * SpritesScale})
-			ctx.Loop(spriteCount, func(sprite int) {
-				ctx.GridCell(func(bounds image.Rectangle) {
-					s.cells[sprite] = bounds
-					ctx.SetGridLayout([]int{-1}, []int{-1})
-					ctx.Button("").On(func() { s.selected = sprite })
-				})
-			})
-
-			// The previews go over the buttons, so they draw after them.
-			// DrawOnlyWidget takes a cell of its own: a thin one.
-			ctx.SetGridLayout([]int{1}, []int{1})
-			ctx.DrawOnlyWidget(func(screen *ebiten.Image) {
-				for sprite, cell := range s.cells {
-					part := sheetCell(sprite)
-					part.Max.Y = part.Min.Y + height
-					s.sheet.drawPart(screen, part, cell.Min, SpritesScale)
-				}
-				selected := s.cells[s.selected]
-				strokeRect(screen, selected, selected, outlineLight)
-				strokeRect(screen, selected.Inset(1), selected, outlineDark)
-			})
-
-			ctx.SetGridLayout(nil, nil)
-			for _, line := range SpriteLines(p, s.selected) {
-				ctx.Text(line)
-			}
-		})
-	})
-}
-
-// sheetCell is where sprite sits in the Sprites panel's sheet.
-func sheetCell(sprite int) image.Rectangle {
-	at := image.Pt(sprite%spritesPerRow*SpriteWidth, sprite/spritesPerRow*sheetCellHeight)
-	return image.Rectangle{at, at.Add(image.Pt(SpriteWidth, sheetCellHeight))}
 }
 
 // view is one of the tray's pictures. Update draws it into pixels on the

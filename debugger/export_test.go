@@ -31,7 +31,7 @@ func CPUTrayExplains(d *Debugger) (widget.Explanation, bool) { return d.cpu.expl
 func CPUTrayFlash(d *Debugger, name string) float64 {
 	for f, info := range cpuFieldInfo {
 		if info.name == name {
-			return d.cpu.strength[f]
+			return d.cpu.flash.strengthOf(f)
 		}
 	}
 	panic("no field named " + name)
@@ -41,4 +41,31 @@ func CPUTrayFlash(d *Debugger, name string) float64 {
 var (
 	Flags       = flags
 	GroupDigits = groupDigits
+)
+
+// PPUTrayRegions returns what the mouse can point at in the PPU tray, as
+// the last Update laid it out.
+func PPUTrayRegions(d *Debugger) widget.Regions { return d.ppu.regions }
+
+// PPUTrayExplains returns what the PPU tray's explain line shows, and
+// whether it is pinned.
+func PPUTrayExplains(d *Debugger) (widget.Explanation, bool) { return d.ppu.explain.Shown() }
+
+// PPUTrayFlash returns how strongly the PPU tray's field named name
+// flashes, as of the last Update: from 0 (not at all) to 1.
+func PPUTrayFlash(d *Debugger, name string) float64 {
+	for f, info := range ppuFieldInfo {
+		if info.name == name {
+			return d.ppu.flash.strengthOf(f)
+		}
+	}
+	panic("no field named " + name)
+}
+
+// CtrlDetail, MaskDetail and VRAMDetail are how the PPU tray decodes Ctrl,
+// Mask, and V and T.
+var (
+	CtrlDetail = ctrlDetail
+	MaskDetail = maskDetail
+	VRAMDetail = vramDetail
 )

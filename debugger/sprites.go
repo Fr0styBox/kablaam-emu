@@ -2,8 +2,8 @@ package debugger
 
 // This file draws the Sprites (OAM) panel's previews and describes the
 // sprite picked in it. Like the PPU memory views, it reads the PPU only
-// through its exported state and Peek, and it knows nothing of debugui, so
-// the panel can be rebuilt on other widgets without it changing.
+// through its exported state and Peek, and it knows nothing of the widgets
+// that draw the panel (pputray.go).
 
 import (
 	"fmt"
@@ -59,7 +59,9 @@ func SpriteLines(p *ppu.PPU, sprite int) []string {
 	return []string{
 		fmt.Sprintf("%d sprites at %dx, %dx%d", spriteCount, SpritesScale, SpriteWidth, SpriteHeight(p)),
 		fmt.Sprintf("#%d  Y %d  X %d", sprite, b[spriteY], b[spriteX]),
-		fmt.Sprintf("tile $%02X  palette %d", b[spriteTile], spritePalette(attributes)),
+		// Named as the Palette panel's SPR row and the pattern tables' picker
+		// name it: SPR 0-3.
+		fmt.Sprintf("tile $%02X  palette SPR %d", b[spriteTile], attributes&attrPalette),
 		fmt.Sprintf("flip H %s  V %s  behind BG %s",
 			onOff(attributes&attrFlipH), onOff(attributes&attrFlipV), onOff(attributes&attrBehind)),
 	}

@@ -34,8 +34,8 @@ func regionCentre(r image.Rectangle) image.Point {
 	return r.Min.Add(r.Max).Div(2)
 }
 
-// updateCPUTray runs one tick of the Debugger, failing the test on an error.
-func updateCPUTray(t *testing.T, d *debugger.Debugger, c *nes.Console, in widget.Input) {
+// updateDebugger runs one tick of the Debugger, failing the test on an error.
+func updateDebugger(t *testing.T, d *debugger.Debugger, c *nes.Console, in widget.Input) {
 	t.Helper()
 	if err := d.Update(c, trays, in); err != nil {
 		t.Fatalf("Update() = %v, want nil", err)
@@ -62,10 +62,10 @@ var (
 func TestCPUTrayGutterClickTogglesABreakpoint(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	at := regionCentre(cpuTrayRegion(t, &d, gutter8002))
-	updateCPUTray(t, &d, console, widget.Input{Cursor: at, Click: true})
+	updateDebugger(t, &d, console, widget.Input{Cursor: at, Click: true})
 	if !d.Run.HasBreakpoint(0x8002) {
 		t.Fatalf("after the first click, HasBreakpoint($8002) = false, want true")
 	}
@@ -74,7 +74,7 @@ func TestCPUTrayGutterClickTogglesABreakpoint(t *testing.T) {
 		t.Errorf("the set gutter is at %v, want %v", got, at)
 	}
 
-	updateCPUTray(t, &d, console, widget.Input{Cursor: at, Click: true})
+	updateDebugger(t, &d, console, widget.Input{Cursor: at, Click: true})
 	if d.Run.HasBreakpoint(0x8002) {
 		t.Errorf("after the second click, HasBreakpoint($8002) = true, want false")
 	}
@@ -84,10 +84,10 @@ func TestCPUTrayBreakpointListClickClears(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
 	d.Run.AddBreakpoint(0x8002)
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	at := regionCentre(cpuTrayRegion(t, &d, listed8002))
-	updateCPUTray(t, &d, console, widget.Input{Cursor: at, Click: true})
+	updateDebugger(t, &d, console, widget.Input{Cursor: at, Click: true})
 
 	if d.Run.HasBreakpoint(0x8002) {
 		t.Errorf("HasBreakpoint($8002) = true after clicking its entry, want false")
@@ -99,7 +99,7 @@ func TestCPUTrayDisassemblyShowsTheCodeAroundPC(t *testing.T) {
 	// has a gutter of its own.
 	console := newConsole(t, loop)
 	var d debugger.Debugger
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	for _, e := range []widget.Explanation{
 		{First: "NOP: do nothing.", Second: "Implied: the instruction names what it works on."},
@@ -123,25 +123,25 @@ func TestCPUTrayDisassemblyShowsTheCodeAroundPC(t *testing.T) {
 func TestCPUTrayExplainLine(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	a := widget.Explanation{First: "A: accumulator.", Second: "Loads, arithmetic and logic mostly go through A."}
 	x := widget.Explanation{First: "X: index register.", Second: "Added to an address in indexed modes; often a counter."}
 	overA := regionCentre(cpuTrayRegion(t, &d, a))
 	overX := regionCentre(cpuTrayRegion(t, &d, x))
 
-	updateCPUTray(t, &d, console, widget.Input{Cursor: overA})
+	updateDebugger(t, &d, console, widget.Input{Cursor: overA})
 	if got, pinned := debugger.CPUTrayExplains(&d); got != a || pinned {
 		t.Errorf("hovering A: explains %q, pinned %t; want %q, false", got.First, pinned, a.First)
 	}
 
-	updateCPUTray(t, &d, console, widget.Input{Cursor: overA, RightClick: true})
-	updateCPUTray(t, &d, console, widget.Input{Cursor: overX})
+	updateDebugger(t, &d, console, widget.Input{Cursor: overA, RightClick: true})
+	updateDebugger(t, &d, console, widget.Input{Cursor: overX})
 	if got, pinned := debugger.CPUTrayExplains(&d); got != a || !pinned {
 		t.Errorf("pinned on A, hovering X: explains %q, pinned %t; want %q, true", got.First, pinned, a.First)
 	}
 
-	updateCPUTray(t, &d, console, widget.Input{Cursor: overX, Escape: true})
+	updateDebugger(t, &d, console, widget.Input{Cursor: overX, Escape: true})
 	if got, pinned := debugger.CPUTrayExplains(&d); got != x || pinned {
 		t.Errorf("after Esc, hovering X: explains %q, pinned %t; want %q, false", got.First, pinned, x.First)
 	}
@@ -155,10 +155,10 @@ func TestCPUTrayFlashesWhatAStepChanged(t *testing.T) {
 	console := newConsole(t, loadA)
 	var d debugger.Debugger
 	d.Run.Pause()
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	d.Run.StepInstruction(console)
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	// PC changes on every step, and ▶ already marks it, so it never
 	// flashes; nor does Cycles. X didn't change.
@@ -181,7 +181,7 @@ func TestCPUTrayFlashesWhatAStepChanged(t *testing.T) {
 
 	// Half of FlashTicks later, A's flash has eased to a quarter.
 	for range widget.FlashTicks / 2 {
-		updateCPUTray(t, &d, console, widget.Input{})
+		updateDebugger(t, &d, console, widget.Input{})
 	}
 	if got, want := debugger.CPUTrayFlash(&d, "A"), 0.25; got != want {
 		t.Errorf("A's flash half way = %v, want %v", got, want)
@@ -193,10 +193,10 @@ func TestCPUTrayDoesNotFlashWhileRunning(t *testing.T) {
 	// only pulse.
 	console := newConsole(t, loadA)
 	var d debugger.Debugger
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	d.Run.RunFrame(console)
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	if console.CPU.A != 0x10 {
 		t.Fatalf("A = $%02X after a Frame, want $10", console.CPU.A)
@@ -211,11 +211,11 @@ func TestCPUTrayDoesNotFlashWhenARunStops(t *testing.T) {
 	// over a whole Frame, not one step: the flash is for steps.
 	console := newConsole(t, loadA)
 	var d debugger.Debugger
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	d.Run.RunToFrame(console, 1)
 	d.Run.RunFrame(console)
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	if d.Run.State() != debugger.Paused || console.CPU.A != 0x10 {
 		t.Fatalf("after RunToFrame(1): %v, A = $%02X; want Paused, $10", d.Run.State(), console.CPU.A)
@@ -231,11 +231,11 @@ func TestCPUTrayFlashesOnlyWhatTheLastStepChanged(t *testing.T) {
 	// what that step changed, not what the run did.
 	console := newConsole(t, loadA)
 	var d debugger.Debugger
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	d.Run.RunFrame(console) // trays shut: no Update; LDA #$10 runs
 	d.Run.StepInstruction(console)
-	updateCPUTray(t, &d, console, widget.Input{})
+	updateDebugger(t, &d, console, widget.Input{})
 
 	if console.CPU.A != 0x10 {
 		t.Fatalf("A = $%02X, want $10", console.CPU.A)

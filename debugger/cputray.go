@@ -13,6 +13,7 @@ package debugger
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -55,14 +56,10 @@ var cpuFieldInfo = [cpuFieldCount]struct {
 
 // cpuTray is the CPU tray's state from tick to tick.
 type cpuTray struct {
-	explain   widget.ExplainLine
-	layout    cpuLayout
-	regions   widget.Regions         // what the mouse can point at in layout
-	tick      int                    // Updates so far, the clock the flash fades by
-	steps     uint64                 // run control's step count when the flash last looked
-	changedAt [cpuFieldCount]int     // the tick each field last flashed from
-	flashing  [cpuFieldCount]bool    // whether changedAt is set
-	strength  [cpuFieldCount]float64 // each field's flash this tick, from 0 to 1
+	explain widget.ExplainLine
+	layout  cpuLayout
+	regions widget.Regions // what the mouse can point at in layout
+	flash   fieldFlash     // the Registers panel's fields, in cpuField order
 }
 
 // The tray's insets and sizes, in window pixels.
@@ -141,35 +138,19 @@ type breakpointLayout struct {
 func (t *cpuTray) update(console *nes.Console, run *RunControl, tray image.Rectangle, in widget.Input) {
 	t.explain.Hint = explainHint // the zero Debugger is ready to use, so the hint is set here
 	t.explain.Handle(t.regions, in)
-	t.tick++
-	t.flash(console, run)
+	t.flash.update(int(cpuFieldCount), run, func(before StepStart) []bool {
+		changed := make([]bool, cpuFieldCount)
+		if console == nil {
+			return changed
+		}
+		was, now := cpuValues(&before.CPU, 0), cpuValues(&console.CPU, console.Cycles)
+		for f, info := range cpuFieldInfo {
+			changed[f] = info.flashes && now[f] != was[f]
+		}
+		return changed
+	})
 	t.layout = layoutCPUTray(console, run, tray)
 	t.regions = t.layout.regions(run)
-}
-
-// flash flashes the fields run control's last step changed, once, on the
-// first tick after it, and works out each field's flash this tick. Only a
-// step that finished flashes: a run changes everything over whole Frames,
-// whether it is still going or has stopped. Comparing with the CPU as the
-// step found it, not with the last tick, keeps that true for steps taken
-// while the trays were shut.
-func (t *cpuTray) flash(console *nes.Console, run *RunControl) {
-	steps, before := run.LastStep()
-	if console != nil && steps != t.steps && run.State() == Paused && run.Reason() == PausedAfterStep {
-		was, now := cpuValues(&before, 0), cpuValues(&console.CPU, console.Cycles)
-		for f, info := range cpuFieldInfo {
-			if info.flashes && now[f] != was[f] {
-				t.changedAt[f], t.flashing[f] = t.tick, true
-			}
-		}
-	}
-	t.steps = steps
-	for f := range cpuFieldCount {
-		t.strength[f] = 0
-		if t.flashing[f] {
-			t.strength[f] = widget.FlashStrength(t.tick - t.changedAt[f])
-		}
-	}
 }
 
 // layoutCPUTray lays the tray out in tray from console's state, which may be
@@ -321,17 +302,8 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	if l.tray.Empty() {
 		return
 	}
-	widget.Fill(screen, l.tray, widget.Bezel)
-	body := widget.Spine(screen, l.tray, widget.Ch1)
-	left, right := float64(l.left), float64(l.right)
-
-	// The title.
-	y := float64(l.tray.Min.Y + widget.Unit)
-	widget.Text(screen, "CPU", widget.Heading, left, y, widget.Silk)
-	widget.Text(screen, "2A03", widget.Label, left+widget.Width("CPU", widget.Heading)+widget.Unit, y, widget.Dim)
-	// The caption's shorter line sits in the middle of the title's.
-	widget.TextRight(screen, "ch1", widget.Caption, right, y+(widget.Label.LineHeight()-widget.Caption.LineHeight())/2, widget.Dim)
-	widget.HRule(screen, body.Min.X, body.Max.X, l.tray.Min.Y+headerHeight-widget.Unit)
+	body := cpuHead.draw(screen, l.tray, l.left, l.right)
+	left := float64(l.left)
 
 	if l.noROM {
 		widget.Text(screen, "No ROM loaded.", widget.Label, left, float64(l.tray.Min.Y+headerHeight), widget.Dim)
@@ -343,7 +315,7 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	for f, info := range cpuFieldInfo {
 		fl := l.fields[f]
 		widget.Text(screen, info.name, widget.Label, float64(fl.label.X), float64(fl.label.Y), widget.Dim)
-		widget.ValueField(screen, fl.field, fl.text, fl.align, widget.Ch1, t.strength[f])
+		widget.ValueField(screen, fl.field, fl.text, fl.align, widget.Ch1, t.flash.strengthOf(f))
 	}
 	widget.Text(screen, l.flagText, widget.Value, float64(l.flags.X), float64(l.flags.Y), widget.Silk)
 
@@ -370,6 +342,31 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	}
 
 	widget.DrawExplain(screen, body, l.left, &t.explain)
+}
+
+// trayHead is a side tray's title: the chip's name and part number, and the
+// channel it sits on, by name and colour.
+type trayHead struct {
+	name, part, channel string
+	colour              color.RGBA
+}
+
+// cpuHead is the CPU tray's title, on channel 1.
+var cpuHead = trayHead{name: "CPU", part: "2A03", channel: "ch1", colour: widget.Ch1}
+
+// draw fills tray, draws its channel spine and the title between left and
+// right, with the channel's name at the right, and the rule under it. It
+// returns the tray right of the spine.
+func (h trayHead) draw(screen *ebiten.Image, tray image.Rectangle, left, right int) image.Rectangle {
+	widget.Fill(screen, tray, widget.Bezel)
+	body := widget.Spine(screen, tray, h.colour)
+	x, y := float64(left), float64(tray.Min.Y+widget.Unit)
+	widget.Text(screen, h.name, widget.Heading, x, y, widget.Silk)
+	widget.Text(screen, h.part, widget.Label, x+widget.Width(h.name, widget.Heading)+widget.Unit, y, widget.Dim)
+	// The caption's shorter line sits in the middle of the title's.
+	widget.TextRight(screen, h.channel, widget.Caption, float64(right), y+(widget.Label.LineHeight()-widget.Caption.LineHeight())/2, widget.Dim)
+	widget.HRule(screen, body.Min.X, body.Max.X, tray.Min.Y+headerHeight-widget.Unit)
+	return body
 }
 
 // drawLine paints one disassembly line: ▶ at PC on a lighter row, ● at a

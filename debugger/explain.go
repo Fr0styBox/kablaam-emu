@@ -1,13 +1,15 @@
 package debugger
 
-// This file is the explain line's text for the CPU tray: what each register
-// and instruction is, in plain words (docs/design/ui.md, 2, Layout).
+// This file is the explain line's text for the CPU and PPU trays: what each
+// register and instruction is, in plain words (docs/design/ui.md, 2,
+// Layout).
 
 import (
 	"fmt"
 
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
+	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
 // mnemonics says what each of the 56 official instructions does.
@@ -137,6 +139,54 @@ var (
 	explainCycles = widget.Explanation{First: "Cycles: CPU cycles since power-on.", Second: "About 1.79 million a second on an NTSC NES."}
 	explainHint   = widget.Explanation{First: "Point at anything to see what it is.", Second: "Right-click to pin it; Esc unpins."}
 )
+
+// The explain line for each of the PPU tray's Timing and Registers fields.
+var (
+	explainScanline = widget.Explanation{First: "Scanline: the row the PPU is on, 0-261.", Second: "0-239 are drawn, 241-260 are vblank, 261 readies the next Frame."}
+	explainDot      = widget.Explanation{First: "Dot: the PPU's clock within the Scanline, 0-340.", Second: "Three Dots to each CPU cycle."}
+	explainFrame    = widget.Explanation{First: "Frame: which picture the PPU is on, from 0 at power-on.", Second: "About 60 a second on an NTSC NES."}
+	explainCtrl     = widget.Explanation{First: "PPUCTRL $2000: PPU control.", Second: "Bit 7 turns on the NMI at the start of vblank."}
+	explainMask     = widget.Explanation{First: "PPUMASK $2001: PPU mask.", Second: "Turns the background and sprites on and off, and tints the picture."}
+	explainV        = widget.Explanation{First: "V: the PPU's current address.", Second: "$2007 reads and writes it; while drawing, it is the scroll."}
+	explainT        = widget.Explanation{First: "T: the PPU's temporary address.", Second: "$2000, $2005 and $2006 writes build it; it is copied into V."}
+	explainFineX    = widget.Explanation{First: "X: fine X scroll, 0-7.", Second: "Which pixel of the first tile each Scanline starts at."}
+	explainW        = widget.Explanation{First: "W: the write toggle for $2005 and $2006.", Second: "0 before a first write, 1 after; reading $2002 clears it."}
+)
+
+// swatchExplanation is the explain line for palette entry, $3F00 + entry,
+// whose swatch is s. A colour 0 is drawn only as the backdrop, entry 0.
+func swatchExplanation(entry int, s Swatch) widget.Explanation {
+	if entry == 0 {
+		return widget.Explanation{
+			First:  "$3F00: the backdrop, background palette 0's colour 0.",
+			Second: fmt.Sprintf("Colour $%02X, drawn wherever no tile or sprite pixel is.", s.Value),
+		}
+	}
+	addr := paletteBase + entry
+	sprite := entry&spritePalettes != 0
+	kind := "background"
+	if sprite {
+		kind = "sprite"
+	}
+	colour := entry % colorsPerPalette
+	first := fmt.Sprintf("$%04X: %s palette %d, colour %d.", addr, kind, entry&^spritePalettes/colorsPerPalette, colour)
+	switch {
+	case colour != 0:
+		return widget.Explanation{First: first, Second: fmt.Sprintf("Colour $%02X.", s.Value)}
+	case sprite:
+		return widget.Explanation{First: first, Second: fmt.Sprintf("Colour $%02X, $%04X's byte. A sprite's colour 0 is transparent.", s.Value, addr&^spritePalettes)}
+	default:
+		return widget.Explanation{First: first, Second: fmt.Sprintf("Colour $%02X, never drawn: the backdrop shows instead.", s.Value)}
+	}
+}
+
+// spriteExplanation is the first sentence of the explain line for sprite's
+// preview: where it is and its tile. The second, set by the tray, says
+// whether its details show.
+func spriteExplanation(p *ppu.PPU, sprite int) widget.Explanation {
+	b := spriteBytes(p, sprite)
+	return widget.Explanation{First: fmt.Sprintf("Sprite #%d: Y %d, X %d, tile $%02X.", sprite, b[spriteY], b[spriteX], b[spriteTile])}
+}
 
 // gutterExplanation is the explain line for the breakpoint gutter beside
 // addr's line.
