@@ -21,6 +21,10 @@ type LengthCounter struct {
 	Count   byte // the counter itself; $4015 reads bits 0-3 as Count != 0
 }
 
+func (l *LengthCounter) clear() {
+	*l = LengthCounter{Halt: l.Halt}
+}
+
 // load handles a write to the channel's length register: it loads Count from
 // the length table, at the index in bits 7-3 of v. A disabled counter ignores
 // it; a halted one still loads.
