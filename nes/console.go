@@ -18,7 +18,7 @@ const (
 	ramMask = 0x7FF // 2 KiB of work RAM, mirrored four times through $1FFF
 
 	ppuStart  = 0x2000 // the PPU's 8 registers, mirrored through $3FFF
-	apuStart  = 0x4000 // APU and I/O registers, stubbed until the APU, up to $401F
+	apuStart  = 0x4000 // APU and I/O registers, up to $401F
 	cartStart = 0x4020 // the cartridge's space, up to $FFFF
 
 	numberOfPPURegisters = 8 // the PPU's registers repeat every 8 bytes
@@ -33,7 +33,7 @@ const (
 	dotsPerCPUCycle = 3
 )
 
-// Console is the NES: the CPU, the PPU, the CPU's work RAM and the
+// Console is the NES: the CPU, the PPU, the APU, the CPU's work RAM and the
 // cartridge plugged into them. The exported fields are state, so Tooling can save and inspect them;
 // the unexported fields are wiring that Connect rebuilds (ADR 0003).
 //
@@ -84,7 +84,9 @@ type cpuBus struct {
 
 // Read returns the byte the CPU sees at addr. $2000-$3FFF reads the PPU's
 // registers, with the side effects the hardware's reads have. $4000-$401F
-// reads 0 until the APU exists.
+// reads the APU's register at the offset from $4000: $4015 is its status,
+// and reading it clears the frame IRQ flag; the rest read 0, the controller
+// ports at $4016 and $4017 included until the controllers come.
 func (b cpuBus) Read(addr uint16) uint8 {
 	switch {
 	case addr < ppuStart:
@@ -100,8 +102,9 @@ func (b cpuBus) Read(addr uint16) uint8 {
 }
 
 // Write stores v where the CPU's memory map puts addr. A write to $4014
-// starts an OAM DMA from page v; other writes to $4000-$401F are dropped
-// until the APU exists.
+// starts an OAM DMA from page v; other writes to $4000-$401F go to the APU's
+// register at the offset from $4000, and the APU ignores those it has none
+// for.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
 	case addr == oamDMARegister:
@@ -138,21 +141,23 @@ func (c *Console) Connect(cart cartridge.Mapper) {
 }
 
 // Step runs one CPU instruction, or a pending reset or interrupt instead, and
-// adds its cycles to Cycles. Then the PPU catches up, 3 Dots per cycle, so
-// the instruction's register accesses all happen before those Dots run
-// (ADR 0002). It returns the instruction's cycles, not the total. On the CPU's
-// error it returns 0 and leaves Cycles and the PPU as they were, as the CPU
-// leaves itself.
+// adds its cycles to Cycles. Then the PPU catches up, 3 Dots per cycle, and
+// the APU, 1 step per cycle, so the instruction's register accesses all
+// happen before those Dots and steps run (ADR 0002). It returns the
+// instruction's cycles, not the total. On the CPU's error it returns 0 and
+// leaves Cycles, the PPU and the APU as they were, as the CPU leaves itself.
 //
 // If the instruction wrote $4014, the OAM DMA's stall counts as part of it:
 // 513 cycles, or 514 when Cycles is odd once the instruction's own cycles are
 // in, which is the cycle the DMA starts on. The stall goes into Cycles and the
-// return, and the PPU runs through it before the NMI edge check.
+// return, and the PPU and the APU run through it before the interrupt lines
+// are set.
 //
 // CPU.NMI is a latch, so Step sets it only on the rising edge of the PPU's NMI
 // output: low before the instruction and high after the catch-up. The output
 // is sampled before the instruction as well as after the Dots, because a
-// $2000 write that enables NMI during vblank raises it too.
+// $2000 write that enables NMI during vblank raises it too. CPU.IRQ is a
+// level, so Step sets it after every catch-up, high or low.
 func (c *Console) Step() (int, error) {
 	nmiBefore := c.PPU.NMI()
 	cycles, err := c.CPU.Step()
@@ -178,6 +183,9 @@ func (c *Console) Step() (int, error) {
 	return cycles, nil
 }
 
+// updateIRQLine sets the CPU's IRQ line from what drives it: so far, the
+// APU's IRQ output alone. The cartridge's IRQ joins it with MMC3, ORed in,
+// since the hardware line is a wired-OR (ADR 0003).
 func (c *Console) updateIRQLine() {
 	c.CPU.IRQ = c.APU.IRQ()
 }
@@ -185,8 +193,9 @@ func (c *Console) updateIRQLine() {
 // Peek returns the byte at addr without side effects, for Tooling and the
 // test-ROM harness. It decodes addresses as Read does, but keeps its own
 // copy: reading $2002 through the bus clears vblank and $2007 moves V on, and
-// Peek must do neither. So $2000-$401F peeks as 0; Tooling reads the PPU's
-// state from Console.PPU instead.
+// Peek must do neither, nor clear the frame IRQ flag as reading $4015 does.
+// So $2000-$401F peeks as 0; Tooling reads the PPU's and the APU's state
+// from Console.PPU and Console.APU instead.
 func (c *Console) Peek(addr uint16) uint8 {
 	switch {
 	case addr < ppuStart:
@@ -202,6 +211,9 @@ func (c *Console) Peek(addr uint16) uint8 {
 // and the registers start at zero, as the zero Console has them, and then the
 // reset sequence runs, leaving PC at the reset vector, SP $FD, P $24,
 // Cycles 7 and the PPU at Scanline 0 Dot 21, as nestest's first line has.
+// The APU powers on first, as if $00 were written to $4017; Reset then
+// writes it again, which leaves the same state, and runs the APU on to the
+// first instruction.
 //
 // It returns a pointer because the CPU's bus points back at this Console; a
 // copy of it would leave the CPU working on the original.
@@ -213,6 +225,12 @@ func New(cart cartridge.Mapper) *Console {
 	return &c
 }
 
+// apuWriteToFirstInstructionCycles is how long the APU runs from the $4017
+// write power-on and reset make to the CPU's first instruction. Hardware
+// takes 9-12 cycles, 9 when it has been off a while, and apu_reset
+// 4017_timing accepts that. Reset makes the write after the reset sequence's
+// Step, so the APU runs all 9 on its own, and Cycles and the PPU keep their
+// nestest values.
 const apuWriteToFirstInstructionCycles = 9
 
 // Reset presses the reset button: the CPU's reset sequence runs now, its 7
@@ -221,6 +239,11 @@ const apuWriteToFirstInstructionCycles = 9
 // SP and the I and U flags change. The PPU's registers are kept too: what the
 // hardware's reset does to them is deferred (docs/plan/milestones.md). The
 // $6000 judge calls it when a test ROM asks for a reset.
+//
+// The APU is reset after the sequence: $4017's last value is written again
+// and $4015 cleared, and the APU runs on to the first instruction. The IRQ
+// line is set again last: the sequence's Step set it from the frame IRQ flag
+// as it was before the reset cleared it.
 //
 // A reset sequence reads no opcode, so Step can't return an error here.
 func (c *Console) Reset() {
