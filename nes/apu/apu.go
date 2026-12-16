@@ -13,12 +13,23 @@ type Register int
 
 // The registers built so far.
 const (
-	Pulse1LengthRegister   Register = 0x03
-	Pulse2LengthRegister   Register = 0x07
-	TriangleLengthRegister Register = 0x0B
-	NoiseLengthRegister    Register = 0x0F
-	StatusRegister         Register = 0x15 // $4015: read, the frame IRQ flag in bit 6
-	FrameCounterRegister   Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
+	Pulse1ControlRegister   Register = 0x00
+	Pulse1LengthRegister    Register = 0x03
+	Pulse2ControlRegister   Register = 0x04
+	Pulse2LengthRegister    Register = 0x07
+	TriangleControlRegister Register = 0x08
+	TriangleLengthRegister  Register = 0x0B
+	NoiseControlRegister    Register = 0x0C
+	NoiseLengthRegister     Register = 0x0F
+	StatusRegister          Register = 0x15 // $4015: read, the frame IRQ flag in bit 6
+	FrameCounterRegister    Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
+)
+
+const (
+	pulse1HaltBit   uint16 = 0x20
+	pulse2HaltBit   uint16 = 0x20
+	triangleHaltBit uint16 = 0x80
+	noiseHaltBit    uint16 = 0x20
 )
 
 // $4017 (frame counter) bits. Bits 0-5 are unused.
@@ -111,20 +122,28 @@ func (a *APU) lastCycle() int {
 // flag; its mode waits for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
+	case Pulse1ControlRegister:
+		a.Pulse1Length.halt(uint16(v), pulse1HaltBit)
+	case Pulse1LengthRegister:
+		a.Pulse1Length.load(v)
+	case Pulse2ControlRegister:
+		a.Pulse2Length.halt(uint16(v), pulse2HaltBit)
+	case Pulse2LengthRegister:
+		a.Pulse2Length.load(v)
+	case TriangleControlRegister:
+		a.TriangleLength.halt(uint16(v), triangleHaltBit)
+	case TriangleLengthRegister:
+		a.TriangleLength.load(v)
+	case NoiseControlRegister:
+		a.NoiseLength.halt(uint16(v), noiseHaltBit)
+	case NoiseLengthRegister:
+		a.NoiseLength.load(v)
 	case FrameCounterRegister:
 		a.FrameCounter = v
 		a.FrameRestartDelay = writeToRestartDelay
 		if v&frameCounterIRQInhibit != 0 {
 			a.FrameIRQ = false
 		}
-	case Pulse1LengthRegister:
-		a.Pulse1Length.load(v)
-	case Pulse2LengthRegister:
-		a.Pulse2Length.load(v)
-	case TriangleLengthRegister:
-		a.TriangleLength.load(v)
-	case NoiseLengthRegister:
-		a.NoiseLength.load(v)
 	}
 }
 

@@ -16,6 +16,13 @@ func (l *LengthCounter) load(v byte) {
 	}
 	l.Count = lengthTable[v>>lengthCounterShift]
 }
+func (l *LengthCounter) halt(v, mask uint16) {
+	if v&mask != 0 {
+		l.Halt = true
+		return
+	}
+	l.Halt = false
+}
 
 var lengthTable = [32]byte{
 	0x00: 10,

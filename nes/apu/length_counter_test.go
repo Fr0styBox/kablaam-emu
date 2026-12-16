@@ -91,6 +91,116 @@ func TestLengthLoad(t *testing.T) {
 	}
 }
 
+func TestLengthHalt(t *testing.T) {
+	// Each "clears" row writes every other bit as 1, so a mask that picks up
+	// the wrong bit fails. The counts are set, so a write that loads or
+	// clears them fails too.
+	tests := []stateTest{
+		{
+			name:  "writing $20 to $4000 sets pulse 1's Halt",
+			start: apu.APU{Pulse1Length: apu.LengthCounter{Enabled: true, Count: 10}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0x20) },
+			want:  func(a *apu.APU) { a.Pulse1Length.Halt = true },
+		},
+		{
+			name:  "writing $DF to $4000 clears pulse 1's Halt",
+			start: apu.APU{Pulse1Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 11}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0xDF) },
+			want:  func(a *apu.APU) { a.Pulse1Length.Halt = false },
+		},
+		{
+			name:  "writing $20 to $4004 sets pulse 2's Halt",
+			start: apu.APU{Pulse2Length: apu.LengthCounter{Enabled: true, Count: 20}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0x20) },
+			want:  func(a *apu.APU) { a.Pulse2Length.Halt = true },
+		},
+		{
+			name:  "writing $DF to $4004 clears pulse 2's Halt",
+			start: apu.APU{Pulse2Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 21}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0xDF) },
+			want:  func(a *apu.APU) { a.Pulse2Length.Halt = false },
+		},
+		{
+			// The triangle's halt is bit 7, not bit 5.
+			name:  "writing $80 to $4008 sets triangle's Halt",
+			start: apu.APU{TriangleLength: apu.LengthCounter{Enabled: true, Count: 30}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.TriangleControlRegister, 0x80) },
+			want:  func(a *apu.APU) { a.TriangleLength.Halt = true },
+		},
+		{
+			name:  "writing $7F to $4008 clears triangle's Halt",
+			start: apu.APU{TriangleLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 31}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.TriangleControlRegister, 0x7F) },
+			want:  func(a *apu.APU) { a.TriangleLength.Halt = false },
+		},
+		{
+			name:  "writing $20 to $400C sets noise's Halt",
+			start: apu.APU{NoiseLength: apu.LengthCounter{Enabled: true, Count: 40}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.NoiseControlRegister, 0x20) },
+			want:  func(a *apu.APU) { a.NoiseLength.Halt = true },
+		},
+		{
+			name:  "writing $DF to $400C clears noise's Halt",
+			start: apu.APU{NoiseLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 41}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.NoiseControlRegister, 0xDF) },
+			want:  func(a *apu.APU) { a.NoiseLength.Halt = false },
+		},
+		// Only the halt bit decides: the other bits (duty, volume, the
+		// triangle's reload value) don't matter, whatever they hold.
+		{
+			name:  "writing $FF to $4000 sets pulse 1's Halt",
+			start: apu.APU{Pulse1Length: apu.LengthCounter{Enabled: true, Count: 12}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0xFF) },
+			want:  func(a *apu.APU) { a.Pulse1Length.Halt = true },
+		},
+		{
+			name:  "writing $00 to $4000 clears pulse 1's Halt",
+			start: apu.APU{Pulse1Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 13}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0x00) },
+			want:  func(a *apu.APU) { a.Pulse1Length.Halt = false },
+		},
+		{
+			name:  "writing $FF to $4004 sets pulse 2's Halt",
+			start: apu.APU{Pulse2Length: apu.LengthCounter{Enabled: true, Count: 22}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0xFF) },
+			want:  func(a *apu.APU) { a.Pulse2Length.Halt = true },
+		},
+		{
+			name:  "writing $00 to $4004 clears pulse 2's Halt",
+			start: apu.APU{Pulse2Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 23}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0x00) },
+			want:  func(a *apu.APU) { a.Pulse2Length.Halt = false },
+		},
+		{
+			name:  "writing $FF to $4008 sets triangle's Halt",
+			start: apu.APU{TriangleLength: apu.LengthCounter{Enabled: true, Count: 32}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.TriangleControlRegister, 0xFF) },
+			want:  func(a *apu.APU) { a.TriangleLength.Halt = true },
+		},
+		{
+			name:  "writing $00 to $4008 clears triangle's Halt",
+			start: apu.APU{TriangleLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 33}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.TriangleControlRegister, 0x00) },
+			want:  func(a *apu.APU) { a.TriangleLength.Halt = false },
+		},
+		{
+			name:  "writing $FF to $400C sets noise's Halt",
+			start: apu.APU{NoiseLength: apu.LengthCounter{Enabled: true, Count: 42}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.NoiseControlRegister, 0xFF) },
+			want:  func(a *apu.APU) { a.NoiseLength.Halt = true },
+		},
+		{
+			name:  "writing $00 to $400C clears noise's Halt",
+			start: apu.APU{NoiseLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 43}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.NoiseControlRegister, 0x00) },
+			want:  func(a *apu.APU) { a.NoiseLength.Halt = false },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
 func TestLengthTable(t *testing.T) {
 	// The length table from the nesdev wiki's APU Length Counter page,
 	// by the index in bits 7-3 of the write.
