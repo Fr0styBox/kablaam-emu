@@ -1,6 +1,10 @@
 package debugger
 
-import "github.com/hajimehoshi/ebiten/v2"
+import (
+	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/seanscott00/kablaam-emu/internal/widget"
+)
 
 // CompileGridShader compiles the grid overlay's Kage shader, so the external
 // tests can check it compiles without a window to draw it in.
@@ -13,3 +17,28 @@ func TileEdgeMask(r *RunControl) []byte {
 	fillTileEdgeMask(pix, r.TileGrid())
 	return pix
 }
+
+// CPUTrayRegions returns what the mouse can point at in the CPU tray, as
+// the last Update laid it out.
+func CPUTrayRegions(d *Debugger) widget.Regions { return d.cpu.regions }
+
+// CPUTrayExplains returns what the CPU tray's explain line shows, and
+// whether it is pinned.
+func CPUTrayExplains(d *Debugger) (widget.Explanation, bool) { return d.cpu.explain.Shown() }
+
+// CPUTrayFlash returns how strongly the Registers panel's field named name
+// flashes, as of the last Update: from 0 (not at all) to 1.
+func CPUTrayFlash(d *Debugger, name string) float64 {
+	for f, n := range fieldNames {
+		if n == name {
+			return d.cpu.strength[f]
+		}
+	}
+	panic("no field named " + name)
+}
+
+// Flags and GroupDigits are how the CPU tray writes P's flags and Cycles.
+var (
+	Flags       = flags
+	GroupDigits = groupDigits
+)

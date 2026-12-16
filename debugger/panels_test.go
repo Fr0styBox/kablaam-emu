@@ -6,45 +6,47 @@ import (
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
-	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
 
-func TestCPULines(t *testing.T) {
+func TestFlags(t *testing.T) {
+	// Set flags are upper case, clear ones lower; bit 5 is '-' either way.
 	tests := []struct {
-		name   string
-		cpu    cpu.CPU
-		cycles uint64
-		want   []string
+		name string
+		p    uint8
+		want string
 	}{
-		{
-			name:   "after reset",
-			cpu:    cpu.CPU{PC: 0x8000, SP: 0xFD, P: 0x24},
-			cycles: 7,
-			want: []string{
-				"PC $8000  SP $FD",
-				"A $00  X $00  Y $00",
-				"P $24  nv-bdIzc",
-				"Cycles 7",
-			},
-		},
-		{
-			name:   "every flag set",
-			cpu:    cpu.CPU{PC: 0xC5F5, SP: 0x00, A: 0xAA, X: 0x0F, Y: 0x80, P: 0xFF},
-			cycles: 29_781,
-			want: []string{
-				"PC $C5F5  SP $00",
-				"A $AA  X $0F  Y $80",
-				"P $FF  NV-BDIZC",
-				"Cycles 29781",
-			},
-		},
+		{"after reset", 0x24, "nv-bdIzc"},
+		{"every flag set", 0xFF, "NV-BDIZC"},
+		{"none set", 0x00, "nv-bdizc"},
+		{"N and C", 0x81, "Nv-bdizC"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := debugger.CPULines(&tt.cpu, tt.cycles)
-			if !slices.Equal(got, tt.want) {
-				t.Errorf("CPULines() =\n%q\nwant\n%q", got, tt.want)
+			if got := debugger.Flags(tt.p); got != tt.want {
+				t.Errorf("Flags($%02X) = %q, want %q", tt.p, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGroupDigits(t *testing.T) {
+	// Counters are grouped in threes by spaces: 6 838 112.
+	tests := []struct {
+		n    uint64
+		want string
+	}{
+		{0, "0"},
+		{7, "7"},
+		{999, "999"},
+		{1_000, "1 000"},
+		{29_781, "29 781"},
+		{6_838_112, "6 838 112"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			if got := debugger.GroupDigits(tt.n); got != tt.want {
+				t.Errorf("GroupDigits(%d) = %q, want %q", tt.n, got, tt.want)
 			}
 		})
 	}

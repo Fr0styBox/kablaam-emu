@@ -1,6 +1,7 @@
 package frontend_test
 
 import (
+	"image"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/frontend"
@@ -179,5 +180,34 @@ func TestWindowFollowsTheTraysEachTick(t *testing.T) {
 	}
 	if side := (cw - closedWidth) / 2; w.x != 500-side {
 		t.Errorf("window x = %d, want %d: moved left by the left tray's %d pixels", w.x, 500-side, side)
+	}
+}
+
+func TestCanvasPoint(t *testing.T) {
+	// The screen shows the canvas from the left tray's edge, as far as it
+	// is out: with the trays open the two match, and shut, the screen's
+	// left edge is the picture's, 400 pixels into the canvas.
+	tests := []struct {
+		name   string
+		open   bool
+		screen image.Point
+		want   image.Point
+	}{
+		{"open, top-left", true, image.Pt(0, 0), image.Pt(0, 0)},
+		{"open, in the left tray", true, image.Pt(120, 300), image.Pt(120, 300)},
+		{"shut, top-left", false, image.Pt(0, 0), image.Pt(400, 0)},
+		{"shut, in the picture", false, image.Pt(100, 50), image.Pt(500, 50)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			g, _ := newTrayGame(t, 0, 0)
+			if tc.open {
+				g.ToggleDebugger()
+				tick(t, g, traySlideTicks)
+			}
+			if got := g.CanvasPoint(tc.screen); got != tc.want {
+				t.Errorf("CanvasPoint(%v) = %v, want %v", tc.screen, got, tc.want)
+			}
+		})
 	}
 }

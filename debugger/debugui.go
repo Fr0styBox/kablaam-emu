@@ -8,6 +8,7 @@ import (
 	"github.com/ebitengine/debugui"
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
@@ -62,6 +63,7 @@ type Debugger struct {
 	Grid Grid
 
 	ui         debugui.DebugUI
+	cpu        cpuTray      // the CPU tray, drawn with the widget kit
 	runToFrame int          // the Run panel's Frame field
 	memory     memoryViews  // the bottom tray, which keeps its images from tick to tick
 	ruler      rulerView    // the raster ruler, which keeps its image from tick to tick
@@ -95,9 +97,12 @@ func (d *Debugger) DrawGrid(screen, picture *ebiten.Image, at image.Point, scale
 // read console, which may be nil (no ROM loaded): then the trays have
 // nothing to show. A non-nil console must have its cartridge connected,
 // because the PPU memory views read CHR through it. The Run panel's buttons
-// drive console through Run. Call it once per tick while the trays show,
-// from the Frontend's Update.
-func (d *Debugger) Update(console *nes.Console, trays Trays) error {
+// drive console through Run, and the CPU tray's breakpoint gutter sets Run's
+// breakpoints. in is the tick's mouse and keys for the CPU tray, in the
+// coordinates trays are in; debugui reads its own from Ebitengine. Call it
+// once per tick while the trays show, from the Frontend's Update.
+func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) error {
+	d.cpu.update(console, &d.Run, trays.Left, in)
 	_, err := d.ui.Update(func(ctx *debugui.Context) error {
 		d.layoutTrays(ctx, console, trays)
 		d.memory.layout(ctx, console, trays.Bottom, func() { d.captionCell(ctx, trays.Scale) })
@@ -109,28 +114,23 @@ func (d *Debugger) Update(console *nes.Console, trays Trays) error {
 // Draw draws what the last Update laid out. Call it from the Frontend's
 // Draw.
 func (d *Debugger) Draw(screen *ebiten.Image) {
+	d.cpu.draw(screen)
 	d.ui.Draw(screen)
 }
 
-// layoutTrays lays out the side trays as debugui windows, with a section per
-// panel. debugui has no fixed windows, so a tray can still be dragged or
-// resized; trays is only where they first open, and debugui keeps wherever
-// they are moved to after that.
+// layoutTrays lays out the PPU tray as a debugui window, with a section per
+// panel; the CPU tray is drawn with the widget kit (cputray.go). The Run
+// panel sits at the top of the PPU tray until the control row is rebuilt
+// under the picture. debugui has no fixed windows, so the tray can still be
+// dragged or resized; trays is only where it first opens, and debugui keeps
+// wherever it is moved to after that.
 func (d *Debugger) layoutTrays(ctx *debugui.Context, console *nes.Console, trays Trays) {
-	ctx.Window("CPU", trays.Left, func(debugui.ContainerLayout) {
-		if console == nil {
-			ctx.Text("No ROM loaded.")
-			return
-		}
-		d.runSection(ctx, console)
-		textSection(ctx, "Registers", CPULines(&console.CPU, console.Cycles))
-		d.disassemblySection(ctx, console)
-	})
 	ctx.Window("PPU", trays.Right, func(debugui.ContainerLayout) {
 		if console == nil {
 			ctx.Text("No ROM loaded.")
 			return
 		}
+		d.runSection(ctx, console)
 		textSection(ctx, "Registers", PPULines(&console.PPU))
 		ctx.Header("Palette", true, func() {
 			swatchGrid(ctx, Swatches(&console.PPU))
@@ -184,35 +184,6 @@ func (d *Debugger) runSection(ctx *debugui.Context, console *nes.Console) {
 				if d.runToFrame > 0 {
 					run.RunToFrame(console, uint64(d.runToFrame))
 				}
-			})
-		})
-	})
-}
-
-// The Disassembly panel's lines either side of PC: a few before it, for how
-// the CPU got there, and more after, for where it is going. With PC's they
-// make 16 lines, which fit the CPU tray under the Run and Registers panels.
-const (
-	disasmBefore = 5
-	disasmAfter  = 10
-)
-
-// disassemblySection lays out the Disassembly panel: the lines around PC,
-// each a checkbox that is ticked when a breakpoint is set at its address.
-// Clicking a line toggles its breakpoint. Like the Run panel's buttons, a
-// click acts as it is laid out, so its tick shows from the next tick.
-func (d *Debugger) disassemblySection(ctx *debugui.Context, console *nes.Console) {
-	// console.Peek and d.Run.HasBreakpoint are method values: each is a
-	// func bound to its receiver.
-	lines := Disassemble(console.Peek, console.CPU.PC, d.Run.HasBreakpoint, disasmBefore, disasmAfter)
-	ctx.IDScope("Disassembly", func() {
-		ctx.Header("Disassembly", true, func() {
-			// Loop gives each line its own ID scope, so each checkbox is
-			// its own widget.
-			ctx.Loop(len(lines), func(i int) {
-				line := lines[i]
-				set := line.Breakpoint // Checkbox flips it; the click's handler sets the breakpoint
-				ctx.Checkbox(&set, line.String()).On(func() { d.Run.ToggleBreakpoint(line.Addr) })
 			})
 		})
 	})
