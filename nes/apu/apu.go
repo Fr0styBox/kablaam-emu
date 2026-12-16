@@ -231,13 +231,6 @@ func (a *APU) IRQ() bool {
 }
 
 func (a *APU) PowerOn() {
-	a.FrameCounter = 0
-	a.FiveStep = false
-	a.FrameCycle = 0
-	a.FrameRestartDelay = 3
-	a.FrameIRQ = false
-	a.Pulse1Length.reset()
-	a.Pulse2Length.reset()
-	a.TriangleLength.reset()
-	a.NoiseLength.reset()
+	*a = APU{}
+	a.WriteRegister(FrameCounterRegister, 0x00)
 }
