@@ -301,3 +301,30 @@ func TestStatusRead(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, apu.StatusRegister, tt) })
 	}
 }
+
+func TestIRQ(t *testing.T) {
+	tests := []struct {
+		name  string
+		start apu.APU
+		want  bool
+	}{
+		{
+			name:  "FrameIRQ set raises IRQ",
+			start: apu.APU{FrameCycle: 29829, FrameIRQ: true},
+			want:  true,
+		},
+		{
+			name:  "FrameIRQ clear leaves IRQ low",
+			start: apu.APU{FrameCycle: 29829},
+			want:  false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := tt.start
+			if got := a.IRQ(); got != tt.want {
+				t.Errorf("IRQ() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

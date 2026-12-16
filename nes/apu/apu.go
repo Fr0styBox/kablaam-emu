@@ -79,3 +79,7 @@ func (a *APU) ReadRegister(reg Register) byte {
 	}
 	return 0
 }
+
+func (a *APU) IRQ() bool {
+	return a.FrameIRQ
+}
