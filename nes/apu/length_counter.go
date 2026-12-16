@@ -29,10 +29,8 @@ func (l *LengthCounter) setEnable(enabled bool) {
 }
 
 func (l *LengthCounter) decrementCount() {
-	if l.Enabled && !l.Halt {
-		if l.Count > 0 {
-			l.Count--
-		}
+	if !l.Halt && l.Count > 0 {
+		l.Count--
 	}
 }
 

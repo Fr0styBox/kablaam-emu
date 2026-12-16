@@ -96,7 +96,7 @@ func (a *APU) Advance(cycles int) {
 				a.FrameCycle = 0
 				a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
 				if a.FiveStep {
-					a.clock()
+					a.halfFrame()
 				}
 				continue
 			}
@@ -109,12 +109,15 @@ func (a *APU) Advance(cycles int) {
 		}
 		// cycle events
 		if a.FrameCycle == step2EndCycle {
-			a.clock()
+			a.halfFrame()
 		}
-		switch {
-		case !a.FiveStep:
+		if a.FiveStep {
+			if a.FrameCycle == fiveStepModeEndCycle {
+				a.halfFrame()
+			}
+		} else {
 			if a.FrameCycle == fourStepModeEndCycle {
-				a.clock()
+				a.halfFrame()
 			}
 			// The inhibit bit is read from FrameCounter, the latest write, since
 			// it acts at once; the mode is the running sequence's.
@@ -124,15 +127,11 @@ func (a *APU) Advance(cycles int) {
 					a.FrameIRQ = true
 				}
 			}
-		case a.FiveStep:
-			if a.FrameCycle == fiveStepModeEndCycle {
-				a.clock()
-			}
 		}
 	}
 }
 
-func (a *APU) clock() {
+func (a *APU) halfFrame() {
 	a.Pulse1Length.decrementCount()
 	a.Pulse2Length.decrementCount()
 	a.TriangleLength.decrementCount()
