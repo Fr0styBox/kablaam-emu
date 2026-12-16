@@ -1,21 +1,40 @@
+// Package apu emulates the NES's audio processing unit, inside the 2A03 CPU
+// chip. The Console drives it one step per CPU cycle (ADR 0002), and the CPU
+// reaches it through its registers at $4000-$4017. So far it holds the frame
+// counter: a sequence of CPU cycles, 4-step or 5-step, whose end sets the
+// frame IRQ flag in 4-step mode. Its IRQ output is the flag; the Console
+// copies it to the CPU's IRQ line (ADR 0003).
 package apu
 
+// Register numbers one of the APU's registers by its offset from $4000:
+// StatusRegister is $4015, and so on. Mapping the CPU addresses onto them is
+// the Console's job. Registers with no constant read as 0 and ignore writes.
 type Register int
 
+// The registers built so far.
 const (
-	StatusRegister       Register = 0x15
-	FrameCounterRegister Register = 0x17
+	StatusRegister       Register = 0x15 // $4015: read, the frame IRQ flag in bit 6
+	FrameCounterRegister Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
 )
 
+// $4017 (frame counter) bits. Bits 0-5 are unused.
 const (
-	frameCounterIRQInhibit = 0x40
-	frameCounterFiveStep   = 0x80
+	frameCounterIRQInhibit = 0x40 // bit 6: the frame IRQ flag is never set, and the write clears it
+	frameCounterFiveStep   = 0x80 // bit 7: the restart runs the 5-step sequence, not the 4-step
 )
 
+// $4015 (status) bits, as read.
 const (
-	statusIRQFlag = 0x40
+	statusIRQFlag = 0x40 // bit 6: the frame IRQ flag
 )
 
+// The frame counter's timing, in CPU cycles. A $4017 write restarts the
+// sequence 3 cycles later; the parity jitter that makes it 3 or 4 on
+// hardware is Deferred. A sequence then runs FrameCycle from 0 to its mode's
+// end cycle and wraps: 29830 cycles in 4-step mode, 37282 in 5-step. 4-step
+// mode sets the frame IRQ flag on three cycles in a row, the last being the
+// wrap to 0. These match blargg's apu_test 5-len_timing and
+// 6-irq_flag_timing.
 const (
 	writeToRestartDelay    = 3
 	fiveStepModeEndCycle   = 37281
@@ -25,14 +44,25 @@ const (
 	frameIRQSetThirdCycle  = 0
 )
 
+// APU is the audio processing unit's state. The exported fields are state, so
+// Tooling can save and inspect them (ADR 0003).
 type APU struct {
-	FrameCounter      byte
-	FiveStep          bool
-	FrameCycle        int
-	FrameRestartDelay int
-	FrameIRQ          bool
+	FrameCounter      byte // the last byte written to $4017; bit 6 acts at once, bit 7 at the next restart
+	FiveStep          bool // the running sequence is 5-step, not 4-step: bit 7 of FrameCounter as of the last restart
+	FrameCycle        int  // CPU cycles since the sequence restarted or wrapped, 0 to the mode's end cycle
+	FrameRestartDelay int  // cycles until a $4017 write restarts the sequence, 1-3; 0 for none pending
+	FrameIRQ          bool // the frame IRQ flag, $4015 bit 6: set at the end of a 4-step sequence, cleared by a $4015 read or the inhibit bit
 }
 
+// Advance runs the APU for cycles CPU cycles, one at a time, so that every
+// event falls on its own cycle even when one call spans many, as an OAM DMA
+// stall does.
+//
+// Each cycle is one of two things. A restart that falls due takes the whole
+// cycle: FrameCycle goes to 0 and the new mode takes over, and no event
+// fires, so a restart doesn't set the flag the way a wrap to 0 does.
+// Otherwise the running sequence steps on, still in its old mode while a
+// restart is pending, and the events of the cycle it reaches fire.
 func (a *APU) Advance(cycles int) {
 	for range cycles {
 		if a.FrameRestartDelay > 0 {
@@ -48,6 +78,8 @@ func (a *APU) Advance(cycles int) {
 		} else {
 			a.FrameCycle++
 		}
+		// The inhibit bit is read from FrameCounter, the latest write, since
+		// it acts at once; the mode is the running sequence's.
 		if !a.FiveStep && a.FrameCounter&frameCounterIRQInhibit == 0 {
 			switch a.FrameCycle {
 			case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
@@ -57,6 +89,8 @@ func (a *APU) Advance(cycles int) {
 	}
 }
 
+// lastCycle returns the running sequence's end cycle, the FrameCycle it wraps
+// to 0 after.
 func (a *APU) lastCycle() int {
 	if a.FiveStep {
 		return fiveStepModeEndCycle
@@ -64,6 +98,9 @@ func (a *APU) lastCycle() int {
 	return fourStepModeEndCycle
 }
 
+// WriteRegister handles a CPU write to reg. A $4017 write is stored whole and
+// starts the delay to the restart. Its inhibit bit acts at once, clearing the
+// flag; its mode waits for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case FrameCounterRegister:
@@ -75,6 +112,9 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	}
 }
 
+// ReadRegister handles a CPU read of reg. A $4015 read returns the frame IRQ
+// flag in bit 6 and clears it. The other bits read 0 for now: bit 5 is open
+// bus, which the APU leaves at 0, and the rest come with the channels.
 func (a *APU) ReadRegister(reg Register) byte {
 	switch reg {
 	case StatusRegister:
@@ -88,6 +128,8 @@ func (a *APU) ReadRegister(reg Register) byte {
 	return 0
 }
 
+// IRQ reports the APU's IRQ output: high while the frame IRQ flag is set. The
+// Console copies it to the CPU's IRQ line after each catch-up.
 func (a *APU) IRQ() bool {
 	return a.FrameIRQ
 }
