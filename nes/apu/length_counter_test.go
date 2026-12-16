@@ -1,6 +1,7 @@
 package apu_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/nes/apu"
@@ -86,6 +87,27 @@ func TestLengthLoad(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
+func TestLengthTable(t *testing.T) {
+	// The length table from the nesdev wiki's APU Length Counter page,
+	// by the index in bits 7-3 of the write.
+	counts := [32]byte{
+		10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14,
+		12, 16, 24, 18, 48, 20, 96, 22, 192, 24, 72, 26, 16, 28, 32, 30,
+	}
+	for index, count := range counts {
+		tt := stateTest{
+			name: fmt.Sprintf("index $%02X loads %d", index, count),
+			// 1 is in no entry, so every row's load changes it.
+			start: apu.APU{Pulse1Length: apu.LengthCounter{Enabled: true, Count: 1}},
+			run: func(a *apu.APU) {
+				a.WriteRegister(apu.Pulse1LengthRegister, byte(index<<3))
+			},
+			want: func(a *apu.APU) { a.Pulse1Length.Count = count },
+		}
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
