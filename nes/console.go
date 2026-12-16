@@ -31,6 +31,8 @@ const (
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
+
+	apuExtraCycles = 9
 )
 
 // Console is the NES: the CPU, the PPU, the CPU's work RAM and the
@@ -205,6 +207,8 @@ func New(cart cartridge.Mapper) *Console {
 	var c Console
 	c.Connect(cart)
 	c.Reset()
+	c.APU.PowerOn()
+	c.APU.Advance(apuExtraCycles)
 	return &c
 }
 
@@ -219,6 +223,9 @@ func New(cart cartridge.Mapper) *Console {
 func (c *Console) Reset() {
 	c.CPU.Reset = true
 	c.Step()
+	c.APU.Reset()
+	c.APU.Advance(apuExtraCycles)
+	c.CPU.IRQ = c.APU.IRQ()
 }
 
 // RunFrame steps the Console until the PPU's Frame advances: it returns after

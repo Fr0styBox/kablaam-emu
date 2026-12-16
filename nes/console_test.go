@@ -1217,7 +1217,23 @@ func TestNew(t *testing.T) {
 				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles: 7,
 				PPU:    ppu.PPU{Dot: 21, Dots: 21},
-				APU:    apu.APU{FrameCycle: 7},
+				APU:    apu.APU{FrameCycle: 6},
+			},
+		},
+		{
+			// Power-on writes $00 to $4017 9 cycles before the first
+			// instruction: the 7 reset cycles and 2 before them, which only
+			// the APU runs, so Cycles and the PPU stay as nestest has them.
+			// The restart comes 3 cycles after the write, leaving 6. A zero
+			// APU never powered on runs to 7; one with no extra cycles
+			// stops at 4.
+			name: "powers on the APU 9 cycles before the first instruction",
+			cart: map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
+			want: nes.Console{
+				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles: 7,
+				PPU:    ppu.PPU{Dot: 21, Dots: 21},
+				APU:    apu.APU{FrameCycle: 6},
 			},
 		},
 		{
@@ -1232,7 +1248,7 @@ func TestNew(t *testing.T) {
 				RAM:    [0x800]uint8{0x0005: 0x01},
 				Cycles: 7 + 5,
 				PPU:    ppu.PPU{Dot: 36, Dots: 36},
-				APU:    apu.APU{FrameCycle: 12},
+				APU:    apu.APU{FrameCycle: 11},
 			},
 		},
 	}
@@ -1284,7 +1300,7 @@ func TestConsoleReset(t *testing.T) {
 				CPU:    cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles: 1007,
 				PPU:    ppu.PPU{Dot: 42, Dots: 42},
-				APU:    apu.APU{FrameCycle: 14},
+				APU:    apu.APU{FrameCycle: 6},
 			},
 		},
 		{
@@ -1304,7 +1320,53 @@ func TestConsoleReset(t *testing.T) {
 				RAM:    [0x800]uint8{0x0005: 0x42},
 				Cycles: 7 + 7,
 				PPU:    ppu.PPU{Dot: 42, Dots: 42},
-				APU:    apu.APU{FrameCycle: 14},
+				APU:    apu.APU{FrameCycle: 6},
+			},
+		},
+		{
+			// Reset writes $4017's last value, $80, again 9 cycles before the
+			// first instruction, as power-on does. The 5-step sequence runs
+			// 20001 and 20002, restarts in 5-step mode 3 cycles after the
+			// write, then runs 6 more. A $00 written instead restarts in
+			// 4-step mode; a Reset that skips the APU leaves FrameCycle at
+			// 20007. The $00 write to $4015 disables pulse 1, zeroing its
+			// count, and keeps its Halt bit.
+			name: "resets the APU 9 cycles before the first instruction",
+			setup: func(c *nes.Console) {
+				c.APU = apu.APU{
+					FrameCounter: 0x80,
+					FiveStep:     true,
+					FrameCycle:   20000,
+					Pulse1Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 10},
+				}
+			},
+			want: nes.Console{
+				CPU:    cpu.CPU{SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles: 7 + 7,
+				PPU:    ppu.PPU{Dot: 42, Dots: 42},
+				APU: apu.APU{
+					FrameCounter: 0x80,
+					FiveStep:     true,
+					FrameCycle:   6,
+					Pulse1Length: apu.LengthCounter{Halt: true},
+				},
+			},
+		},
+		{
+			// The frame IRQ flag and the line start set. Reset clears the
+			// flag, so the line the CPU starts running with must be low too;
+			// a line last copied while the flag was still set stays high.
+			name: "clears CPU.IRQ with the frame IRQ flag",
+			setup: func(c *nes.Console) {
+				c.CPU.IRQ = true
+				c.APU.FrameCycle = 100
+				c.APU.FrameIRQ = true
+			},
+			want: nes.Console{
+				CPU:    cpu.CPU{SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles: 7 + 7,
+				PPU:    ppu.PPU{Dot: 42, Dots: 42},
+				APU:    apu.APU{FrameCycle: 6},
 			},
 		},
 	}
