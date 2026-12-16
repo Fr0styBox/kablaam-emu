@@ -296,6 +296,53 @@ func TestStatusRead(t *testing.T) {
 			wantRead: 0x00,
 			want:     func(a *apu.APU) {},
 		},
+		{
+			// Bits 0-3 are Count != 0, not Enabled: pulse 2 and noise are
+			// enabled but at 0.
+			name: "reading with pulse 1 at count 1 and triangle at 254 returns $05",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 1},
+				Pulse2Length:   apu.LengthCounter{Enabled: true},
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 254},
+				NoiseLength:    apu.LengthCounter{Enabled: true},
+			},
+			wantRead: 0x05,
+			want:     func(a *apu.APU) {},
+		},
+		{
+			name: "reading with pulse 2 and noise counting returns $0A",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				TriangleLength: apu.LengthCounter{Enabled: true},
+				NoiseLength:    apu.LengthCounter{Enabled: true, Halt: true, Count: 40},
+			},
+			wantRead: 0x0A,
+			want:     func(a *apu.APU) {},
+		},
+		{
+			name: "reading with all four enabled at count 0 returns $00",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true},
+				Pulse2Length:   apu.LengthCounter{Enabled: true},
+				TriangleLength: apu.LengthCounter{Enabled: true},
+				NoiseLength:    apu.LengthCounter{Enabled: true},
+			},
+			wantRead: 0x00,
+			want:     func(a *apu.APU) {},
+		},
+		{
+			name: "reading with all four counting and FrameIRQ set returns $4F and clears only FrameIRQ",
+			start: apu.APU{
+				FrameIRQ:       true,
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				NoiseLength:    apu.LengthCounter{Enabled: true, Count: 40},
+			},
+			wantRead: 0x4F,
+			want:     func(a *apu.APU) { a.FrameIRQ = false },
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, apu.StatusRegister, tt) })

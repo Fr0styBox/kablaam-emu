@@ -38,11 +38,11 @@ const (
 
 // $4015 (status) bits, as read.
 const (
-	statusPulse1EnableFlag   = 0x01
-	statusPulse2EnableFlag   = 0x02
-	statusTriangleEnableFlag = 0x04
-	statusNoiseEnableFlag    = 0x08
-	statusIRQFlag            = 0x40 // bit 6: the frame IRQ flag
+	statusPulse1Flag   = 0x01
+	statusPulse2Flag   = 0x02
+	statusTriangleFlag = 0x04
+	statusNoiseFlag    = 0x08
+	statusIRQFlag      = 0x40 // bit 6: the frame IRQ flag
 )
 
 // The frame counter's timing, in CPU cycles. A $4017 write restarts the
@@ -141,10 +141,10 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
 	case StatusRegister:
-		a.Pulse1Length.setEnable(v&statusPulse1EnableFlag != 0)
-		a.Pulse2Length.setEnable(v&statusPulse2EnableFlag != 0)
-		a.TriangleLength.setEnable(v&statusTriangleEnableFlag != 0)
-		a.NoiseLength.setEnable(v&statusNoiseEnableFlag != 0)
+		a.Pulse1Length.enabled(v&statusPulse1Flag != 0)
+		a.Pulse2Length.enabled(v&statusPulse2Flag != 0)
+		a.TriangleLength.enabled(v&statusTriangleFlag != 0)
+		a.NoiseLength.enabled(v&statusNoiseFlag != 0)
 	case FrameCounterRegister:
 		a.FrameCounter = v
 		a.FrameRestartDelay = writeToRestartDelay
@@ -164,6 +164,18 @@ func (a *APU) ReadRegister(reg Register) byte {
 		if a.FrameIRQ {
 			status |= statusIRQFlag
 			a.FrameIRQ = false
+		}
+		if a.Pulse1Length.Count != 0 {
+			status |= statusPulse1Flag
+		}
+		if a.Pulse2Length.Count != 0 {
+			status |= statusPulse2Flag
+		}
+		if a.TriangleLength.Count != 0 {
+			status |= statusTriangleFlag
+		}
+		if a.NoiseLength.Count != 0 {
+			status |= statusNoiseFlag
 		}
 		return status
 	}

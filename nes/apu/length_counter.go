@@ -21,7 +21,7 @@ func (l *LengthCounter) setHalt(v, mask byte) {
 	l.Halt = v&mask != 0
 }
 
-func (l *LengthCounter) setEnable(set bool) {
+func (l *LengthCounter) enabled(set bool) {
 	l.Enabled = set
 	if !set {
 		l.Count = 0
