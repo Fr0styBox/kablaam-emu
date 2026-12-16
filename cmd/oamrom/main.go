@@ -104,17 +104,28 @@ const (
 	tileNum  = 1 // the tile every sprite shows; tile 0 stays blank
 )
 
+// OAM's layout, and the attribute byte's fields.
+const (
+	spriteSize     = 4 // bytes per sprite: Y, tile, attributes, X
+	spritePalettes = 4 // sprite palettes 4-7, attribute bits 0-1
+	flipKinds      = 4 // none, across, up, both: attribute bits 6-7
+	spritesPerFlip = 4 // sprites in a row with the same flips
+	flipShift      = 6 // where the flip bits sit in the attribute byte
+	rtiOpcode      = 0x40
+)
+
 // sprites returns OAM's 64 sprites, 4 bytes each: Y, tile, attributes, X.
 func sprites() [256]byte {
 	var oam [256]byte
 	for i := range gridSide * gridSide {
 		row, col := i/gridSide, i%gridSide
-		palette := byte(i % 4)    // attribute bits 0-1: palette 4 + this
-		flips := byte(i/4%4) << 6 // attribute bit 6 flips across, bit 7 up
-		oam[i*4+0] = byte(gridAt + row*gridStep)
-		oam[i*4+1] = tileNum
-		oam[i*4+2] = flips | palette
-		oam[i*4+3] = byte(gridAt + col*gridStep)
+		palette := byte(i % spritePalettes)                    // palette 4 + this
+		flips := byte(i/spritesPerFlip%flipKinds) << flipShift // bit 6 flips across, bit 7 up
+		sprite := oam[i*spriteSize:]
+		sprite[0] = byte(gridAt + row*gridStep)
+		sprite[1] = tileNum
+		sprite[2] = flips | palette
+		sprite[3] = byte(gridAt + col*gridStep)
 	}
 	return oam
 }
@@ -140,19 +151,24 @@ func chrTile() [16]byte {
 
 // rom returns the iNES file: NROM, one PRG bank, one CHR bank.
 func rom() []byte {
-	header := []byte{'N', 'E', 'S', 0x1A, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	const prgBanks, chrBanks = 1, 1
+	// "NES" and an MS-DOS end of file, the bank counts, then mapper 0 (NROM)
+	// with nothing else set.
+	header := []byte{'N', 'E', 'S', 0x1A, prgBanks, chrBanks, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 
 	prg := make([]byte, prgBank)
-	at := func(addr uint16) []byte { return prg[(addr-codeAt)%prgBank:] }
-	copy(at(codeAt), code)
-	at(rtiAt)[0] = 0x40 // RTI
-	copy(at(paletteAt), palettes[:])
+	// prgAt is PRG from the CPU address addr on; the bank is mirrored, so
+	// $C000-$FFFF lands on the same bytes as $8000-$BFFF.
+	prgAt := func(addr uint16) []byte { return prg[(addr-codeAt)%prgBank:] }
+	copy(prgAt(codeAt), code)
+	prgAt(rtiAt)[0] = rtiOpcode
+	copy(prgAt(paletteAt), palettes[:])
 	oam := sprites()
-	copy(at(spritesAt), oam[:])
+	copy(prgAt(spritesAt), oam[:])
 	for _, v := range []struct{ vector, target uint16 }{
 		{nmiVector, rtiAt}, {resetVector, codeAt}, {irqVector, rtiAt},
 	} {
-		at(v.vector)[0], at(v.vector)[1] = byte(v.target), byte(v.target>>8)
+		prgAt(v.vector)[0], prgAt(v.vector)[1] = byte(v.target), byte(v.target>>8)
 	}
 
 	chr := make([]byte, chrBank)

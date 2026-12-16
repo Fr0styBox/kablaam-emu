@@ -25,6 +25,21 @@ func shotTick(t *testing.T, s *frontend.Shot, n int) {
 	}
 }
 
+// ticksPerSecond is how many ticks Ebitengine runs a second.
+const ticksPerSecond = 60
+
+// tickUntilReady runs the Shot's ticks until it is Ready, failing the test
+// if a second's worth of ticks doesn't get there.
+func tickUntilReady(t *testing.T, s *frontend.Shot) {
+	t.Helper()
+	for i := 0; !s.Ready(); i++ {
+		if i == ticksPerSecond {
+			t.Fatalf("Ready() still false after %d more ticks, a second", ticksPerSecond)
+		}
+		shotTick(t, s, 1)
+	}
+}
+
 func TestShotRunsToItsFrameAndStops(t *testing.T) {
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: frontend.NewGame(nromFile(loopForever)), Frame: 3, Out: &out}
@@ -54,12 +69,7 @@ func TestShotWaitsForTheTraysToOpen(t *testing.T) {
 	if s.Ready() {
 		t.Errorf("Ready() a tick before the trays open = true, want false while they slide")
 	}
-	for i := 0; !s.Ready(); i++ {
-		if i == 60 {
-			t.Fatalf("Ready() still false a second after the trays opened")
-		}
-		shotTick(t, s, 1)
-	}
+	tickUntilReady(t, s)
 	if got := g.RulerAlpha(); got != 1 {
 		t.Errorf("RulerAlpha() once Ready = %v, want 1, the raster ruler all the way faded in", got)
 	}
@@ -76,12 +86,7 @@ func TestShotTurnsOnItsGrid(t *testing.T) {
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Grid: debugger.GridTiles, Out: &out}
 
-	for i := 0; !s.Ready(); i++ {
-		if i == 60 {
-			t.Fatalf("Ready() still false a second after the trays began to open")
-		}
-		shotTick(t, s, 1)
-	}
+	tickUntilReady(t, s)
 	if got := g.GridAlpha(); got != 1 {
 		t.Errorf("GridAlpha() once Ready = %v, want 1, the grid on and faded in", got)
 	}

@@ -54,7 +54,7 @@ func TestROMFillsOAM(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				var got [4]byte
-				copy(got[:], p.OAM[tt.index*4:])
+				copy(got[:], p.OAM[tt.index*spriteSize:])
 				if got != tt.sprite {
 					t.Errorf("OAM sprite %d = % X, want % X", tt.index, got, tt.sprite)
 				}
@@ -77,6 +77,7 @@ func TestROMFillsOAM(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(fmt.Sprintf("palette %d", tt.palette), func(t *testing.T) {
 				var got [3]byte
+				// 4 entries a palette; colour 1 is the second.
 				copy(got[:], p.Palette[tt.palette*4+1:])
 				if got != tt.colours {
 					t.Errorf("palette %d colours 1-3 = % X, want % X", tt.palette, got, tt.colours)
@@ -95,7 +96,7 @@ func TestROMTile(t *testing.T) {
 	}
 	chr := rom()[headerSize+prgSize:]
 	var got [tileSize]byte
-	copy(got[:], chr[1*tileSize:])
+	copy(got[:], chr[tileNum*tileSize:])
 	if got != want {
 		t.Errorf("CHR tile 1 = % X, want % X", got, want)
 	}

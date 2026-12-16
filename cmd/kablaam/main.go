@@ -147,7 +147,12 @@ func parseArgs(args []string) (options, error) {
 // parseAddr reads a 16-bit address in hex, with or without a $ or 0x in
 // front: C000, $C000 or 0xC000.
 func parseAddr(s string) (uint16, error) {
-	digits := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(s), "0x"), "$")
+	digits := s
+	if rest, ok := strings.CutPrefix(s, "$"); ok {
+		digits = rest
+	} else if rest, ok := strings.CutPrefix(strings.ToLower(s), "0x"); ok {
+		digits = rest
+	}
 	pc, err := strconv.ParseUint(digits, 16, 16)
 	if err != nil {
 		return 0, fmt.Errorf("want a hex address from 0000 to FFFF, not %q", s)

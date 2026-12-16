@@ -45,10 +45,10 @@ var _ ebiten.Game = (*Shot)(nil)
 
 // Update runs the Game's tick. The first tick turns the grid to Grid, opens
 // the trays if Debugger is set, sets the Breakpoints, and sets run control
-// running to Frame, where it pauses. Once Draw
-// has read the screen, Update crops and scales it, writes it to Out as a PNG
-// and returns ebiten.Termination, which closes the window; or the error of a
-// Crop that runs off the screen, or of the write.
+// running to Frame, where it pauses. Once Draw has read the screen, Update
+// crops and scales it, writes it to Out as a PNG and returns
+// ebiten.Termination, which closes the window; or the error of a Crop that
+// runs off the screen, or of the write.
 //
 // Writing happens here rather than in Draw because Draw can't return an
 // error.

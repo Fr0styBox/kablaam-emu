@@ -43,6 +43,7 @@ func TestParseArgs(t *testing.T) {
 		{"break not hex", []string{"-shot", "out.png", "-break", "C0G0", "game.nes"}, options{}, true},
 		{"break past $FFFF", []string{"-shot", "out.png", "-break", "10000", "game.nes"}, options{}, true},
 		{"break empty", []string{"-shot", "out.png", "-break", "$", "game.nes"}, options{}, true},
+		{"break with two prefixes", []string{"-shot", "out.png", "-break", "0x$C000", "game.nes"}, options{}, true},
 		{"crop without shot", []string{"-crop", "0,0,8,8", "game.nes"}, options{}, true},
 		{"crop with 3 numbers", []string{"-shot", "out.png", "-crop", "0,0,8", "game.nes"}, options{}, true},
 		{"crop not numbers", []string{"-shot", "out.png", "-crop", "a,b,c,d", "game.nes"}, options{}, true},
