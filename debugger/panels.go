@@ -5,7 +5,8 @@
 // the Core emulates.
 //
 // This file turns that state into what each panel shows, as plain values the
-// tests can check; panel drawing lives in debugui.go.
+// tests can check. The CPU tray is drawn with the widget kit (cputray.go);
+// the other panels are still debugui's (debugui.go).
 package debugger
 
 import (
@@ -15,20 +16,8 @@ import (
 	"unicode"
 
 	"github.com/seanscott00/kablaam-emu/internal/palette"
-	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
-
-// CPULines is the CPU panel's text: the registers in hex, P with each flag
-// decoded, and the Console's CPU cycle count.
-func CPULines(c *cpu.CPU, cycles uint64) []string {
-	return []string{
-		fmt.Sprintf("PC $%04X  SP $%02X", c.PC, c.SP),
-		fmt.Sprintf("A $%02X  X $%02X  Y $%02X", c.A, c.X, c.Y),
-		fmt.Sprintf("P $%02X  %s", c.P, flags(c.P)),
-		fmt.Sprintf("Cycles %d", cycles),
-	}
-}
 
 // pFlags is P's flags from bit 7 down, as flags shows them. Bit 5 has no flag
 // behind it, so its letter is '-' either way.

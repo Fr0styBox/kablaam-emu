@@ -21,20 +21,13 @@ type DisasmLine struct {
 	Breakpoint bool    // a breakpoint is set at Addr
 }
 
-// String is the line as the panel shows it, in columns: a > if it is PC,
-// the address, the bytes, and the instruction, such as
-// "> 8000  A9 10     LDA #$10". The breakpoint mark is the panel's own.
-func (l DisasmLine) String() string {
-	marker := ' '
-	if l.PC {
-		marker = '>'
+// Instruction is the line's instruction as an assembler writes it: the
+// mnemonic, then the operand if it has one, such as "LDA #$10" or "INX".
+func (l DisasmLine) Instruction() string {
+	if l.Operand == "" {
+		return l.Mnemonic
 	}
-	text := l.Mnemonic
-	if l.Operand != "" {
-		text += " " + l.Operand
-	}
-	// % X puts a space between the bytes; %-8s pads to 3 bytes' width.
-	return fmt.Sprintf("%c %04X  %-8s  %s", marker, l.Addr, fmt.Sprintf("% X", l.Bytes), text)
+	return l.Mnemonic + " " + l.Operand
 }
 
 // Disassemble returns before+1+after lines around pc: up to before lines

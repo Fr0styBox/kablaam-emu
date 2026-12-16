@@ -23,6 +23,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
+	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
@@ -110,7 +111,7 @@ func (g *Game) Update() error {
 	g.fadeRuler()
 	g.slideTrays()
 	if g.drawer.showing() {
-		if err := g.debugger.Update(g.Console, trays); err != nil {
+		if err := g.debugger.Update(g.Console, trays, g.input()); err != nil {
 			return fmt.Errorf("debugger: %w", err)
 		}
 	}
@@ -136,6 +137,17 @@ func (g *Game) runKeys() {
 		run.StepScanline(g.Console)
 	case inpututil.IsKeyJustPressed(debugger.StepFrameKey):
 		run.StepFrame(g.Console)
+	}
+}
+
+// input is the tick's mouse and Esc for the Debugger's widgets, with the
+// cursor in the canvas's coordinates, where the trays are drawn.
+func (g *Game) input() widget.Input {
+	return widget.Input{
+		Cursor:     g.canvasPoint(image.Pt(ebiten.CursorPosition())),
+		Click:      inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		RightClick: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight),
+		Escape:     inpututil.IsKeyJustPressed(ebiten.KeyEscape),
 	}
 }
 

@@ -11,11 +11,12 @@ How an agent works a **Tooling** issue (`ready-for-agent`, e.g. `cmd/fetchtestda
   | Shows | Flags | ROM |
   | --- | --- | --- |
   | CPU tray, PPU registers, Palette, pattern tables, nametables, the ruler's NMI tick | `-debugger` | `testdata/cache/nestest/nestest.nes` |
-  | A breakpoint stop: Run status, the ticked Disassembly line, the ruler's breakpoint tick (`$C5AF` is nestest's NMI handler; it stops in Frame 3) | `-debugger -break C5AF` | `testdata/cache/nestest/nestest.nes` |
+  | A breakpoint stop: Run status, the Disassembly's `▶` and `●`, the Breakpoints list, the ruler's breakpoint tick (`$C5AF` is nestest's NMI handler; it stops in Frame 3) | `-debugger -break C5AF` | `testdata/cache/nestest/nestest.nes` |
   | The grid over the picture | `-debugger -grid tiles -crop 400,0,768,720` | `testdata/cache/nestest/nestest.nes` |
+  | The CPU tray up close: registers, gutter marks, the explain line | `-debugger -break C5AF -crop 0,0,376,994 -scale 2` | `testdata/cache/nestest/nestest.nes` |
   | The ruler's register-write ticks | `-frames 5 -debugger -crop 376,0,24,800 -scale 2` | `testdata/cache/blargg/sprite_hit_tests_2005.10.05/02.alignment.nes` |
   | The ruler's sprite 0 hit tick | `-frames 9 -debugger -crop 376,0,24,800 -scale 2` | `testdata/cache/blargg/sprite_hit_tests_2005.10.05/02.alignment.nes` |
-  | Sprites (OAM): 64 sprites in all four palettes and flips | `-frames 4 -debugger -crop 1168,340,400,200 -scale 2` | `$T/oam.nes`, written by `go run ./cmd/oamrom $T/oam.nes` |
+  | Sprites (OAM): 64 sprites in all four palettes and flips | `-frames 4 -debugger -crop 1168,425,400,200 -scale 2` | `$T/oam.nes`, written by `go run ./cmd/oamrom $T/oam.nes` |
 
   blargg's test ROMs write the PPU only in their first few Frames and while printing a result, so a later Frame of one shows little.
 

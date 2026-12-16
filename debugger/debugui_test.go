@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
@@ -37,7 +38,7 @@ func TestUpdateLeavesTheConsoleAlone(t *testing.T) {
 	// Twice: debugui builds its windows on the first Update and reuses them
 	// after, so both paths run.
 	for tick := 1; tick <= 2; tick++ {
-		if err := d.Update(&console, trays); err != nil {
+		if err := d.Update(&console, trays, widget.Input{}); err != nil {
 			t.Fatalf("tick %d: Update() = %v, want nil", tick, err)
 		}
 	}
@@ -54,7 +55,7 @@ func TestUpdateWithoutAConsoleReturnsNil(t *testing.T) {
 	// still open, and the panels have nothing to show.
 	var d debugger.Debugger
 
-	if err := d.Update(nil, trays); err != nil {
+	if err := d.Update(nil, trays, widget.Input{}); err != nil {
 		t.Fatalf("Update(nil) = %v, want nil", err)
 	}
 }

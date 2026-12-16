@@ -38,3 +38,6 @@ func (g *Game) SetGrid(grid debugger.Grid) { g.debugger.Grid = grid }
 
 // GridAlpha returns how far the grid overlay has faded in, from 0 to 1.
 func (g *Game) GridAlpha() float32 { return g.gridAlpha() }
+
+// CanvasPoint returns where screen point p is in the canvas.
+func (g *Game) CanvasPoint(p image.Point) image.Point { return g.canvasPoint(p) }

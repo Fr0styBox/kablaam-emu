@@ -64,6 +64,13 @@ func (g *Game) gridAlpha() float32 {
 	return g.rulerAlpha()
 }
 
+// canvasPoint is where point p on the screen is in the canvas. Draw shows
+// the canvas shifted left by however much of the left tray is still in.
+func (g *Game) canvasPoint(p image.Point) image.Point {
+	side, _ := g.drawer.extent()
+	return p.Add(image.Pt(debugger.SideTrayWidth-side, 0))
+}
+
 // traysAtRest reports whether the trays have stopped moving: shut, or open
 // with the raster ruler all the way faded in.
 func (g *Game) traysAtRest() bool {

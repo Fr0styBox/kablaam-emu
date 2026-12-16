@@ -8,10 +8,13 @@
 //
 // F1 slides the Debugger's trays open around the picture, and shut again:
 // the CPU's on the left, the PPU's on the right, and the PPU's memory below.
-// The CPU's tray starts with the Run panel. Its keys work with the trays
-// shut too: F5 pauses and resumes, F10 steps an instruction, F11 a
-// Scanline and F12 a Frame. The tray ends with the Disassembly panel, the
-// code around PC; clicking a line there sets or clears a breakpoint at it.
+// The CPU's tray shows the registers, the Disassembly panel, the code around
+// PC, where clicking a line's gutter sets or clears a breakpoint, and the
+// Breakpoints list, where clicking one clears it. Its last line explains
+// whatever the mouse is over; right-click pins that, and Esc unpins it. The
+// PPU's tray starts with the Run panel. Its keys work with the trays shut
+// too: F5 pauses and resumes, F10 steps an instruction, F11 a Scanline and
+// F12 a Frame.
 // Down the picture's left edge, the raster ruler marks the Scanline the PPU
 // is on, with vblank's Scanlines below the picture, and ticks where the NMI
 // went high, where a breakpoint stopped it, where the CPU wrote a PPU

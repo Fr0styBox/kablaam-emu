@@ -223,33 +223,27 @@ func TestDisassembleBeforePC(t *testing.T) {
 	}
 }
 
-func TestDisasmLineString(t *testing.T) {
+func TestDisasmLineInstruction(t *testing.T) {
 	tests := []struct {
 		name string
 		line debugger.DisasmLine
 		want string
 	}{
 		{
-			name: "PC is marked",
-			line: debugger.DisasmLine{Addr: 0x8000, Bytes: []uint8{0xA9, 0x10}, Mnemonic: "LDA", Operand: "#$10", PC: true},
-			want: "> 8000  A9 10     LDA #$10",
+			name: "with an operand",
+			line: debugger.DisasmLine{Addr: 0x8000, Bytes: []uint8{0xA9, 0x10}, Mnemonic: "LDA", Operand: "#$10"},
+			want: "LDA #$10",
 		},
 		{
-			name: "three bytes",
-			line: debugger.DisasmLine{Addr: 0xC5F5, Bytes: []uint8{0x6C, 0x34, 0x12}, Mnemonic: "JMP", Operand: "($1234)"},
-			want: "  C5F5  6C 34 12  JMP ($1234)",
-		},
-		{
-			// The bytes' column keeps its width, so the mnemonics line up.
-			name: "implied",
+			name: "implied, with no space after",
 			line: debugger.DisasmLine{Addr: 0x8002, Bytes: []uint8{0xE8}, Mnemonic: "INX"},
-			want: "  8002  E8        INX",
+			want: "INX",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.line.String(); got != tt.want {
-				t.Errorf("String() = %q, want %q", got, tt.want)
+			if got := tt.line.Instruction(); got != tt.want {
+				t.Errorf("Instruction() = %q, want %q", got, tt.want)
 			}
 		})
 	}
