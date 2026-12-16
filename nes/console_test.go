@@ -1128,6 +1128,16 @@ func TestPeek(t *testing.T) {
 			want: 0x00,
 		},
 		{
+			// A $4015 read through the bus returns $40 and clears the frame
+			// IRQ flag. Peek must do neither: the flag starts set, and the
+			// Console is checked unchanged.
+			name:  "returns 0 for $4015 and leaves the frame IRQ flag set",
+			start: nes.Console{APU: apu.APU{FrameIRQ: true}},
+			cart:  map[uint16]uint8{0x4015: 0xFF},
+			addr:  0x4015,
+			want:  0x00,
+		},
+		{
 			// A $2002 read through the bus returns $80 and clears vblank and
 			// W. Peek must do neither: both start set, and the Console is
 			// checked unchanged.
