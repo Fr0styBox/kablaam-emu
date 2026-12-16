@@ -31,8 +31,6 @@ const (
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
-
-	apuWriteToFirstInstruction = 9
 )
 
 // Console is the NES: the CPU, the PPU, the CPU's work RAM and the
@@ -210,6 +208,8 @@ func New(cart cartridge.Mapper) *Console {
 	c.Reset()
 	return &c
 }
+
+const apuWriteToFirstInstruction = 9
 
 // Reset presses the reset button: the CPU's reset sequence runs now, its 7
 // cycles are added to Cycles, and the PPU runs the 21 Dots they take. It is a
