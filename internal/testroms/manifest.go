@@ -173,12 +173,13 @@ const (
 	spriteTimingFrames = 300
 )
 
-// instrTimingFrames is instr_timing 1-instr_timing's budget, the only one of
-// milestone 6's ROMs that needs more than DefaultFrames. The ROM prints that
-// it "Takes about 25 seconds", about 1,500 frames at the NTSC 60.1 Hz, so
-// this allows 30 s. Its full run couldn't be measured when it was added:
-// it stopped at an unofficial opcode in frame 617. The other ROMs finished
-// by frame 153 (cpu_interrupts_v2 5-branch_delays_irq).
+// instrTimingFrames is instr_timing 1-instr_timing's budget. Of the ROMs added
+// with milestone 6, it is the only one that needs more than DefaultFrames.
+// The ROM prints that it "Takes about 25 seconds", about 1,500 frames at the
+// NTSC 60.1 Hz, so this allows 30 s. Its full run couldn't be measured when
+// it was added: it stopped at an unofficial opcode in frame 617. Measure it
+// again once it runs to the end. Every other ROM added with it reached a
+// result, pass or fail, by frame 153 (cpu_interrupts_v2 5-branch_delays_irq).
 const instrTimingFrames = 1800
 
 // Manifest is every test ROM the harness runs. A Gate ROM joins as a Landmark
@@ -318,9 +319,10 @@ var Manifest = []Entry{
 		blargg("sprite_overflow_tests/4.Obscure.nes", "aebf2199344321465ae0d8dcd81f6c528c7f661f31f1814711365b4e573a8263")),
 
 	// Milestone 6's Gates. All but apu_reset/works_immediately already
-	// passed when they were added, so they joined as Gates; it is a Landmark
-	// until it passes. apu_reset's ROMs ask for a reset with $81. apu_test 7
-	// and 8 test the DMC, so they are milestone 8's Gates and join then.
+	// passed when they were added, so they joined as Gates;
+	// works_immediately is a Landmark until it passes. apu_reset's ROMs ask
+	// for a reset with $81. apu_test 7 and 8 test the DMC, so they are
+	// milestone 8's Gates and join then.
 	blargg6000("blargg/apu_test/1-len_ctr", Gate,
 		blargg("apu_test/rom_singles/1-len_ctr.nes", "aacf86c1d773badd11392e54506a43a06a3dd0b67a4c255909d1daf770a4a1e2")),
 	blargg6000("blargg/apu_test/2-len_table", Gate,
@@ -346,8 +348,7 @@ var Manifest = []Entry{
 	blargg6000("blargg/instr_timing/2-branch_timing", Gate,
 		blargg("instr_timing/rom_singles/2-branch_timing.nes", "0afaa393f375844ab98834c1ecba7fa6d8c44880c8b6e738936d0f04a84c8538")),
 
-	// Planned as a Landmark, a Gate since it already passed when it was
-	// added.
+	// Planned as a Landmark, joined as a Gate since it already passed.
 	blargg6000("blargg/apu_test/6-irq_flag_timing", Gate,
 		blargg("apu_test/rom_singles/6-irq_flag_timing.nes", "fc1daff82dd1a49c7c1242392ffbf1c6f44fb70156868582117f2a844cc4dffd")),
 
