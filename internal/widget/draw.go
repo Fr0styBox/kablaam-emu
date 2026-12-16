@@ -39,23 +39,31 @@ func ButtonWidth(label string) int {
 	return int(Width(label, Label)+0.5) + 2*Unit
 }
 
-// Button draws a thing you press in r: rounded corners and a rule outline,
-// or filled silk with bezel text when selected; its label dim when disabled.
-func Button(dst *ebiten.Image, r image.Rectangle, label string, selected, disabled bool) {
+// ButtonState is how a button looks.
+type ButtonState int
+
+const (
+	ButtonNormal   ButtonState = iota // a rule outline and silk label
+	ButtonSelected                    // pressed or selected: filled silk, bezel label
+	ButtonDisabled                    // can't be pressed now: a dim label
+)
+
+// Button draws a thing you press in r, in state: rounded corners and a rule
+// outline, or filled silk when selected.
+func Button(dst *ebiten.Image, r image.Rectangle, label string, state ButtonState) {
 	// Half a pixel in, so the 1 px stroke covers whole pixels.
 	path := roundedRect(float32(r.Min.X)+0.5, float32(r.Min.Y)+0.5, float32(r.Dx())-1, float32(r.Dy())-1, Radius)
 	var op vector.DrawPathOptions
 	op.AntiAlias = true
 	fg := Silk
-	switch {
-	case selected:
+	if state == ButtonSelected {
 		op.ColorScale.ScaleWithColor(Silk)
 		vector.FillPath(dst, path, nil, &op)
 		fg = Bezel
-	default:
+	} else {
 		op.ColorScale.ScaleWithColor(Rule)
 		vector.StrokePath(dst, path, &vector.StrokeOptions{Width: 1}, &op)
-		if disabled {
+		if state == ButtonDisabled {
 			fg = Dim
 		}
 	}
@@ -86,9 +94,13 @@ const (
 	AlignRight              // counters, so the digits that change stay put
 )
 
-// fieldInset is the space between a value field's edge and its text, and
-// above and below its well inside the line box.
-const fieldInset = 4
+// fieldInset is the space between a value field's edge and its text: half
+// a unit.
+const fieldInset = Unit / 2
+
+// flashMix is how much of the channel colour a well takes at a flash's full
+// strength: mostly the channel, but dark enough for silk text to read.
+const flashMix = 0.65
 
 // FieldWidth is how wide ValueField draws a field that fits s.
 func FieldWidth(s string) int {
@@ -100,9 +112,7 @@ func FieldWidth(s string) int {
 func ValueField(dst *ebiten.Image, r image.Rectangle, s string, align Align, ch color.RGBA, strength float64) {
 	bg := Well
 	if strength > 0 {
-		// At full strength the well is mostly the channel colour, but
-		// still dark enough for silk text to read.
-		bg = Mix(Well, ch, 0.65*strength)
+		bg = Mix(Well, ch, flashMix*strength)
 	}
 	Fill(dst, image.Rect(r.Min.X, r.Min.Y+1, r.Max.X, r.Max.Y-1), bg)
 	y := float64(r.Min.Y)
@@ -134,7 +144,16 @@ func Arrow(dst *ebiten.Image, r image.Rectangle, c color.Color) {
 
 // ExplainHeight is the height of a tray's explain line: a rule, padding,
 // a label line, a caption line, padding.
-const ExplainHeight = 1 + Unit + 24 + 16 + Unit
+const ExplainHeight = 1 + Unit + lineHeight + captionLineHeight + Unit
+
+// The pin before a pinned explanation: a round head on a needle.
+const (
+	pinHead       = 4  // the head's radius
+	pinHeadY      = 9  // the head's centre, below the line's top
+	pinNeedleTop  = 12 // the needle's top, below the line's top
+	pinNeedleLen  = 8
+	pinNeedleWide = 2
+)
 
 // DrawExplain draws the explain line l shows at the foot of tray, inset by
 // x from its left edge, with a pin before it if it is pinned. Text too long
@@ -147,9 +166,9 @@ func DrawExplain(dst *ebiten.Image, tray image.Rectangle, x int, l *ExplainLine)
 	e, pinned := l.Shown()
 	fx, y := float64(x), float64(top+1+Unit)
 	if pinned {
-		// A pin: a round head on a needle.
-		Dot(dst, float32(fx)+4, float32(y)+9, 4, Silk)
-		Fill(dst, image.Rect(x+3, int(y)+12, x+5, int(y)+20), Silk)
+		Dot(dst, float32(fx)+pinHead, float32(y)+pinHeadY, pinHead, Silk)
+		needleX := x + pinHead - pinNeedleWide/2
+		Fill(dst, image.Rect(needleX, int(y)+pinNeedleTop, needleX+pinNeedleWide, int(y)+pinNeedleTop+pinNeedleLen), Silk)
 		fx += 2 * Unit
 	}
 	Text(dst, e.First, Label, fx, y, Silk)

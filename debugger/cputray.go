@@ -19,6 +19,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/cpu"
 )
 
 // cpuField is a field of the Registers panel that can flash.
@@ -32,33 +33,36 @@ const (
 	fieldY
 	fieldP
 	fieldCycles
-	cpuFields
+	cpuFieldCount
 )
 
-// fieldNames are the fields' names as the panel labels them.
-var fieldNames = [cpuFields]string{"PC", "SP", "A", "X", "Y", "P", "Cycles"}
-
-// fieldExplanations are the fields' explain lines.
-var fieldExplanations = [cpuFields]widget.Explanation{
-	explainPC, explainSP, explainA, explainX, explainY, explainP, explainCycles,
+// cpuFieldInfo is each field's name as the panel labels it, its explain
+// line, and whether it flashes when a step changes it. PC and Cycles change
+// on every step, so flashing them would say nothing; ▶ already marks PC.
+var cpuFieldInfo = [cpuFieldCount]struct {
+	name    string
+	explain widget.Explanation
+	flashes bool
+}{
+	fieldPC:     {"PC", explainPC, false},
+	fieldSP:     {"SP", explainSP, true},
+	fieldA:      {"A", explainA, true},
+	fieldX:      {"X", explainX, true},
+	fieldY:      {"Y", explainY, true},
+	fieldP:      {"P", explainP, true},
+	fieldCycles: {"Cycles", explainCycles, false},
 }
-
-// flashes reports whether a field flashes when its value changes. PC and
-// Cycles change on every step, so flashing them would say nothing; ▶ already
-// marks PC.
-func (f cpuField) flashes() bool { return f != fieldPC && f != fieldCycles }
 
 // cpuTray is the CPU tray's state from tick to tick.
 type cpuTray struct {
 	explain   widget.ExplainLine
 	layout    cpuLayout
-	regions   widget.Regions     // what the mouse can point at in layout
-	tick      int                // Updates so far, the clock the flash fades by
-	values    [cpuFields]uint64  // each field's value at the last Update
-	seen      bool               // values holds an Update's values
-	changedAt [cpuFields]int     // the tick each field last flashed from
-	flashing  [cpuFields]bool    // whether changedAt is set
-	strength  [cpuFields]float64 // each field's flash this tick, from 0 to 1
+	regions   widget.Regions         // what the mouse can point at in layout
+	tick      int                    // Updates so far, the clock the flash fades by
+	steps     uint64                 // run control's step count when the flash last looked
+	changedAt [cpuFieldCount]int     // the tick each field last flashed from
+	flashing  [cpuFieldCount]bool    // whether changedAt is set
+	strength  [cpuFieldCount]float64 // each field's flash this tick, from 0 to 1
 }
 
 // The tray's insets and sizes, in window pixels.
@@ -75,6 +79,22 @@ const (
 	breakpointWidth = 10 * widget.Unit    // one entry in the breakpoint list
 	breakpointCols  = 4                   // entries to a row
 	breakpointRows  = 3                   // rows shown; more are counted, not shown
+	beforeShare     = 3                   // a third of the disassembly's lines lead up to PC
+
+	// The tray's title, with padding above and below and the rule under it.
+	headerHeight = widget.Unit + lineHeight + widget.Unit + widget.Unit
+)
+
+// The disassembly's gutter marks and columns.
+const (
+	markRadius        = 4  // a breakpoint's ●
+	arrowLeft         = 3  // ▶'s left edge, from the gutter's
+	arrowWidth        = 8  // ▶'s width
+	arrowHalfHeight   = 5  // half ▶'s height
+	dotCentre         = 17 // ●'s centre, from the gutter's left edge, clear of ▶
+	textGap           = 4  // between the gutter and the address
+	bytesColumn       = 6  // in Value characters: after "C79C" and two spaces
+	instructionColumn = 16 // after up to three bytes, "AD 02 20", and two spaces
 )
 
 // cpuLayout is where everything in the CPU tray goes this tick.
@@ -83,7 +103,7 @@ type cpuLayout struct {
 	left, right     int // the content's left and right edges
 	noROM           bool
 	registersY      int
-	fields          [cpuFields]fieldLayout
+	fields          [cpuFieldCount]fieldLayout
 	flags           image.Point // where P's decoded flags go
 	flagText        string
 	disassemblyY    int             // the panel name's top
@@ -92,7 +112,8 @@ type cpuLayout struct {
 	breakpointsRule int // the rule above the Breakpoints panel
 	breakpointsY    int
 	breakpoints     []breakpointLayout
-	moreBreakpoints int // breakpoints set but not shown
+	moreBreakpoints int         // breakpoints set but not shown
+	more            image.Point // where the count of those goes
 }
 
 // fieldLayout is one register's name and value field.
@@ -116,37 +137,39 @@ type breakpointLayout struct {
 }
 
 // update runs a tick of the CPU tray: the mouse against the regions laid out
-// last tick, the flash, then this tick's layout from console's state. A
-// field flashes when a step changed it since the last tick.
+// last tick, the flash, then this tick's layout from console's state.
 func (t *cpuTray) update(console *nes.Console, run *RunControl, tray image.Rectangle, in widget.Input) {
-	t.explain.Hint = explainHint
+	t.explain.Hint = explainHint // the zero Debugger is ready to use, so the hint is set here
 	t.explain.Handle(t.regions, in)
 	t.tick++
-	// Only a step flashes: a run changes everything over whole Frames,
-	// whether it is still going or has stopped.
-	t.flash(console, run.State() == Paused && run.Reason() == PausedAfterStep)
+	t.flash(console, run)
 	t.layout = layoutCPUTray(console, run, tray)
 	t.regions = t.layout.regions(run)
 }
 
-// flash notes which fields changed since the last Update, flashing those
-// that do when flash is set, and works out each field's flash this tick.
-func (t *cpuTray) flash(console *nes.Console, flash bool) {
-	if console == nil {
-		t.seen = false
-		return
-	}
-	values := cpuValues(console)
-	for f := range cpuFields {
-		if t.seen && flash && f.flashes() && values[f] != t.values[f] {
-			t.changedAt[f], t.flashing[f] = t.tick, true
+// flash flashes the fields run control's last step changed, once, on the
+// first tick after it, and works out each field's flash this tick. Only a
+// step that finished flashes: a run changes everything over whole Frames,
+// whether it is still going or has stopped. Comparing with the CPU as the
+// step found it, not with the last tick, keeps that true for steps taken
+// while the trays were shut.
+func (t *cpuTray) flash(console *nes.Console, run *RunControl) {
+	steps, before := run.LastStep()
+	if console != nil && steps != t.steps && run.State() == Paused && run.Reason() == PausedAfterStep {
+		was, now := cpuValues(&before, 0), cpuValues(&console.CPU, console.Cycles)
+		for f, info := range cpuFieldInfo {
+			if info.flashes && now[f] != was[f] {
+				t.changedAt[f], t.flashing[f] = t.tick, true
+			}
 		}
+	}
+	t.steps = steps
+	for f := range cpuFieldCount {
 		t.strength[f] = 0
 		if t.flashing[f] {
 			t.strength[f] = widget.FlashStrength(t.tick - t.changedAt[f])
 		}
 	}
-	t.values, t.seen = values, true
 }
 
 // layoutCPUTray lays the tray out in tray from console's state, which may be
@@ -167,7 +190,7 @@ func layoutCPUTray(console *nes.Console, run *RunControl, tray image.Rectangle) 
 	c := &console.CPU
 	l.registersY = y
 	y += lineHeight
-	values := cpuValues(console)
+	values := cpuValues(c, console.Cycles)
 	row := func(fields ...cpuField) {
 		x := l.left
 		for _, f := range fields {
@@ -215,6 +238,7 @@ func layoutCPUTray(console *nes.Console, run *RunControl, tray image.Rectangle) 
 		l.breakpoints = append(l.breakpoints, breakpointLayout{image.Rect(x, by, x+breakpointWidth, by+lineHeight), addr})
 	}
 	l.moreBreakpoints = len(bps) - shown
+	l.more = image.Pt(l.left+shown%breakpointCols*breakpointWidth, l.breakpointsY+lineHeight+shown/breakpointCols*lineHeight)
 
 	// Disassembly, between the registers and the breakpoints.
 	y += widget.PanelGap / 2
@@ -222,7 +246,7 @@ func layoutCPUTray(console *nes.Console, run *RunControl, tray image.Rectangle) 
 	y += lineHeight
 	bottom := l.breakpointsRule - widget.PanelGap/2
 	n := max(1, (bottom-y-2*wellInset)/lineHeight)
-	before := n / 3
+	before := n / beforeShare
 	lines := Disassemble(console.Peek, c.PC, run.HasBreakpoint, before, n-1-before)
 	// The well runs to the panel's foot, whatever is left under the last
 	// whole line.
@@ -237,15 +261,10 @@ func layoutCPUTray(console *nes.Console, run *RunControl, tray image.Rectangle) 
 	return l
 }
 
-// cpuValues is each field's value in console.
-func cpuValues(console *nes.Console) [cpuFields]uint64 {
-	c := &console.CPU
-	return [cpuFields]uint64{uint64(c.PC), uint64(c.SP), uint64(c.A), uint64(c.X), uint64(c.Y), uint64(c.P), console.Cycles}
+// cpuValues is each field's value: c's registers, and cycles.
+func cpuValues(c *cpu.CPU, cycles uint64) [cpuFieldCount]uint64 {
+	return [cpuFieldCount]uint64{uint64(c.PC), uint64(c.SP), uint64(c.A), uint64(c.X), uint64(c.Y), uint64(c.P), cycles}
 }
-
-// headerHeight is the tray's title, with padding above and below and the
-// rule under it.
-const headerHeight = widget.Unit + lineHeight + widget.Unit + widget.Unit
 
 // explainCPU is the explain line for the tray's title.
 var explainCPU = widget.Explanation{
@@ -262,13 +281,13 @@ func (l *cpuLayout) regions(run *RunControl) widget.Regions {
 	if l.noROM {
 		return rs
 	}
-	for f := range cpuFields {
+	for f, info := range cpuFieldInfo {
 		fl := l.fields[f]
 		r := image.Rectangle{fl.label, fl.field.Max}
-		if f == fieldP {
+		if cpuField(f) == fieldP {
 			r.Max.X = l.flags.X + int(widget.Width(l.flagText, widget.Value))
 		}
-		rs.Add(r, fieldExplanations[f], nil)
+		rs.Add(r, info.explain, nil)
 	}
 	for _, ln := range l.lines {
 		rs.Add(ln.rect, InstructionExplanation(ln.line), nil)
@@ -310,7 +329,8 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	y := float64(l.tray.Min.Y + widget.Unit)
 	widget.Text(screen, "CPU", widget.Heading, left, y, widget.Silk)
 	widget.Text(screen, "2A03", widget.Label, left+widget.Width("CPU", widget.Heading)+widget.Unit, y, widget.Dim)
-	widget.TextRight(screen, "ch1", widget.Caption, right, y+4, widget.Dim)
+	// The caption's shorter line sits in the middle of the title's.
+	widget.TextRight(screen, "ch1", widget.Caption, right, y+(widget.Label.LineHeight()-widget.Caption.LineHeight())/2, widget.Dim)
 	widget.HRule(screen, body.Min.X, body.Max.X, l.tray.Min.Y+headerHeight-widget.Unit)
 
 	if l.noROM {
@@ -320,9 +340,9 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	}
 
 	widget.PanelName(screen, l.left, l.registersY, "Registers", widget.Ch1)
-	for f := range cpuFields {
+	for f, info := range cpuFieldInfo {
 		fl := l.fields[f]
-		widget.Text(screen, fieldNames[f], widget.Label, float64(fl.label.X), float64(fl.label.Y), widget.Dim)
+		widget.Text(screen, info.name, widget.Label, float64(fl.label.X), float64(fl.label.Y), widget.Dim)
 		widget.ValueField(screen, fl.field, fl.text, fl.align, widget.Ch1, t.strength[f])
 	}
 	widget.Text(screen, l.flagText, widget.Value, float64(l.flags.X), float64(l.flags.Y), widget.Silk)
@@ -342,14 +362,11 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	}
 	for _, bp := range l.breakpoints {
 		r := bp.rect
-		widget.Dot(screen, float32(r.Min.X)+6, float32(r.Min.Y)+lineHeight/2, 4, widget.Silk)
+		widget.Dot(screen, float32(r.Min.X+markRadius+2), float32(r.Min.Y)+lineHeight/2, markRadius, widget.Silk)
 		widget.Text(screen, fmt.Sprintf("$%04X", bp.addr), widget.Value, float64(r.Min.X+2*widget.Unit), float64(r.Min.Y), widget.Silk)
 	}
 	if l.moreBreakpoints > 0 {
-		last := len(l.breakpoints)
-		x := l.left + last%breakpointCols*breakpointWidth
-		by := l.breakpointsY + lineHeight + last/breakpointCols*lineHeight
-		widget.Text(screen, fmt.Sprintf("+%d more", l.moreBreakpoints), widget.Label, float64(x), float64(by), widget.Dim)
+		widget.Text(screen, fmt.Sprintf("+%d more", l.moreBreakpoints), widget.Label, float64(l.more.X), float64(l.more.Y), widget.Dim)
 	}
 
 	widget.DrawExplain(screen, body, l.left, &t.explain)
@@ -364,15 +381,16 @@ func (t *cpuTray) drawLine(screen *ebiten.Image, ln lineLayout, digit float64) {
 	// ▶ and ● each have a column, so a breakpoint at PC shows both.
 	if ln.line.PC {
 		widget.Fill(screen, r, widget.Mix(widget.Well, widget.Rule, 0.5))
-		widget.Arrow(screen, image.Rect(g.Min.X+3, int(mid)-5, g.Min.X+11, int(mid)+5), widget.Silk)
+		arrow := image.Rect(g.Min.X+arrowLeft, int(mid)-arrowHalfHeight, g.Min.X+arrowLeft+arrowWidth, int(mid)+arrowHalfHeight)
+		widget.Arrow(screen, arrow, widget.Silk)
 	}
 	if ln.line.Breakpoint {
-		widget.Dot(screen, float32(g.Min.X)+17, mid, 4, widget.Silk)
+		widget.Dot(screen, float32(g.Min.X+dotCentre), mid, markRadius, widget.Silk)
 	}
-	// Columns in Value characters: the address, two spaces, up to three
-	// bytes ("AD 02 20"), two spaces, the instruction.
-	x, y := float64(g.Max.X)+4, float64(r.Min.Y)
+	// The address and bytes are hex without $, as disassemblers list them
+	// and as the design's wireframe (4.8) does.
+	x, y := float64(g.Max.X+textGap), float64(r.Min.Y)
 	widget.Text(screen, fmt.Sprintf("%04X", ln.line.Addr), widget.Value, x, y, widget.Dim)
-	widget.Text(screen, fmt.Sprintf("% X", ln.line.Bytes), widget.Value, x+6*digit, y, widget.Dim)
-	widget.Text(screen, ln.line.Instruction(), widget.Value, x+16*digit, y, widget.Silk)
+	widget.Text(screen, fmt.Sprintf("% X", ln.line.Bytes), widget.Value, x+bytesColumn*digit, y, widget.Dim)
+	widget.Text(screen, ln.line.Instruction(), widget.Value, x+instructionColumn*digit, y, widget.Silk)
 }

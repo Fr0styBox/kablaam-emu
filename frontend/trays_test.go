@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
 )
 
@@ -186,7 +187,7 @@ func TestWindowFollowsTheTraysEachTick(t *testing.T) {
 func TestCanvasPoint(t *testing.T) {
 	// The screen shows the canvas from the left tray's edge, as far as it
 	// is out: with the trays open the two match, and shut, the screen's
-	// left edge is the picture's, 400 pixels into the canvas.
+	// left edge is the picture's, a side tray's width into the canvas.
 	tests := []struct {
 		name   string
 		open   bool
@@ -195,8 +196,8 @@ func TestCanvasPoint(t *testing.T) {
 	}{
 		{"open, top-left", true, image.Pt(0, 0), image.Pt(0, 0)},
 		{"open, in the left tray", true, image.Pt(120, 300), image.Pt(120, 300)},
-		{"shut, top-left", false, image.Pt(0, 0), image.Pt(400, 0)},
-		{"shut, in the picture", false, image.Pt(100, 50), image.Pt(500, 50)},
+		{"shut, top-left", false, image.Pt(0, 0), image.Pt(debugger.SideTrayWidth, 0)},
+		{"shut, in the picture", false, image.Pt(100, 50), image.Pt(debugger.SideTrayWidth+100, 50)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,6 +1,7 @@
 package debugger_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -24,25 +25,21 @@ func lineAt(code ...byte) debugger.DisasmLine {
 func TestEveryOfficialMnemonicIsExplained(t *testing.T) {
 	// Every one of the 56 mnemonics gets a plain-words explanation of its
 	// own, never the fallback for a byte that is no instruction.
-	data := debugger.InstructionExplanation(lineAt(0x02)).First
-	_, dataWhat, _ := strings.Cut(data, ": ")
+	const notAnOpcode = "not an official opcode"
 	for op := range 256 {
 		inst, ok := cpu.Decode(uint8(op))
 		if !ok {
 			continue
 		}
-		line := lineAt(uint8(op), 0x10, 0x00)
-		got := debugger.InstructionExplanation(line).First
-		prefix := line.Mnemonic + " "
-		if line.Operand == "" {
-			prefix = line.Mnemonic + ":"
-		}
-		if !strings.HasPrefix(got, prefix) {
-			t.Errorf("opcode $%02X (%s): First = %q, want it to start %q", op, inst.Mnemonic, got, prefix)
-		}
-		if _, what, _ := strings.Cut(got, ": "); what == "" || what == dataWhat {
-			t.Errorf("opcode $%02X (%s): First = %q, want an explanation of %s", op, inst.Mnemonic, got, inst.Mnemonic)
-		}
+		t.Run(fmt.Sprintf("$%02X %s", op, inst.Mnemonic), func(t *testing.T) {
+			got := debugger.InstructionExplanation(lineAt(uint8(op), 0x10, 0x00)).First
+			if !strings.HasPrefix(got, inst.Mnemonic) {
+				t.Errorf("First = %q, want it to start %q", got, inst.Mnemonic)
+			}
+			if _, what, _ := strings.Cut(got, ": "); what == "" || strings.Contains(what, notAnOpcode) {
+				t.Errorf("First = %q, want an explanation of %s", got, inst.Mnemonic)
+			}
+		})
 	}
 }
 
@@ -87,10 +84,10 @@ func TestInstructionExplanation(t *testing.T) {
 			Second: "This emulator stops if it runs this byte, so it is likely data.",
 		}},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := debugger.InstructionExplanation(lineAt(tc.code...)); got != tc.want {
-				t.Errorf("InstructionExplanation() =\n%q\n%q\nwant\n%q\n%q", got.First, got.Second, tc.want.First, tc.want.Second)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := debugger.InstructionExplanation(lineAt(tt.code...)); got != tt.want {
+				t.Errorf("InstructionExplanation() =\n%q\n%q\nwant\n%q\n%q", got.First, got.Second, tt.want.First, tt.want.Second)
 			}
 		})
 	}

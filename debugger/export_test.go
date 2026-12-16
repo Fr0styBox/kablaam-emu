@@ -29,8 +29,8 @@ func CPUTrayExplains(d *Debugger) (widget.Explanation, bool) { return d.cpu.expl
 // CPUTrayFlash returns how strongly the Registers panel's field named name
 // flashes, as of the last Update: from 0 (not at all) to 1.
 func CPUTrayFlash(d *Debugger, name string) float64 {
-	for f, n := range fieldNames {
-		if n == name {
+	for f, info := range cpuFieldInfo {
+		if info.name == name {
 			return d.cpu.strength[f]
 		}
 	}

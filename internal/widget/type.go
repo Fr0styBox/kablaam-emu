@@ -47,13 +47,19 @@ func (r Role) String() string {
 	}
 }
 
+// The type roles' line heights: every role's but Caption's is lineHeight.
+const (
+	lineHeight        = 3 * Unit
+	captionLineHeight = 2 * Unit
+)
+
 // LineHeight is the height of r's line box. Text sits on the 8 px grid by
 // its line box, not its baseline.
 func (r Role) LineHeight() float64 {
 	if r == Caption {
-		return 16
+		return captionLineHeight
 	}
-	return 24
+	return lineHeight
 }
 
 // The weights picked from the variable fonts' wght axis.

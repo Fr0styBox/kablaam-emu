@@ -89,6 +89,8 @@ type RunControl struct {
 	err         error    // the CPU's error that stopped emulation
 	ruler       Ruler    // what the Steps did, for the raster ruler
 	tileGrid    TileGrid // the scroll each visible Scanline was last drawn with, for the tile grid
+	steps       uint64   // how many steps have started
+	beforeStep  cpu.CPU  // the CPU as the last step found it
 }
 
 // Ruler returns the raster ruler's record of what run control's Steps did.
@@ -97,6 +99,10 @@ func (r *RunControl) Ruler() *Ruler { return &r.ruler }
 // TileGrid returns the tile grid's record of the scroll each visible
 // Scanline was last drawn with.
 func (r *RunControl) TileGrid() *TileGrid { return &r.tileGrid }
+
+// LastStep returns how many steps have started, and the CPU as the last of
+// them found it, so the Debugger can show what that step changed.
+func (r *RunControl) LastStep() (steps uint64, before cpu.CPU) { return r.steps, r.beforeStep }
 
 // State returns whether the Console is running, paused or stopped.
 func (r *RunControl) State() State { return r.state }
@@ -245,6 +251,8 @@ func (r *RunControl) step(c *nes.Console, done func() bool) {
 		return
 	}
 	r.pause(PausedAfterStep)
+	r.steps++
+	r.beforeStep = c.CPU
 	r.run(c, done)
 }
 
