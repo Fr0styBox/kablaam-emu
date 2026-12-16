@@ -1,6 +1,12 @@
 package main
 
-import "testing"
+import (
+	"image"
+	"reflect"
+	"testing"
+
+	"github.com/seanscott00/kablaam-emu/debugger"
+)
 
 func TestParseArgs(t *testing.T) {
 	tests := []struct {
@@ -9,11 +15,19 @@ func TestParseArgs(t *testing.T) {
 		want    options
 		wantErr bool
 	}{
-		{"ROM only plays it", []string{"game.nes"}, options{rom: "game.nes", frames: 60}, false},
+		{"ROM only plays it", []string{"game.nes"}, options{rom: "game.nes", frames: 60, scale: 1}, false},
 		{"shot at the default Frame", []string{"-shot", "out.png", "game.nes"},
-			options{rom: "game.nes", shot: "out.png", frames: 60}, false},
-		{"shot with every flag", []string{"-shot", "out.png", "-frames", "90", "-debugger", "game.nes"},
-			options{rom: "game.nes", shot: "out.png", frames: 90, debugger: true}, false},
+			options{rom: "game.nes", shot: "out.png", frames: 60, scale: 1}, false},
+		{"shot with every flag", []string{"-shot", "out.png", "-frames", "90", "-debugger", "-grid", "both",
+			"-break", "C000", "-break", "$8002", "-break", "0xfffa", "-crop", "10,20,30,40", "-scale", "4", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 90, debugger: true, grid: debugger.GridTilesAndPixels,
+				breakpoints: []uint16{0xC000, 0x8002, 0xFFFA}, crop: image.Rect(10, 20, 40, 60), scale: 4}, false},
+		{"grid off", []string{"-shot", "out.png", "-debugger", "-grid", "off", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, grid: debugger.GridOff, scale: 1}, false},
+		{"grid tiles", []string{"-shot", "out.png", "-debugger", "-grid", "tiles", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, grid: debugger.GridTiles, scale: 1}, false},
+		{"grid pixels", []string{"-shot", "out.png", "-debugger", "-grid", "pixels", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, grid: debugger.GridPixels, scale: 1}, false},
 		{"no ROM", nil, options{}, true},
 		{"two ROMs", []string{"a.nes", "b.nes"}, options{}, true},
 		{"flag after the ROM", []string{"game.nes", "-shot", "out.png"}, options{}, true},
@@ -22,6 +36,22 @@ func TestParseArgs(t *testing.T) {
 		{"frames not a number", []string{"-shot", "out.png", "-frames", "ninety", "game.nes"}, options{}, true},
 		{"frames without shot", []string{"-frames", "90", "game.nes"}, options{}, true},
 		{"debugger without shot", []string{"-debugger", "game.nes"}, options{}, true},
+		{"grid without shot", []string{"-grid", "tiles", "game.nes"}, options{}, true},
+		{"grid without debugger, which it draws only in", []string{"-shot", "out.png", "-grid", "tiles", "game.nes"}, options{}, true},
+		{"grid unknown", []string{"-shot", "out.png", "-debugger", "-grid", "dots", "game.nes"}, options{}, true},
+		{"break without shot", []string{"-break", "C000", "game.nes"}, options{}, true},
+		{"break not hex", []string{"-shot", "out.png", "-break", "C0G0", "game.nes"}, options{}, true},
+		{"break past $FFFF", []string{"-shot", "out.png", "-break", "10000", "game.nes"}, options{}, true},
+		{"break empty", []string{"-shot", "out.png", "-break", "$", "game.nes"}, options{}, true},
+		{"break with two prefixes", []string{"-shot", "out.png", "-break", "0x$C000", "game.nes"}, options{}, true},
+		{"crop without shot", []string{"-crop", "0,0,8,8", "game.nes"}, options{}, true},
+		{"crop with 3 numbers", []string{"-shot", "out.png", "-crop", "0,0,8", "game.nes"}, options{}, true},
+		{"crop not numbers", []string{"-shot", "out.png", "-crop", "a,b,c,d", "game.nes"}, options{}, true},
+		{"crop negative x", []string{"-shot", "out.png", "-crop", "-1,0,8,8", "game.nes"}, options{}, true},
+		{"crop 0 wide", []string{"-shot", "out.png", "-crop", "0,0,0,8", "game.nes"}, options{}, true},
+		{"crop 0 high", []string{"-shot", "out.png", "-crop", "0,0,8,0", "game.nes"}, options{}, true},
+		{"scale without shot", []string{"-scale", "2", "game.nes"}, options{}, true},
+		{"scale 0", []string{"-shot", "out.png", "-scale", "0", "game.nes"}, options{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -35,7 +65,9 @@ func TestParseArgs(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parseArgs(%q) error = %v, want nil", tt.args, err)
 			}
-			if got != tt.want {
+			// options holds a slice, so == can't compare it; DeepEqual
+			// compares the slices element by element.
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("parseArgs(%q) = %+v, want %+v", tt.args, got, tt.want)
 			}
 		})

@@ -30,6 +30,19 @@
 // the same picture each time, and it runs them as fast as it can rather than
 // at 60 a second. The window opens without taking focus. The flags go before
 // the ROM.
+//
+// More flags set up the Debugger for the screenshot, and trim it:
+//
+//	go run ./cmd/kablaam -shot out.png -frames 9 -debugger -grid tiles \
+//		-break C000 -crop 0,0,300,200 -scale 2 path/to/game.nes
+//
+// -grid turns on the grid over the picture, as # does: off, tiles, pixels or
+// both. It needs -debugger, since the grid shows only with the trays open.
+// -break sets a breakpoint at a hex address, with or without a $ or 0x, and
+// can be given more than once; a breakpoint that stops the run before Frame
+// -frames is what the screenshot shows. -crop keeps only the rectangle
+// x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
+// times, each pixel an n x n block.
 package main
 
 import (
@@ -37,23 +50,40 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
 )
 
-const usage = "usage: kablaam [-shot out.png [-frames n] [-debugger]] <rom.nes>"
+const usage = "usage: kablaam [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both]]\n" +
+	"                    [-break addr]... [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
 // options is what the command line asks for.
 type options struct {
-	rom      string
-	shot     string // the PNG to save the screenshot to; "" plays the ROM instead
-	frames   uint64 // the Frame the screenshot is taken at the start of
-	debugger bool   // whether the screenshot shows the Debugger's trays
+	rom         string
+	shot        string          // the PNG to save the screenshot to; "" plays the ROM instead
+	frames      uint64          // the Frame the screenshot is taken at the start of
+	debugger    bool            // whether the screenshot shows the Debugger's trays
+	grid        debugger.Grid   // the grid over the picture in the screenshot
+	breakpoints []uint16        // the PCs to set breakpoints at before the screenshot's run
+	crop        image.Rectangle // the part of the window the screenshot keeps; empty keeps it all
+	scale       int             // how many times the screenshot is enlarged
+}
+
+// grids are -grid's values.
+var grids = map[string]debugger.Grid{
+	"off":    debugger.GridOff,
+	"tiles":  debugger.GridTiles,
+	"pixels": debugger.GridPixels,
+	"both":   debugger.GridTilesAndPixels,
 }
 
 // parseArgs reads the command line's arguments, without the program name.
@@ -64,6 +94,27 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&o.shot, "shot", "", "save a screenshot to this PNG and exit")
 	fs.Uint64Var(&o.frames, "frames", 60, "take the screenshot at the start of this Frame")
 	fs.BoolVar(&o.debugger, "debugger", false, "open the Debugger's trays for the screenshot")
+	fs.Func("grid", "the grid over the picture: off, tiles, pixels or both", func(s string) error {
+		g, ok := grids[s]
+		if !ok {
+			return fmt.Errorf("want off, tiles, pixels or both, not %q", s)
+		}
+		o.grid = g
+		return nil
+	})
+	fs.Func("break", "set a breakpoint at this hex address; repeatable", func(s string) error {
+		pc, err := parseAddr(s)
+		if err != nil {
+			return err
+		}
+		o.breakpoints = append(o.breakpoints, pc)
+		return nil
+	})
+	fs.Func("crop", "keep only this rectangle of the window: x,y,w,h", func(s string) (err error) {
+		o.crop, err = parseCrop(s)
+		return err
+	})
+	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -71,21 +122,64 @@ func parseArgs(args []string) (options, error) {
 		return options{}, errors.New("want exactly one ROM, after any flags")
 	}
 	o.rom = fs.Arg(0)
-	if o.shot == "" {
-		var err error
-		fs.Visit(func(f *flag.Flag) {
-			if f.Name == "frames" || f.Name == "debugger" {
-				err = fmt.Errorf("-%s needs -shot", f.Name)
-			}
-		})
-		if err != nil {
-			return options{}, err
+	var err error
+	fs.Visit(func(f *flag.Flag) {
+		switch {
+		case err != nil:
+		case o.shot == "" && f.Name != "shot":
+			err = fmt.Errorf("-%s needs -shot", f.Name)
+		case f.Name == "grid" && !o.debugger:
+			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
 		}
+	})
+	if err != nil {
+		return options{}, err
 	}
 	if o.frames == 0 {
 		return options{}, errors.New("-frames must be 1 or more: Frame 0 never starts")
 	}
+	if o.scale < 1 {
+		return options{}, errors.New("-scale must be 1 or more")
+	}
 	return o, nil
+}
+
+// parseAddr reads a 16-bit address in hex, with or without a $ or 0x in
+// front: C000, $C000 or 0xC000.
+func parseAddr(s string) (uint16, error) {
+	digits := s
+	if rest, ok := strings.CutPrefix(s, "$"); ok {
+		digits = rest
+	} else if rest, ok := strings.CutPrefix(strings.ToLower(s), "0x"); ok {
+		digits = rest
+	}
+	pc, err := strconv.ParseUint(digits, 16, 16)
+	if err != nil {
+		return 0, fmt.Errorf("want a hex address from 0000 to FFFF, not %q", s)
+	}
+	return uint16(pc), nil
+}
+
+// parseCrop reads a rectangle written x,y,w,h: its top-left corner, then
+// its width and height, at least 1 each.
+func parseCrop(s string) (image.Rectangle, error) {
+	fields := strings.Split(s, ",")
+	if len(fields) != 4 {
+		return image.Rectangle{}, fmt.Errorf("want x,y,w,h, not %q", s)
+	}
+	var n [4]int
+	for i, f := range fields {
+		v, err := strconv.Atoi(strings.TrimSpace(f))
+		if err != nil {
+			return image.Rectangle{}, fmt.Errorf("want x,y,w,h as whole numbers, not %q", s)
+		}
+		n[i] = v
+	}
+	x, y, w, h := n[0], n[1], n[2], n[3]
+	if x < 0 || y < 0 || w < 1 || h < 1 {
+		return image.Rectangle{}, fmt.Errorf("want x and y 0 or more, w and h 1 or more, not %q", s)
+	}
+	return image.Rect(x, y, x+w, y+h), nil
 }
 
 func main() {
@@ -118,7 +212,16 @@ func run(o options, rom []byte) error {
 	// The PNG goes to memory first, so the file is only written, or an old
 	// one replaced, once there is a screenshot to put in it.
 	var buf bytes.Buffer
-	shot := &frontend.Shot{Game: game, Frame: o.frames, Debugger: o.debugger, Out: &buf}
+	shot := &frontend.Shot{
+		Game:        game,
+		Frame:       o.frames,
+		Debugger:    o.debugger,
+		Grid:        o.grid,
+		Breakpoints: o.breakpoints,
+		Crop:        o.crop,
+		Scale:       o.scale,
+		Out:         &buf,
+	}
 	// The Shot counts ticks, not seconds, so it needn't wait for the clock:
 	// one tick per drawn frame, with no vsync, runs as fast as it can.
 	ebiten.SetVsyncEnabled(false)
