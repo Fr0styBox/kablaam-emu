@@ -174,8 +174,12 @@ func (c *Console) Step() (int, error) {
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
 	}
-	c.CPU.IRQ = c.APU.IRQ()
+	c.updateIRQLine()
 	return cycles, nil
+}
+
+func (c *Console) updateIRQLine() {
+	c.CPU.IRQ = c.APU.IRQ()
 }
 
 // Peek returns the byte at addr without side effects, for Tooling and the
@@ -209,7 +213,7 @@ func New(cart cartridge.Mapper) *Console {
 	return &c
 }
 
-const apuWriteToFirstInstruction = 9
+const apuWriteToFirstInstructionCycles = 9
 
 // Reset presses the reset button: the CPU's reset sequence runs now, its 7
 // cycles are added to Cycles, and the PPU runs the 21 Dots they take. It is a
@@ -223,8 +227,8 @@ func (c *Console) Reset() {
 	c.CPU.Reset = true
 	c.Step()
 	c.APU.Reset()
-	c.APU.Advance(apuWriteToFirstInstruction)
-	c.CPU.IRQ = c.APU.IRQ()
+	c.APU.Advance(apuWriteToFirstInstructionCycles)
+	c.updateIRQLine()
 }
 
 // RunFrame steps the Console until the PPU's Frame advances: it returns after
