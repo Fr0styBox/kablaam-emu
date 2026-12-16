@@ -1,0 +1,157 @@
+package widget
+
+import (
+	"image"
+	"image/color"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+// Fill fills r with c.
+func Fill(dst *ebiten.Image, r image.Rectangle, c color.Color) {
+	vector.FillRect(dst, float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()), c, false)
+}
+
+// HRule draws a 1 px rule across from x0 to x1 at y.
+func HRule(dst *ebiten.Image, x0, x1, y int) {
+	Fill(dst, image.Rect(x0, y, x1, y+1), Rule)
+}
+
+// Spine draws a tray's channel spine down its left edge, and returns the
+// rest of the tray.
+func Spine(dst *ebiten.Image, tray image.Rectangle, ch color.RGBA) image.Rectangle {
+	Fill(dst, image.Rect(tray.Min.X, tray.Min.Y, tray.Min.X+SpineWidth, tray.Max.Y), ch)
+	tray.Min.X += SpineWidth
+	return tray
+}
+
+// PanelName draws a panel's name at (x, y), with its channel's tick before
+// it.
+func PanelName(dst *ebiten.Image, x, y int, name string, ch color.RGBA) {
+	Fill(dst, image.Rect(x, y+Unit, x+Unit, y+2*Unit), ch)
+	Text(dst, name, Label, float64(x+2*Unit), float64(y), Silk)
+}
+
+// ButtonWidth is how wide Button draws label: the label with a unit of
+// padding each side.
+func ButtonWidth(label string) int {
+	return int(Width(label, Label)+0.5) + 2*Unit
+}
+
+// Button draws a thing you press in r: rounded corners and a rule outline,
+// or filled silk with bezel text when selected; its label dim when disabled.
+func Button(dst *ebiten.Image, r image.Rectangle, label string, selected, disabled bool) {
+	// Half a pixel in, so the 1 px stroke covers whole pixels.
+	path := roundedRect(float32(r.Min.X)+0.5, float32(r.Min.Y)+0.5, float32(r.Dx())-1, float32(r.Dy())-1, Radius)
+	var op vector.DrawPathOptions
+	op.AntiAlias = true
+	fg := Silk
+	switch {
+	case selected:
+		op.ColorScale.ScaleWithColor(Silk)
+		vector.FillPath(dst, path, nil, &op)
+		fg = Bezel
+	default:
+		op.ColorScale.ScaleWithColor(Rule)
+		vector.StrokePath(dst, path, &vector.StrokeOptions{Width: 1}, &op)
+		if disabled {
+			fg = Dim
+		}
+	}
+	Text(dst, label, Label, float64(r.Min.X+Unit), float64(r.Min.Y), fg)
+}
+
+// roundedRect is the outline of a rectangle with corners of radius rad.
+func roundedRect(x, y, w, h, rad float32) *vector.Path {
+	var p vector.Path
+	p.MoveTo(x+rad, y)
+	p.LineTo(x+w-rad, y)
+	p.ArcTo(x+w, y, x+w, y+rad, rad)
+	p.LineTo(x+w, y+h-rad)
+	p.ArcTo(x+w, y+h, x+w-rad, y+h, rad)
+	p.LineTo(x+rad, y+h)
+	p.ArcTo(x, y+h, x, y+h-rad, rad)
+	p.LineTo(x, y+rad)
+	p.ArcTo(x, y, x+rad, y, rad)
+	p.Close()
+	return &p
+}
+
+// Align is where a value sits in its field.
+type Align int
+
+const (
+	AlignLeft  Align = iota // most values
+	AlignRight              // counters, so the digits that change stay put
+)
+
+// fieldInset is the space between a value field's edge and its text, and
+// above and below its well inside the line box.
+const fieldInset = 4
+
+// FieldWidth is how wide ValueField draws a field that fits s.
+func FieldWidth(s string) int {
+	return int(Width(s, Value)+0.5) + 2*fieldInset
+}
+
+// ValueField draws s in a well in r, a line high, flashing in ch by
+// strength, from FlashStrength: 0 is no flash.
+func ValueField(dst *ebiten.Image, r image.Rectangle, s string, align Align, ch color.RGBA, strength float64) {
+	bg := Well
+	if strength > 0 {
+		// At full strength the well is mostly the channel colour, but
+		// still dark enough for silk text to read.
+		bg = Mix(Well, ch, 0.65*strength)
+	}
+	Fill(dst, image.Rect(r.Min.X, r.Min.Y+1, r.Max.X, r.Max.Y-1), bg)
+	y := float64(r.Min.Y)
+	if align == AlignRight {
+		TextRight(dst, s, Value, float64(r.Max.X-fieldInset), y, Silk)
+		return
+	}
+	Text(dst, s, Value, float64(r.Min.X+fieldInset), y, Silk)
+}
+
+// Dot draws a filled circle of radius rad centred on (x, y), such as a
+// breakpoint's mark.
+func Dot(dst *ebiten.Image, x, y, rad float32, c color.Color) {
+	vector.FillCircle(dst, x, y, rad, c, true)
+}
+
+// Arrow draws a right-pointing triangle in r, such as the mark at PC.
+func Arrow(dst *ebiten.Image, r image.Rectangle, c color.Color) {
+	var p vector.Path
+	p.MoveTo(float32(r.Min.X), float32(r.Min.Y))
+	p.LineTo(float32(r.Max.X), float32(r.Min.Y+r.Max.Y)/2)
+	p.LineTo(float32(r.Min.X), float32(r.Max.Y))
+	p.Close()
+	var op vector.DrawPathOptions
+	op.AntiAlias = true
+	op.ColorScale.ScaleWithColor(c)
+	vector.FillPath(dst, &p, nil, &op)
+}
+
+// ExplainHeight is the height of a tray's explain line: a rule, padding,
+// a label line, a caption line, padding.
+const ExplainHeight = 1 + Unit + 24 + 16 + Unit
+
+// DrawExplain draws the explain line l shows at the foot of tray, inset by
+// x from its left edge, with a pin before it if it is pinned. Text too long
+// for the tray is cut off at its edge.
+func DrawExplain(dst *ebiten.Image, tray image.Rectangle, x int, l *ExplainLine) {
+	// A sub-image keeps dst's coordinates, and clips what is drawn to it.
+	dst = dst.SubImage(tray).(*ebiten.Image)
+	top := tray.Max.Y - ExplainHeight
+	HRule(dst, tray.Min.X, tray.Max.X, top)
+	e, pinned := l.Shown()
+	fx, y := float64(x), float64(top+1+Unit)
+	if pinned {
+		// A pin: a round head on a needle.
+		Dot(dst, float32(fx)+4, float32(y)+9, 4, Silk)
+		Fill(dst, image.Rect(x+3, int(y)+12, x+5, int(y)+20), Silk)
+		fx += 2 * Unit
+	}
+	Text(dst, e.First, Label, fx, y, Silk)
+	Text(dst, e.Second, Caption, fx, y+Label.LineHeight(), Dim)
+}
