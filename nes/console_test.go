@@ -772,6 +772,98 @@ func TestConsoleObserver(t *testing.T) {
 	}
 }
 
+func TestAPURegisters(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// $4000 is the APU's first register, offset 0. Bit 5 of A is
+			// pulse 1's halt bit; a write dropped, or passed on to the
+			// cartridge, leaves Halt clear.
+			name:    "STA $4000 sets pulse 1's Halt",
+			start:   nes.Console{CPU: cpu.CPU{A: 0x20, PC: 0x8000}},
+			program: []uint8{0x8D, 0x00, 0x40}, // STA $4000
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.FrameCycle = 4
+				c.APU.Pulse1Length.Halt = true
+			},
+			cycles: 4,
+		},
+		{
+			// $400F is the last channel register, offset $0F. Index 1 (A's
+			// bits 7-3) loads 254 from the length table.
+			name: "STA $400F loads noise's length counter",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x08, PC: 0x8000},
+				APU: apu.APU{NoiseLength: apu.LengthCounter{Enabled: true}},
+			},
+			program: []uint8{0x8D, 0x0F, 0x40}, // STA $400F
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.FrameCycle = 4
+				c.APU.NoiseLength.Count = 254
+			},
+			cycles: 4,
+		},
+		{
+			// A is $0A: bits 1 and 3 enable pulse 2 and noise, and bits 0 and
+			// 2, clear, disable pulse 1 and the triangle, which start enabled
+			// with counts that disabling zeroes.
+			name: "STA $4015 enables and disables the length counters",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x0A, PC: 0x8000},
+				APU: apu.APU{
+					Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+					TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				},
+			},
+			program: []uint8{0x8D, 0x15, 0x40}, // STA $4015
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.FrameCycle = 4
+				c.APU.Pulse1Length = apu.LengthCounter{}
+				c.APU.Pulse2Length.Enabled = true
+				c.APU.TriangleLength = apu.LengthCounter{}
+				c.APU.NoiseLength.Enabled = true
+			},
+			cycles: 4,
+		},
+		{
+			// The write sets FrameCounter $C0, clears FrameIRQ (bit 6, the
+			// inhibit) and starts the 3-cycle delay. The STA's 4 cycles then
+			// run 101, 102, the restart into 5-step mode (bit 7) at 0, and 1.
+			// Catching up before the write leaves FrameCycle at 104 with the
+			// restart still pending.
+			name: "STA $4017 writes the frame counter before the catch-up",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0xC0, PC: 0x8000},
+				APU: apu.APU{FrameCycle: 100, FrameIRQ: true},
+			},
+			program: []uint8{0x8D, 0x17, 0x40}, // STA $4017
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.FrameCounter = 0xC0
+				c.APU.FiveStep = true
+				c.APU.FrameCycle = 1
+				c.APU.FrameIRQ = false
+			},
+			cycles: 4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
 func TestIOStub(t *testing.T) {
 	tests := []consoleStepTest{
 		{
@@ -808,15 +900,16 @@ func TestIOStub(t *testing.T) {
 			},
 			cycles: 4,
 		},
-		// One Step per store, so this row is two entries. RAM, the PPU and
+		// One Step per store, so this row is two entries. $4018-$401F come
+		// after the APU's last register, $4017. RAM, the PPU, the APU and
 		// the cartridge must all stay unchanged: a write masked into RAM
-		// would land in RAM[$00] or RAM[$1F], and one masked into the PPU's
+		// would land in RAM[$18] or RAM[$1F], and one masked into the PPU's
 		// registers in $2000 (PPUCTRL) or $2007 (PPUDATA, which with V at 0
 		// writes CHR to the cartridge).
 		{
-			name:    "STA $4000 and STA $401F write nowhere ($4000)",
+			name:    "STA $4018 and STA $401F write nowhere ($4018)",
 			start:   nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
-			program: []uint8{0x8D, 0x00, 0x40}, // STA $4000
+			program: []uint8{0x8D, 0x18, 0x40}, // STA $4018
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
@@ -826,7 +919,7 @@ func TestIOStub(t *testing.T) {
 			cycles: 4,
 		},
 		{
-			name:    "STA $4000 and STA $401F write nowhere ($401F)",
+			name:    "STA $4018 and STA $401F write nowhere ($401F)",
 			start:   nes.Console{CPU: cpu.CPU{A: 0x42, PC: 0x8000}},
 			program: []uint8{0x8D, 0x1F, 0x40}, // STA $401F
 			want: func(c *nes.Console) {

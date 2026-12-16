@@ -120,7 +120,7 @@ func (b cpuBus) Write(addr uint16, v uint8) {
 	case addr < apuStart:
 		b.c.PPU.WriteRegister(ppu.Register(addr%numberOfPPURegisters), v)
 	case addr < cartStart:
-		// The stubbed APU registers: nothing to write to yet.
+		b.c.APU.WriteRegister(apu.Register(addr%apuStart), v)
 	default:
 		b.c.cart.WritePRG(addr, v)
 	}
