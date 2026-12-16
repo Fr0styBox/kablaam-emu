@@ -169,7 +169,7 @@ func swatchExplanation(entry int, s Swatch) widget.Explanation {
 		kind = "sprite"
 	}
 	colour := entry % colorsPerPalette
-	first := fmt.Sprintf("$%04X: %s palette %d, colour %d.", addr, kind, entry%spritePalettes/colorsPerPalette, colour)
+	first := fmt.Sprintf("$%04X: %s palette %d, colour %d.", addr, kind, entry&^spritePalettes/colorsPerPalette, colour)
 	switch {
 	case colour != 0:
 		return widget.Explanation{First: first, Second: fmt.Sprintf("Colour $%02X.", s.Value)}

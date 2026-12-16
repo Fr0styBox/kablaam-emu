@@ -302,7 +302,7 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	if l.tray.Empty() {
 		return
 	}
-	body := drawTrayHead(screen, l.tray, l.left, l.right, "CPU", "2A03", "ch1", widget.Ch1)
+	body := cpuHead.draw(screen, l.tray, l.left, l.right)
 	left := float64(l.left)
 
 	if l.noROM {
@@ -344,18 +344,27 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	widget.DrawExplain(screen, body, l.left, &t.explain)
 }
 
-// drawTrayHead fills tray, draws its channel spine in ch and its title, the
-// chip's name and part number with the channel's name at the right, between
-// left and right, and the rule under it. It returns the tray right of the
-// spine.
-func drawTrayHead(screen *ebiten.Image, tray image.Rectangle, left, right int, name, part, channel string, ch color.RGBA) image.Rectangle {
+// trayHead is a side tray's title: the chip's name and part number, and the
+// channel it sits on, by name and colour.
+type trayHead struct {
+	name, part, channel string
+	colour              color.RGBA
+}
+
+// cpuHead is the CPU tray's title, on channel 1.
+var cpuHead = trayHead{name: "CPU", part: "2A03", channel: "ch1", colour: widget.Ch1}
+
+// draw fills tray, draws its channel spine and the title between left and
+// right, with the channel's name at the right, and the rule under it. It
+// returns the tray right of the spine.
+func (h trayHead) draw(screen *ebiten.Image, tray image.Rectangle, left, right int) image.Rectangle {
 	widget.Fill(screen, tray, widget.Bezel)
-	body := widget.Spine(screen, tray, ch)
+	body := widget.Spine(screen, tray, h.colour)
 	x, y := float64(left), float64(tray.Min.Y+widget.Unit)
-	widget.Text(screen, name, widget.Heading, x, y, widget.Silk)
-	widget.Text(screen, part, widget.Label, x+widget.Width(name, widget.Heading)+widget.Unit, y, widget.Dim)
+	widget.Text(screen, h.name, widget.Heading, x, y, widget.Silk)
+	widget.Text(screen, h.part, widget.Label, x+widget.Width(h.name, widget.Heading)+widget.Unit, y, widget.Dim)
 	// The caption's shorter line sits in the middle of the title's.
-	widget.TextRight(screen, channel, widget.Caption, float64(right), y+(widget.Label.LineHeight()-widget.Caption.LineHeight())/2, widget.Dim)
+	widget.TextRight(screen, h.channel, widget.Caption, float64(right), y+(widget.Label.LineHeight()-widget.Caption.LineHeight())/2, widget.Dim)
 	widget.HRule(screen, body.Min.X, body.Max.X, tray.Min.Y+headerHeight-widget.Unit)
 	return body
 }

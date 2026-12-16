@@ -36,23 +36,24 @@ const (
 	ppuFieldCount
 )
 
-// ppuFieldInfo is each field's name as the panel labels it, its explain
+// ppuFieldInfo is each field's name as the panel labels it, the CPU address
+// of a hardware register (empty for the PPU's internal state), its explain
 // line, and whether it flashes when a step changes it. Timing changes on
 // every step, so flashing it would say nothing, as for the CPU's PC.
 var ppuFieldInfo = [ppuFieldCount]struct {
-	name    string
-	explain widget.Explanation
-	flashes bool
+	name, address string
+	explain       widget.Explanation
+	flashes       bool
 }{
-	fieldScanline: {"Scanline", explainScanline, false},
-	fieldDot:      {"Dot", explainDot, false},
-	fieldFrame:    {"Frame", explainFrame, false},
-	fieldCtrl:     {"PPUCTRL", explainCtrl, true},
-	fieldMask:     {"PPUMASK", explainMask, true},
-	fieldV:        {"V", explainV, true},
-	fieldT:        {"T", explainT, true},
-	fieldFineX:    {"X", explainFineX, true},
-	fieldW:        {"W", explainW, true},
+	fieldScanline: {"Scanline", "", explainScanline, false},
+	fieldDot:      {"Dot", "", explainDot, false},
+	fieldFrame:    {"Frame", "", explainFrame, false},
+	fieldCtrl:     {"PPUCTRL", "$2000", explainCtrl, true},
+	fieldMask:     {"PPUMASK", "$2001", explainMask, true},
+	fieldV:        {"V", "", explainV, true},
+	fieldT:        {"T", "", explainT, true},
+	fieldFineX:    {"X", "", explainFineX, true},
+	fieldW:        {"W", "", explainW, true},
 }
 
 // ppuTray is the PPU tray's state from tick to tick.
@@ -70,7 +71,7 @@ const (
 	counterWidth  = 15 * widget.Unit // a Timing counter's field, right-aligned
 	addressColumn = 11 * widget.Unit // a register's address, after its name
 	detailIndent  = 2 * widget.Unit  // a register's decoding, under its name
-	captionLine   = 16               // a Caption line's height
+	captionLine   = 2 * widget.Unit  // a Caption line's height, as widget.Caption.LineHeight has it
 
 	// The Palette panel: a row of swatches for the background's palettes
 	// and one for the sprites', each palette's four in a group.
@@ -301,6 +302,9 @@ func layoutPPUTray(console *nes.Console, tray image.Rectangle, selected int) ppu
 	return l
 }
 
+// ppuHead is the PPU tray's title, on channel 2.
+var ppuHead = trayHead{name: "PPU", part: "2C02", channel: "ch2", colour: widget.Ch2}
+
 // explainPPU is the explain line for the tray's title.
 var explainPPU = widget.Explanation{
 	First:  "PPU: the 2C02, which draws the picture, on channel 2.",
@@ -338,7 +342,7 @@ func (t *ppuTray) draw(screen *ebiten.Image) {
 	if l.tray.Empty() {
 		return
 	}
-	body := drawTrayHead(screen, l.tray, l.left, l.right, "PPU", "2C02", "ch2", widget.Ch2)
+	body := ppuHead.draw(screen, l.tray, l.left, l.right)
 	if l.noROM {
 		widget.Text(screen, "No ROM loaded.", widget.Label, float64(l.left), float64(l.tray.Min.Y+headerHeight), widget.Dim)
 		widget.DrawExplain(screen, body, l.left, &t.explain)
@@ -350,13 +354,12 @@ func (t *ppuTray) draw(screen *ebiten.Image) {
 	widget.PanelName(screen, l.left, l.registersY, "Registers", widget.Ch2)
 	for f, info := range ppuFieldInfo {
 		fl := l.fields[f]
-		name := info.name
 		label := widget.Dim
-		if ppuField(f) == fieldCtrl || ppuField(f) == fieldMask {
+		if info.address != "" {
 			label = widget.Silk // a hardware register's name, with its address after it
-			widget.Text(screen, registerAddress(ppuField(f)), widget.Value, float64(fl.label.X+addressColumn), float64(fl.label.Y), widget.Dim)
+			widget.Text(screen, info.address, widget.Value, float64(fl.label.X+addressColumn), float64(fl.label.Y), widget.Dim)
 		}
-		widget.Text(screen, name, widget.Label, float64(fl.label.X), float64(fl.label.Y), label)
+		widget.Text(screen, info.name, widget.Label, float64(fl.label.X), float64(fl.label.Y), label)
 		widget.ValueField(screen, fl.field, fl.text, fl.align, widget.Ch2, t.flash.strengthOf(f))
 		for _, d := range l.details[f] {
 			widget.Text(screen, d.text, widget.Caption, float64(d.at.X), float64(d.at.Y), widget.Dim)
@@ -390,12 +393,4 @@ func (t *ppuTray) draw(screen *ebiten.Image) {
 	}
 
 	widget.DrawExplain(screen, body, l.left, &t.explain)
-}
-
-// registerAddress is the CPU address of PPUCTRL or PPUMASK, which f names.
-func registerAddress(f ppuField) string {
-	if f == fieldCtrl {
-		return "$2000"
-	}
-	return "$2001"
 }
