@@ -32,7 +32,7 @@ const (
 	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
 
-	apuExtraCycles = 9
+	apuWriteToFirstInstruction = 9
 )
 
 // Console is the NES: the CPU, the PPU, the CPU's work RAM and the
@@ -206,9 +206,8 @@ func (c *Console) Peek(addr uint16) uint8 {
 func New(cart cartridge.Mapper) *Console {
 	var c Console
 	c.Connect(cart)
-	c.Reset()
 	c.APU.PowerOn()
-	c.APU.Advance(apuExtraCycles)
+	c.Reset()
 	return &c
 }
 
@@ -224,7 +223,7 @@ func (c *Console) Reset() {
 	c.CPU.Reset = true
 	c.Step()
 	c.APU.Reset()
-	c.APU.Advance(apuExtraCycles)
+	c.APU.Advance(apuWriteToFirstInstruction)
 	c.CPU.IRQ = c.APU.IRQ()
 }
 
