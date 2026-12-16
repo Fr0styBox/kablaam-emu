@@ -62,6 +62,20 @@ func TestFrameCounterWrite(t *testing.T) {
 			},
 		},
 		{
+			// The immediate clock from bit 7 comes on the restart, 3 cycles
+			// later, not at the write.
+			name: "writing $80 leaves the length counts",
+			start: apu.APU{
+				Pulse1Length: apu.LengthCounter{Enabled: true, Count: 10},
+				NoiseLength:  apu.LengthCounter{Enabled: true, Count: 2},
+			},
+			run: func(a *apu.APU) { a.WriteRegister(apu.FrameCounterRegister, 0x80) },
+			want: func(a *apu.APU) {
+				a.FrameCounter = 0x80
+				a.FrameRestartDelay = 3
+			},
+		},
+		{
 			name:  "writing with a restart 1 cycle away sets FrameRestartDelay back to 3",
 			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 1, FrameCycle: 500},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.FrameCounterRegister, 0x00) },
