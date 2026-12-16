@@ -69,3 +69,32 @@ var (
 	MaskDetail = maskDetail
 	VRAMDetail = vramDetail
 )
+
+// BottomTrayRegions returns what the mouse can point at in the bottom tray,
+// as the last Update laid it out.
+func BottomTrayRegions(d *Debugger) widget.Regions { return d.bottom.order }
+
+// BottomTrayMessage returns the bottom tray's state message, as the last
+// Update laid it out, a line at a time.
+func BottomTrayMessage(d *Debugger) []string {
+	var lines []string
+	for _, t := range d.bottom.layout.message {
+		lines = append(lines, t.text)
+	}
+	return lines
+}
+
+// FocusOrder returns every control keyboard focus moves through, in order,
+// as the last Update laid them out.
+func FocusOrder(d *Debugger) widget.Regions {
+	var order widget.Regions
+	for _, r := range d.focusOrder() {
+		if r.Click != nil {
+			order = append(order, r)
+		}
+	}
+	return order
+}
+
+// Focused returns the control with keyboard focus, if any.
+func Focused(d *Debugger) (widget.Region, bool) { return d.focus.Focused(d.focusOrder()) }

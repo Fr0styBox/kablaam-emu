@@ -5,6 +5,7 @@ import (
 	_ "embed" // for the //go:embed fonts
 	"fmt"
 	"image/color"
+	"strings"
 	"sync"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -122,4 +123,26 @@ func Text(dst *ebiten.Image, s string, r Role, x, y float64, c color.Color) {
 // stay in one place.
 func TextRight(dst *ebiten.Image, s string, r Role, x, y float64, c color.Color) {
 	Text(dst, s, r, x-Width(s, r), y, c)
+}
+
+// Wrap breaks s into lines no wider than width in r, at its spaces. A word
+// wider than width has a line to itself and runs past it.
+func Wrap(s string, r Role, width float64) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(s) {
+		switch {
+		case line == "":
+			line = word
+		case Width(line+" "+word, r) <= width:
+			line += " " + word
+		default:
+			lines = append(lines, line)
+			line = word
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
 }

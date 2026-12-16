@@ -5,8 +5,8 @@
 // the Core emulates.
 //
 // This file turns that state into what each panel shows, as plain values the
-// tests can check. The CPU and PPU trays are drawn with the widget kit
-// (cputray.go, pputray.go); the bottom tray is still debugui's (debugui.go).
+// tests can check. The trays are drawn with the widget kit (cputray.go,
+// pputray.go, bottomtray.go).
 package debugger
 
 import (

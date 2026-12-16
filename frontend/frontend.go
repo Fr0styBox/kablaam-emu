@@ -46,7 +46,9 @@ type Game struct {
 	// It is nil when the ROM didn't load.
 	Console *nes.Console
 
-	err       error             // why emulation stopped, or never started; nil while it runs
+	loadErr   error             // why the ROM didn't load; nil if it did
+	chars     []rune            // the characters typed this tick, reused from tick to tick
+	tabs      int               // Tab presses a Shot has asked for, one a tick once the trays are open
 	picture   *image.RGBA       // the last Frame in colour; nil before the first
 	texture   *ebiten.Image     // the picture on the GPU, made by the first Draw that has one
 	canvas    *ebiten.Image     // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
@@ -66,7 +68,7 @@ func NewGame(rom []byte) *Game {
 	g := &Game{window: ebitenWindow{}}
 	cart, err := cartridge.Load(rom)
 	if err != nil {
-		g.err = fmt.Errorf("load ROM: %w", err)
+		g.loadErr = fmt.Errorf("load ROM: %w", err)
 		return g
 	}
 	g.Console = nes.New(cart)
@@ -74,8 +76,17 @@ func NewGame(rom []byte) *Game {
 }
 
 // Err returns why emulation stopped: the ROM didn't load, or the CPU hit an
-// opcode it doesn't implement. It is nil while emulation runs.
-func (g *Game) Err() error { return g.err }
+// opcode it doesn't implement. It is nil while emulation runs, and again
+// once the Debugger's Reset recovers from the CPU's error.
+func (g *Game) Err() error {
+	if g.loadErr != nil {
+		return g.loadErr
+	}
+	if err := g.debugger.Run.Err(); err != nil {
+		return fmt.Errorf("emulation stopped: %w", err)
+	}
+	return nil
+}
 
 // Picture returns the last Frame Update ran, in colour. It is nil before the
 // first Update, and stays as it was once emulation stops. Each Update
@@ -94,10 +105,10 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // several times before one Draw (see the package doc), and each call runs
 // its own Frame and leaves the picture at the last one.
 //
-// On the CPU's error, run control stops emulation for good, and Update keeps
-// the error for Draw to show; the picture still takes the part of the Frame
-// drawn before it, and the panels keep showing the state it stopped in. It
-// returns nil even then, because a non-nil error makes Ebitengine close the
+// On the CPU's error, run control stops emulation until the Debugger's
+// Reset, and Err returns the error for Draw to show; the picture still
+// takes the part of the Frame drawn before it, and the panels keep showing
+// the state it stopped in. It returns nil even then, because a non-nil error makes Ebitengine close the
 // window, and the window is where the error is shown. Only a Debugger error,
 // a bug in its layout, closes the window.
 func (g *Game) Update() error {
@@ -116,9 +127,6 @@ func (g *Game) Update() error {
 		}
 	}
 	if g.Console != nil {
-		if err := g.debugger.Run.Err(); err != nil && g.err == nil {
-			g.err = fmt.Errorf("emulation stopped: %w", err)
-		}
 		g.colour()
 	}
 	return nil
@@ -140,15 +148,29 @@ func (g *Game) runKeys() {
 	}
 }
 
-// input is the tick's mouse and Esc for the Debugger's widgets, with the
+// input is the tick's mouse and keys for the Debugger's widgets, with the
 // cursor in the canvas's coordinates, where the trays are drawn.
 func (g *Game) input() widget.Input {
-	return widget.Input{
+	g.chars = ebiten.AppendInputChars(g.chars[:0])
+	in := widget.Input{
 		Cursor:     g.canvasPoint(image.Pt(ebiten.CursorPosition())),
 		Click:      inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
 		RightClick: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight),
 		Escape:     inpututil.IsKeyJustPressed(ebiten.KeyEscape),
+		Tab:        inpututil.IsKeyJustPressed(ebiten.KeyTab),
+		Shift:      ebiten.IsKeyPressed(ebiten.KeyShift),
+		Enter:      inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
+		Space:      inpututil.IsKeyJustPressed(ebiten.KeySpace),
+		Backspace:  inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
+		Chars:      g.chars,
 	}
+	// A Shot's Tab presses wait for the trays to open, so the first lands
+	// on controls already laid out.
+	if g.tabs > 0 && g.drawer.opened() {
+		in.Tab, in.Shift = true, false
+		g.tabs--
+	}
+	return in
 }
 
 // colour converts the frame buffer into picture, which is made on the first
@@ -164,14 +186,14 @@ func (g *Game) colour() {
 	}
 }
 
-// Draw draws the last Frame at Scale, with the error that stopped emulation,
-// if any, written over it, and the Debugger's trays around it as far as they
-// are out.
+// Draw draws the last Frame at Scale, and the Debugger's trays around it as
+// far as they are out, with the picture outlined. With the trays shut, the
+// error that stopped emulation, if any, is written over the picture.
 //
 // Everything is drawn onto a canvas with the trays all the way open, and
 // the screen shows the part of it the trays' slide has reached, centred on
-// the picture. The trays so slide out from behind the picture, and debugui's
-// windows keep one place in the canvas whatever the slide.
+// the picture. The trays so slide out from behind the picture, and keep one
+// place in the canvas whatever the slide.
 func (g *Game) Draw(screen *ebiten.Image) {
 	if g.canvas == nil {
 		g.canvas = ebiten.NewImage(openCanvasWidth, openCanvasHeight)
@@ -192,10 +214,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	if g.drawer.showing() && g.texture != nil {
 		g.debugger.DrawGrid(g.canvas, g.texture, image.Pt(debugger.SideTrayWidth, 0), Scale, g.gridAlpha())
 	}
-	if g.err != nil {
-		ebitenutil.DebugPrintAt(g.canvas, g.err.Error(), debugger.SideTrayWidth, 0)
+	// The Debugger view shows the error in its control row, so the picture
+	// shows it only while the trays are shut.
+	if err := g.Err(); err != nil && !g.drawer.showing() {
+		ebitenutil.DebugPrintAt(g.canvas, err.Error(), debugger.SideTrayWidth, 0)
 	}
 	if g.drawer.showing() {
+		g.debugger.DrawPictureOutline(g.canvas, pictureRect)
 		g.debugger.Draw(g.canvas)
 		g.debugger.DrawRuler(g.canvas, g.Console, rulerGutter, Scale, g.rulerAlpha())
 	}

@@ -7,20 +7,31 @@
 // implement, is shown in the window, which stays open until it is closed.
 //
 // F1 slides the Debugger's trays open around the picture, and shut again:
-// the CPU's on the left, the PPU's on the right, and the PPU's memory below.
-// The CPU's tray shows the registers, the Disassembly panel, the code around
-// PC, where clicking a line's gutter sets or clears a breakpoint, and the
-// Breakpoints list, where clicking one clears it. Its last line explains
-// whatever the mouse is over; right-click pins that, and Esc unpins it. The
-// PPU's tray starts with the Run panel. Its keys work with the trays shut
-// too: F5 pauses and resumes, F10 steps an instruction, F11 a Scanline and
-// F12 a Frame.
+// the CPU's on the left, the PPU's on the right, and the control row and
+// video memory below. The CPU's tray shows the registers, the Disassembly
+// panel, the code around PC, where clicking a line's gutter sets or clears
+// a breakpoint, and the Breakpoints list, where clicking one clears it. Each
+// side tray's last line explains whatever the mouse is over, the bottom
+// tray's controls included; right-click pins that, and Esc unpins it.
+//
+// The bottom tray's control row runs, pauses and steps the Console, and
+// runs it to the Frame typed in its field. Its keys work with the trays
+// shut too: F5 pauses and resumes, F10 steps an instruction, F11 a Scanline
+// and F12 a Frame. Under the control row are the nametables, the pattern
+// tables in a palette picked under them, the state message, and the
+// picture caption, which names the picture's scale; its # button cycles a
+// grid over the picture: off, tiles, pixels, tiles and pixels. When the CPU
+// hits an opcode it doesn't run, the message says so, and Reset starts the
+// Console again.
+//
+// In the Debugger, Tab and Shift+Tab move keyboard focus through every
+// control, and Enter or Space presses the focused one. With nothing
+// focused, Enter runs while paused.
+//
 // Down the picture's left edge, the raster ruler marks the Scanline the PPU
 // is on, with vblank's Scanlines below the picture, and ticks where the NMI
 // went high, where a breakpoint stopped it, where the CPU wrote a PPU
-// register and where the sprite 0 hit flag was set. The picture caption, in the
-// PPU memory tray, names the picture's scale, and its # button cycles a grid
-// over the picture: off, tiles, pixels, tiles and pixels.
+// register and where the sprite 0 hit flag was set.
 //
 // With -shot, it saves a screenshot instead and exits:
 //
@@ -36,7 +47,7 @@
 //
 // More flags set up the Debugger for the screenshot, and trim it:
 //
-//	go run ./cmd/kablaam -shot out.png -frames 9 -debugger -grid tiles \
+//	go run ./cmd/kablaam -shot out.png -frames 9 -debugger -grid tiles -tab 3 \
 //		-break C000 -crop 0,0,300,200 -scale 2 path/to/game.nes
 //
 // -grid turns on the grid over the picture, as # does: off, tiles, pixels or
@@ -45,7 +56,8 @@
 // can be given more than once; a breakpoint that stops the run before Frame
 // -frames is what the screenshot shows. -crop keeps only the rectangle
 // x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
-// times, each pixel an n x n block.
+// times, each pixel an n x n block. -tab presses Tab that many times once
+// the trays are open, to show the focus outline; it needs -debugger.
 package main
 
 import (
@@ -66,7 +78,7 @@ import (
 	"github.com/seanscott00/kablaam-emu/frontend"
 )
 
-const usage = "usage: kablaam [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both]]\n" +
+const usage = "usage: kablaam [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-tab n]]\n" +
 	"                    [-break addr]... [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
 // options is what the command line asks for.
@@ -79,6 +91,7 @@ type options struct {
 	breakpoints []uint16        // the PCs to set breakpoints at before the screenshot's run
 	crop        image.Rectangle // the part of the window the screenshot keeps; empty keeps it all
 	scale       int             // how many times the screenshot is enlarged
+	tabs        int             // how many times to press Tab in the Debugger before the screenshot
 }
 
 // grids are -grid's values.
@@ -118,6 +131,7 @@ func parseArgs(args []string) (options, error) {
 		return err
 	})
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
+	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -133,6 +147,8 @@ func parseArgs(args []string) (options, error) {
 			err = fmt.Errorf("-%s needs -shot", f.Name)
 		case f.Name == "grid" && !o.debugger:
 			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
+		case f.Name == "tab" && !o.debugger:
+			err = errors.New("-tab needs -debugger: it focuses the Debugger's controls")
 		}
 	})
 	if err != nil {
@@ -143,6 +159,9 @@ func parseArgs(args []string) (options, error) {
 	}
 	if o.scale < 1 {
 		return options{}, errors.New("-scale must be 1 or more")
+	}
+	if o.tabs < 0 {
+		return options{}, errors.New("-tab must be 0 or more")
 	}
 	return o, nil
 }
@@ -223,6 +242,7 @@ func run(o options, rom []byte) error {
 		Breakpoints: o.breakpoints,
 		Crop:        o.crop,
 		Scale:       o.scale,
+		Tabs:        o.tabs,
 		Out:         &buf,
 	}
 	// The Shot counts ticks, not seconds, so it needn't wait for the clock:

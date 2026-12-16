@@ -19,9 +19,9 @@ func TestParseArgs(t *testing.T) {
 		{"shot at the default Frame", []string{"-shot", "out.png", "game.nes"},
 			options{rom: "game.nes", shot: "out.png", frames: 60, scale: 1}, false},
 		{"shot with every flag", []string{"-shot", "out.png", "-frames", "90", "-debugger", "-grid", "both",
-			"-break", "C000", "-break", "$8002", "-break", "0xfffa", "-crop", "10,20,30,40", "-scale", "4", "game.nes"},
+			"-break", "C000", "-break", "$8002", "-break", "0xfffa", "-crop", "10,20,30,40", "-scale", "4", "-tab", "3", "game.nes"},
 			options{rom: "game.nes", shot: "out.png", frames: 90, debugger: true, grid: debugger.GridTilesAndPixels,
-				breakpoints: []uint16{0xC000, 0x8002, 0xFFFA}, crop: image.Rect(10, 20, 40, 60), scale: 4}, false},
+				breakpoints: []uint16{0xC000, 0x8002, 0xFFFA}, crop: image.Rect(10, 20, 40, 60), scale: 4, tabs: 3}, false},
 		{"grid off", []string{"-shot", "out.png", "-debugger", "-grid", "off", "game.nes"},
 			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, grid: debugger.GridOff, scale: 1}, false},
 		{"grid tiles", []string{"-shot", "out.png", "-debugger", "-grid", "tiles", "game.nes"},
@@ -52,6 +52,8 @@ func TestParseArgs(t *testing.T) {
 		{"crop 0 high", []string{"-shot", "out.png", "-crop", "0,0,8,0", "game.nes"}, options{}, true},
 		{"scale without shot", []string{"-scale", "2", "game.nes"}, options{}, true},
 		{"scale 0", []string{"-shot", "out.png", "-scale", "0", "game.nes"}, options{}, true},
+		{"tab without debugger, whose controls it focuses", []string{"-shot", "out.png", "-tab", "2", "game.nes"}, options{}, true},
+		{"tab negative", []string{"-shot", "out.png", "-debugger", "-tab", "-1", "game.nes"}, options{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

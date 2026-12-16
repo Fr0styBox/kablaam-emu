@@ -1,0 +1,191 @@
+package debugger
+
+import (
+	"image"
+	"slices"
+
+	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/seanscott00/kablaam-emu/internal/widget"
+	"github.com/seanscott00/kablaam-emu/nes"
+)
+
+// ToggleKey opens and shuts the Debugger's trays.
+const ToggleKey = ebiten.KeyF1
+
+// The trays' sizes, in window pixels. A side tray has room for a
+// disassembly line with its bytes; the bottom tray has room for the
+// control row and, under it, the four nametables at half size.
+const (
+	SideTrayWidth    = 400
+	BottomTrayHeight = controlRowHeight + NametablesHeight/nametablesScale + bottomPadding
+)
+
+// Trays is where the Debugger's three trays sit in the canvas the Frontend
+// draws: one each side of the picture and one below it. Each kind of state
+// has its own: the CPU's on the left, the PPU's on the right, and below,
+// the control row over views of the PPU's memory, with the picture caption
+// beside them. Scale is the scale the picture between them is drawn at,
+// which the caption names.
+type Trays struct {
+	Left, Right, Bottom image.Rectangle
+	Scale               int
+}
+
+// Debugger is the Debugger's trays, laid out where the Frontend makes room
+// for them, and the run control they drive. The zero Debugger is ready to
+// use.
+type Debugger struct {
+	// Run decides how far the Console runs. The Frontend runs its Frames
+	// and maps its keys; the control row's buttons drive it too.
+	Run RunControl
+
+	// Grid is the grid overlay drawn over the picture. The picture
+	// caption's [#] cycles it.
+	Grid Grid
+
+	cpu    cpuTray      // the CPU tray
+	ppu    ppuTray      // the PPU tray
+	bottom bottomTray   // the control row and video memory
+	focus  widget.Focus // keyboard focus, across all three trays
+	ruler  rulerView    // the raster ruler, which keeps its image from tick to tick
+	grid   gridView     // the grid overlay, which keeps its shader and image from tick to tick
+}
+
+// DrawRuler draws the raster ruler from console's state, at the top of
+// gutter, a strip RulerWidth wide beside the picture drawn at scale. It
+// fills gutter with the well colour, and draws the ruler over it faded by
+// alpha, from 0 (unseen) to 1. A nil console leaves the gutter empty. Call
+// it from the Frontend's Draw.
+func (d *Debugger) DrawRuler(screen *ebiten.Image, console *nes.Console, gutter image.Rectangle, scale int, alpha float32) {
+	screen.SubImage(gutter).(*ebiten.Image).Fill(wellColour)
+	if console == nil || alpha <= 0 {
+		return
+	}
+	d.ruler.draw(screen, d.Run.Ruler(), console.PPU.Scanline, gutter.Min, scale, alpha)
+}
+
+// DrawGrid draws the grid overlay Grid names over picture, which the
+// Frontend has drawn at scale with its top-left corner at at, faded by
+// alpha, from 0 (unseen) to 1. With Grid off it draws nothing. The tile
+// grid follows the scroll each Scanline was drawn with, as Run's Steps
+// recorded it. Call it from the Frontend's Draw, in the Debugger view only.
+func (d *Debugger) DrawGrid(screen, picture *ebiten.Image, at image.Point, scale int, alpha float32) {
+	d.grid.draw(screen, picture, d.Run.TileGrid(), d.Grid, at, scale, alpha)
+}
+
+// DrawPictureOutline outlines the picture, at picture in screen, 1 px just
+// inside its edge: in the rule colour, or in silk while paused, a steady
+// mark that it is held (docs/design/ui.md, 4.9). Call it from the
+// Frontend's Draw, in the Debugger view only.
+func (d *Debugger) DrawPictureOutline(screen *ebiten.Image, picture image.Rectangle) {
+	c := widget.Rule
+	if d.Run.State() == Paused {
+		c = widget.Silk
+	}
+	widget.Outline(screen, picture, c)
+}
+
+// Update runs a tick of the trays: the keys and mouse in in, against what
+// the last Update laid out, and then this tick's layout from console's
+// state. The trays only read console, which may be nil (no ROM loaded):
+// then they have nothing to show. A non-nil console must have its
+// cartridge connected, because the video memory views read CHR through it.
+// The control row drives console through Run, and the CPU tray's
+// breakpoint gutter sets Run's breakpoints. in is in the coordinates trays
+// are in. Call it once per tick while the trays show, from the Frontend's
+// Update.
+//
+// Keyboard focus runs through every control in all three trays, in reading
+// order: the CPU tray, the bottom tray, then the PPU tray. Enter presses
+// the focused control, or with none, Run while paused, the default button
+// (docs/design/ui.md, 4.9). The Run to Frame field takes typing while it
+// has focus, and Enter there is Go.
+func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) error {
+	order := d.focusOrder()
+	if d.fieldFocused(order) {
+		if d.bottom.edit(console, &d.Run, in) {
+			in.Enter = false // it was Go; the field has no press of its own
+		}
+		in.Space = false
+	}
+	if !d.focus.Handle(order, in) && in.Enter && console != nil {
+		d.Run.Resume()
+	}
+
+	d.cpu.update(console, &d.Run, trays.Left, in, d.bottom.runRegions)
+	d.ppu.update(console, &d.Run, trays.Right, in, d.bottom.videoRegions)
+	d.bottom.update(console, &d.Run, &d.Grid, trays.Bottom, trays.Scale, d.fieldFocused(d.focusOrder()))
+	return nil
+}
+
+// focusOrder is every control keyboard focus moves through, in reading
+// order, as last laid out.
+func (d *Debugger) focusOrder() widget.Regions {
+	return slices.Concat(d.cpu.regions, d.bottom.order, d.ppu.regions)
+}
+
+// fieldFocused reports whether the Run to Frame field has focus among
+// order.
+func (d *Debugger) fieldFocused(order widget.Regions) bool {
+	r, ok := d.focus.Focused(order)
+	return ok && r.Rect == d.bottom.layout.field && !r.Rect.Empty()
+}
+
+// Draw draws what the last Update laid out, with the focus outline round
+// the focused control if the keyboard put it there. Call it from the
+// Frontend's Draw.
+func (d *Debugger) Draw(screen *ebiten.Image) {
+	d.cpu.draw(screen)
+	d.ppu.draw(screen)
+	d.bottom.draw(screen)
+	if r, ok := d.focus.Focused(d.focusOrder()); ok && d.focus.Visible() {
+		widget.FocusRing(screen, r.Rect)
+	}
+}
+
+// view is one of the trays' pictures. Update draws it into pixels on the
+// CPU, and the Draw after uploads pixels to texture, the GPU's copy. Both
+// are made once and reused, so a tick allocates no images.
+type view struct {
+	pixels  *image.RGBA
+	texture *ebiten.Image
+	fresh   bool // pixels has changed since texture was uploaded
+}
+
+// canvas returns pixels for the caller to draw into, made width by height
+// on the first call, and marks it to be uploaded by the next draw.
+func (v *view) canvas(width, height int) *image.RGBA {
+	if v.pixels == nil {
+		v.pixels = image.NewRGBA(image.Rect(0, 0, width, height))
+	}
+	v.fresh = true
+	return v.pixels
+}
+
+// draw draws the view onto screen at scale, its top-left corner at at.
+func (v *view) draw(screen *ebiten.Image, at image.Point, scale float64) {
+	if v.pixels == nil {
+		return
+	}
+	v.drawPart(screen, v.pixels.Rect, at, scale)
+}
+
+// drawPart draws part of the view onto screen at scale, part's top-left
+// corner at at.
+func (v *view) drawPart(screen *ebiten.Image, part image.Rectangle, at image.Point, scale float64) {
+	if v.pixels == nil {
+		return
+	}
+	if v.texture == nil {
+		v.texture = ebiten.NewImage(v.pixels.Rect.Dx(), v.pixels.Rect.Dy())
+	}
+	if v.fresh {
+		v.texture.WritePixels(v.pixels.Pix)
+		v.fresh = false
+	}
+	var op ebiten.DrawImageOptions
+	op.GeoM.Scale(scale, scale) // the default filter is nearest, so pixels stay sharp
+	op.GeoM.Translate(float64(at.X), float64(at.Y))
+	screen.DrawImage(v.texture.SubImage(part).(*ebiten.Image), &op)
+}

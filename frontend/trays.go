@@ -27,6 +27,9 @@ var trays = debugger.Trays{
 	Scale:  Scale,
 }
 
+// pictureRect is where the picture sits in the open canvas.
+var pictureRect = image.Rect(debugger.SideTrayWidth, 0, debugger.SideTrayWidth+WindowWidth, WindowHeight)
+
 // rulerGutter is where the raster ruler sits in the open canvas: down the
 // picture's left edge, and on below it, beside the bottom tray, for
 // vblank's band.

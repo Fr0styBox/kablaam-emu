@@ -19,7 +19,7 @@ func (s *Shot) SetScreen(img *image.RGBA) { s.screen = img }
 // Ready reports whether the Shot's next Draw captures the screen.
 func (s *Shot) Ready() bool { return s.ready() }
 
-// RunControl returns the run control that the Debugger's Run panel and keys
+// RunControl returns the run control that the Debugger's control row and keys
 // drive, so the external tests can pause and step the Game.
 func (g *Game) RunControl() *debugger.RunControl { return &g.debugger.Run }
 
@@ -41,3 +41,7 @@ func (g *Game) GridAlpha() float32 { return g.gridAlpha() }
 
 // CanvasPoint returns where screen point p is in the canvas.
 func (g *Game) CanvasPoint(p image.Point) image.Point { return g.canvasPoint(p) }
+
+// TabsPending returns how many Tab presses the Game has still to make for
+// a Shot.
+func (g *Game) TabsPending() int { return g.tabs }

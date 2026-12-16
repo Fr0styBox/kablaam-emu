@@ -1,6 +1,7 @@
 package debugger
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -51,6 +52,7 @@ const (
 	PausedAfterStep                  // a step finished
 	PausedAtBreakpoint               // the next instruction's PC is a breakpoint
 	PausedAtFrame                    // the Frame RunToFrame ran to has started
+	PausedAfterReset                 // Reset reset the Console
 )
 
 // String names r, as the constant does.
@@ -64,6 +66,8 @@ func (r Reason) String() string {
 		return "PausedAtBreakpoint"
 	case PausedAtFrame:
 		return "PausedAtFrame"
+	case PausedAfterReset:
+		return "PausedAfterReset"
 	default:
 		return fmt.Sprintf("Reason(%d)", int(r))
 	}
@@ -91,6 +95,7 @@ type RunControl struct {
 	tileGrid    TileGrid  // the scroll each visible Scanline was last drawn with, for the tile grid
 	steps       uint64    // how many steps have started
 	beforeStep  StepStart // the Console as the last step found it
+	stepSize    string    // what the last step ran, in Status's words: "instruction", "Scanline" or "Frame"
 }
 
 // StepStart is what the Debugger shows of the Console as a step found it:
@@ -154,7 +159,7 @@ func (r *RunControl) RunFrame(c *nes.Console) {
 // StepInstruction pauses and runs one Step: an instruction, or a pending
 // reset or interrupt instead.
 func (r *RunControl) StepInstruction(c *nes.Console) {
-	r.step(c, func() bool { return true })
+	r.step(c, "instruction", func() bool { return true })
 }
 
 // StepScanline pauses and runs until the PPU moves on to another Scanline:
@@ -163,14 +168,14 @@ func (r *RunControl) StepInstruction(c *nes.Console) {
 // Scanlines on.
 func (r *RunControl) StepScanline(c *nes.Console) {
 	scanline := c.PPU.Scanline
-	r.step(c, func() bool { return c.PPU.Scanline != scanline })
+	r.step(c, "Scanline", func() bool { return c.PPU.Scanline != scanline })
 }
 
 // StepFrame pauses and runs until the next Frame starts, stopping where
 // Console.RunFrame does.
 func (r *RunControl) StepFrame(c *nes.Console) {
 	frame := c.PPU.Frame
-	r.step(c, func() bool { return c.PPU.Frame != frame })
+	r.step(c, "Frame", func() bool { return c.PPU.Frame != frame })
 }
 
 // RunToFrame runs the Console, a Frame per RunFrame, until Frame n starts,
@@ -207,30 +212,46 @@ func (r *RunControl) TogglePause() {
 	}
 }
 
-// Status describes the state for the Run panel: running, paused at the next
-// instruction's PC and why, or stopped and why.
+// Reset resets the Console, as the reset button does, and pauses before the
+// first instruction the reset vector points at. It is how emulation recovers
+// from a stop: it forgets the CPU's error, and run control can run again.
+func (r *RunControl) Reset(c *nes.Console) {
+	c.Reset()
+	r.err = nil
+	r.pause(PausedAfterReset)
+}
+
+// Status is the control row's state message (docs/design/ui.md, 4.9 and
+// 4.11): running, paused and why, or stopped and why, in a sentence.
 func (r *RunControl) Status(c *nes.Console) string {
 	switch r.state {
 	case Running:
 		if r.toFrame != 0 {
-			return fmt.Sprintf("Running to Frame %d", r.toFrame)
+			return fmt.Sprintf("Running to Frame %d.", r.toFrame)
 		}
-		return "Running"
+		return "Running."
 	case Stopped:
-		return "Stopped: " + r.err.Error()
+		if op, ok := errors.AsType[*cpu.UnknownOpcodeError](r.err); ok {
+			return fmt.Sprintf("Stopped: unknown opcode $%02X at $%04X. This emulator runs official 6502 opcodes only.", op.Opcode, op.PC)
+		}
+		return "Stopped: " + r.err.Error() + "."
 	}
-	paused := fmt.Sprintf("Paused at PC $%04X", c.CPU.PC)
 	switch r.reason {
 	case PausedAfterStep:
-		return paused + " (step)"
+		return "Paused after one " + r.stepSize + "."
 	case PausedAtBreakpoint:
-		return paused + " (breakpoint)"
+		return fmt.Sprintf("Paused: breakpoint at $%04X.", c.CPU.PC)
 	case PausedAtFrame:
-		return fmt.Sprintf("%s (reached Frame %d)", paused, c.PPU.Frame)
+		return fmt.Sprintf("Paused: reached Frame %d.", c.PPU.Frame)
+	case PausedAfterReset:
+		return fmt.Sprintf("Paused after a reset. PC came from the reset vector at $%04X.", resetVector)
 	default:
-		return paused
+		return "Paused by you."
 	}
 }
+
+// resetVector is where the CPU reads PC from on a reset.
+const resetVector = 0xFFFC
 
 // AddBreakpoint sets a breakpoint at pc.
 func (r *RunControl) AddBreakpoint(pc uint16) {
@@ -267,11 +288,12 @@ func (r *RunControl) Breakpoints() []uint16 {
 }
 
 // step pauses, for a step, and runs until done.
-func (r *RunControl) step(c *nes.Console, done func() bool) {
+func (r *RunControl) step(c *nes.Console, size string, done func() bool) {
 	if r.state == Stopped {
 		return
 	}
 	r.pause(PausedAfterStep)
+	r.stepSize = size
 	r.steps++
 	r.beforeStep = StepStart{CPU: c.CPU, PPU: registersOf(&c.PPU)}
 	r.run(c, done)

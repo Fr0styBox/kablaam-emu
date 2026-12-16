@@ -23,7 +23,7 @@ var trays = debugger.Trays{
 }
 
 func TestUpdateLeavesTheConsoleAlone(t *testing.T) {
-	// The PPU memory views read CHR and the nametables through the
+	// The video memory views read CHR and the nametables through the
 	// cartridge, so the Console needs one plugged in.
 	var console nes.Console
 	console.Connect(cartridge.NewNROM(make([]byte, 0x4000), nil, cartridge.Vertical))
@@ -33,10 +33,9 @@ func TestUpdateLeavesTheConsoleAlone(t *testing.T) {
 	console.PPU.OAM[0] = 0x10
 	before := console
 
-	// The trays' sections all start expanded, so every panel is laid out.
 	var d debugger.Debugger
-	// Twice: debugui builds its windows on the first Update and reuses them
-	// after, so both paths run.
+	// Twice: the second Update handles input against what the first laid
+	// out, so both paths run.
 	for tick := 1; tick <= 2; tick++ {
 		if err := d.Update(&console, trays, widget.Input{}); err != nil {
 			t.Fatalf("tick %d: Update() = %v, want nil", tick, err)
