@@ -890,6 +890,78 @@ func TestAPURegisters(t *testing.T) {
 	}
 }
 
+func TestIRQ(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// The NOP's 2 cycles run FrameCycle 29828 and 29829, where the
+			// 4-step sequence sets the frame IRQ flag. CPU.IRQ starts clear,
+			// so the CPU takes no interrupt at the start of this Step.
+			name: "sets CPU.IRQ when the frame IRQ flag is set during the catch-up",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{FrameCycle: 29827},
+			},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.CPU.IRQ = true
+				c.Cycles = 2
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.FrameCycle = 29829
+				c.APU.FrameIRQ = true
+			},
+			cycles: 2,
+		},
+		{
+			// The flag was set before this Step and nothing clears it, so
+			// the line is high throughout: CPU.IRQ is a level, not a latch
+			// set on the flag's rising edge. CPU.IRQ starts clear, so only
+			// a line that follows the level sets it, and the NOP's 2 cycles
+			// from FrameCycle 100 set nothing new.
+			name: "sets CPU.IRQ while the flag stays set, not only when it rises",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{FrameCycle: 100, FrameIRQ: true},
+			},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.CPU.IRQ = true
+				c.Cycles = 2
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.FrameCycle = 102
+			},
+			cycles: 2,
+		},
+		{
+			// The line starts high with the flag. I is set, so the CPU runs
+			// the LDA instead of taking the IRQ, and the read clears the flag.
+			// A line that is only ever raised stays high.
+			name: "clears CPU.IRQ when a $4015 read clears the flag",
+			start: nes.Console{
+				CPU: cpu.CPU{P: cpu.FlagI, PC: 0x8000, IRQ: true},
+				APU: apu.APU{FrameIRQ: true},
+			},
+			program: []uint8{0xAD, 0x15, 0x40}, // LDA $4015
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x40
+				c.CPU.PC = 0x8003
+				c.CPU.IRQ = false
+				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.FrameCycle = 4
+				c.APU.FrameIRQ = false
+			},
+			cycles: 4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
 func TestIOStub(t *testing.T) {
 	tests := []consoleStepTest{
 		{

@@ -174,6 +174,7 @@ func (c *Console) Step() (int, error) {
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
 	}
+	c.CPU.IRQ = c.APU.IRQ()
 	return cycles, nil
 }
 
