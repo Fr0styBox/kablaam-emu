@@ -6,6 +6,7 @@ package nes
 import (
 	"fmt"
 
+	"github.com/seanscott00/kablaam-emu/nes/apu"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
@@ -42,6 +43,7 @@ const (
 type Console struct {
 	CPU    cpu.CPU
 	PPU    ppu.PPU
+	APU    apu.APU
 	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
 	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
@@ -168,6 +170,7 @@ func (c *Console) Step() (int, error) {
 		c.dmaPending = false
 	}
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
+	c.APU.Advance(cycles)
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
 	}

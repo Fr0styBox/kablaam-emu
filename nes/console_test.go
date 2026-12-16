@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/apu"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
@@ -19,6 +20,7 @@ func TestConsoleStep(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8002
 				c.Cycles = 2
+				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
 			cycles: 2,
@@ -32,6 +34,7 @@ func TestConsoleStep(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8002
 				c.Cycles = 102
+				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
 			cycles: 2,
@@ -48,6 +51,7 @@ func TestConsoleStep(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8002
 				c.Cycles = 2
+				c.APU.FrameCycle = 2
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 6, 4, 1006
 			},
 			cycles: 2,
@@ -67,6 +71,7 @@ func TestConsoleStep(t *testing.T) {
 				c.CPU.P = cpu.FlagZ
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.VBlank = true
 				c.PPU.Dot, c.PPU.Dots = 13, 12
 			},
@@ -79,6 +84,30 @@ func TestConsoleStep(t *testing.T) {
 			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}, Cycles: 100},
 			program: []uint8{0x02},
 			wantErr: &cpu.UnknownOpcodeError{Opcode: 0x02, PC: 0x8000},
+		},
+		{
+			// LDA # takes 2 cycles: FrameCycle 14913, the half-frame step
+			// that clocks the length counters, falls on the first, and the
+			// second runs 1 past it. One step per Step stops at 14913, and
+			// one per Dot runs to 14918.
+			name: "advances the APU one step per CPU cycle",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{
+					FrameCycle:   14912,
+					Pulse1Length: apu.LengthCounter{Enabled: true, Count: 5},
+				},
+			},
+			program: []uint8{0xA9, 0x42}, // LDA #$42
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x42
+				c.CPU.PC = 0x8002
+				c.Cycles = 2
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.FrameCycle = 14914
+				c.APU.Pulse1Length.Count = 4
+			},
+			cycles: 2,
 		},
 	}
 	for _, tt := range tests {
@@ -100,6 +129,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.PC = 0x8003
 				c.RAM[0x0005] = 0x42
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -115,6 +145,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -128,6 +159,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.PC = 0x8003
 				c.RAM[0x07FF] = 0x42
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -142,6 +174,7 @@ func TestWorkRAM(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -166,6 +199,7 @@ func TestPPURegisters(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Ctrl = 0x21
 				c.PPU.T = 0x0400
 				c.PPU.Dot, c.PPU.Dots = 12, 12
@@ -189,6 +223,7 @@ func TestPPURegisters(t *testing.T) {
 				c.CPU.P = cpu.FlagN
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.VBlank, c.PPU.W = false, false
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
@@ -204,6 +239,7 @@ func TestPPURegisters(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.T = 0x1500
 				c.PPU.W = true
 				c.PPU.Dot, c.PPU.Dots = 12, 12
@@ -223,6 +259,7 @@ func TestPPURegisters(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Palette[1] = 0x2A
 				c.PPU.V = 0x3F02
 				c.PPU.Dot, c.PPU.Dots = 12, 12
@@ -243,6 +280,7 @@ func TestPPURegisters(t *testing.T) {
 				c.CPU.A = 0x5A
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -271,6 +309,7 @@ func TestNMI(t *testing.T) {
 				c.CPU.PC = 0x8001
 				c.CPU.NMI = true
 				c.Cycles = 2
+				c.APU.FrameCycle = 2
 				c.PPU.VBlank = true
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
@@ -289,6 +328,7 @@ func TestNMI(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8001
 				c.Cycles = 2
+				c.APU.FrameCycle = 2
 				c.PPU.VBlank = true
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
@@ -308,6 +348,7 @@ func TestNMI(t *testing.T) {
 				c.CPU.PC = 0x8003
 				c.CPU.NMI = true
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Ctrl = 0x80
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
@@ -326,6 +367,7 @@ func TestNMI(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8001
 				c.Cycles = 2
+				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
 			cycles: 2,
@@ -343,6 +385,7 @@ func TestNMI(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8001
 				c.Cycles = 2
+				c.APU.FrameCycle = 2
 				c.PPU.VBlank = false
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 			},
@@ -374,6 +417,7 @@ func TestPPUCartridge(t *testing.T) {
 				c.CPU.A = 0x11
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.ReadBuffer = 0x5C
 				c.PPU.V = 0x0124
 				c.PPU.Dot, c.PPU.Dots = 12, 12
@@ -393,6 +437,7 @@ func TestPPUCartridge(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.V = 0x0457
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
@@ -411,6 +456,7 @@ func TestPPUCartridge(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Nametables[0] = 0x31
 				c.PPU.V = 0x2801
 				c.PPU.Dot, c.PPU.Dots = 12, 12
@@ -432,6 +478,7 @@ func TestPPUCartridge(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Nametables[0] = 0x32
 				c.PPU.V = 0x2401
 				c.PPU.Dot, c.PPU.Dots = 12, 12
@@ -453,6 +500,7 @@ func TestPPUCartridge(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.W = false
 				c.PPU.T, c.PPU.V = 0x1023, 0x1023
 				c.PPU.A12 = true
@@ -482,6 +530,7 @@ func TestOAMDMA(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 100 + 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
 			},
 			cycles: 4 + 513,
@@ -497,6 +546,7 @@ func TestOAMDMA(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 100 + 5 + 514
+				c.APU.FrameCycle = 519
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 193, 1557
 			},
 			cycles: 5 + 514,
@@ -515,6 +565,7 @@ func TestOAMDMA(t *testing.T) {
 				c.CPU.PC = 0x8003
 				c.CPU.NMI = true
 				c.Cycles = 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.VBlank = true
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 244, 187, 1551
 			},
@@ -533,6 +584,7 @@ func TestOAMDMA(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.OAM[0x00] = 0x11
 				c.PPU.OAM[0xFF] = 0x22
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
@@ -553,6 +605,7 @@ func TestOAMDMA(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.OAM[0x00] = 0x33
 				c.PPU.OAM[0xFF] = 0x44
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
@@ -576,6 +629,7 @@ func TestOAMDMA(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.OAM[0xFD] = 0x51
 				c.PPU.OAM[0x00] = 0x52
 				c.PPU.OAM[0xFC] = 0x53
@@ -596,6 +650,7 @@ func TestOAMDMA(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.OAM[0x02] = 0xE3
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
 			},
@@ -616,9 +671,33 @@ func TestOAMDMA(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.OAM[0x00] = 0x61
 				c.PPU.OAM[0xFF] = 0x62
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+			},
+			cycles: 4 + 513,
+		},
+		{
+			// The STA's 4 cycles and the 513-cycle stall take FrameCycle from
+			// 14400 to 14917, through the half-frame step at 14913, which
+			// clocks pulse 1 down. Advancing the APU by the STA's 4 cycles
+			// alone stops at 14404, before the step.
+			name: "advances the APU through the stall",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				APU: apu.APU{
+					FrameCycle:   14400,
+					Pulse1Length: apu.LengthCounter{Enabled: true, Count: 5},
+				},
+			},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+				c.APU.FrameCycle = 14917
+				c.APU.Pulse1Length.Count = 4
 			},
 			cycles: 4 + 513,
 		},
@@ -646,6 +725,7 @@ func TestConsoleObserver(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.W = true
 				c.PPU.T, c.PPU.X = 0x000F, 5
 				c.PPU.Dot, c.PPU.Dots = 32, 12
@@ -677,6 +757,7 @@ func TestConsoleObserver(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4 + 513
+				c.APU.FrameCycle = 517
 				c.PPU.OAM[0x00] = 0x11
 				c.PPU.OAM[0xFF] = 0x22
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 14, 207, 1551
@@ -706,6 +787,7 @@ func TestIOStub(t *testing.T) {
 				c.CPU.P = cpu.FlagZ
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -721,6 +803,7 @@ func TestIOStub(t *testing.T) {
 				c.CPU.P = cpu.FlagZ
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -737,6 +820,7 @@ func TestIOStub(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -748,6 +832,7 @@ func TestIOStub(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -772,6 +857,7 @@ func TestCartridgeSpace(t *testing.T) {
 				c.CPU.A = 0x42
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -787,6 +873,7 @@ func TestCartridgeSpace(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -799,6 +886,7 @@ func TestCartridgeSpace(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8003
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 			},
 			cycles: 4,
@@ -928,6 +1016,7 @@ func TestNew(t *testing.T) {
 				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles: 7,
 				PPU:    ppu.PPU{Dot: 21, Dots: 21},
+				APU:    apu.APU{FrameCycle: 7},
 			},
 		},
 		{
@@ -942,6 +1031,7 @@ func TestNew(t *testing.T) {
 				RAM:    [0x800]uint8{0x0005: 0x01},
 				Cycles: 7 + 5,
 				PPU:    ppu.PPU{Dot: 36, Dots: 36},
+				APU:    apu.APU{FrameCycle: 12},
 			},
 		},
 	}
@@ -993,6 +1083,7 @@ func TestConsoleReset(t *testing.T) {
 				CPU:    cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles: 1007,
 				PPU:    ppu.PPU{Dot: 42, Dots: 42},
+				APU:    apu.APU{FrameCycle: 14},
 			},
 		},
 		{
@@ -1012,6 +1103,7 @@ func TestConsoleReset(t *testing.T) {
 				RAM:    [0x800]uint8{0x0005: 0x42},
 				Cycles: 7 + 7,
 				PPU:    ppu.PPU{Dot: 42, Dots: 42},
+				APU:    apu.APU{FrameCycle: 14},
 			},
 		},
 	}
@@ -1054,6 +1146,7 @@ func TestRunFrame(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8002
 				c.Cycles = 4
+				c.APU.FrameCycle = 4
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 12, 4
 			},
 		},
@@ -1072,6 +1165,7 @@ func TestRunFrame(t *testing.T) {
 			program: []uint8{0x4C, 0x00, 0x80}, // JMP $8000
 			want: func(c *nes.Console) {
 				c.Cycles = 29781
+				c.APU.FrameCycle = 29781
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 89343, 6
 			},
 		},
@@ -1089,6 +1183,7 @@ func TestRunFrame(t *testing.T) {
 			want: func(c *nes.Console) {
 				c.CPU.PC = 0x8001
 				c.Cycles = 2
+				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 336, 6
 			},
 			wantErr: &cpu.UnknownOpcodeError{Opcode: 0x02, PC: 0x8001},
