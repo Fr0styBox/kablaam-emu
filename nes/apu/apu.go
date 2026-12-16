@@ -11,6 +11,11 @@ const (
 	frameCounterIRQInhibit = 0x40
 	frameCounterFiveStep   = 0x80
 )
+
+const (
+	statusIRQFlag = 0x40
+)
+
 const (
 	writeToRestartDelay    = 3
 	fiveStepModeEndCycle   = 37281
@@ -67,7 +72,7 @@ func (a *APU) ReadRegister(reg Register) byte {
 	case StatusRegister:
 		var status byte
 		if a.FrameIRQ {
-			status |= frameCounterIRQInhibit
+			status |= statusIRQFlag
 			a.FrameIRQ = false
 		}
 		return status
