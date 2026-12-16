@@ -1,9 +1,10 @@
 // Package apu emulates the NES's audio processing unit, inside the 2A03 CPU
 // chip. The Console drives it one step per CPU cycle (ADR 0002), and the CPU
 // reaches it through its registers at $4000-$4017. So far it holds the frame
-// counter: a sequence of CPU cycles, 4-step or 5-step, whose end sets the
-// frame IRQ flag in 4-step mode. Its IRQ output is the flag; the Console
-// copies it to the CPU's IRQ line (ADR 0003).
+// counter, a sequence of CPU cycles, 4-step or 5-step, whose end sets the
+// frame IRQ flag in 4-step mode, and the length counters of the pulse,
+// triangle and noise channels, which its half-frame clocks count down. Its IRQ
+// output is the flag; the Console copies it to the CPU's IRQ line (ADR 0003).
 package apu
 
 // Register numbers one of the APU's registers by its offset from $4000:
@@ -13,8 +14,27 @@ type Register int
 
 // The registers built so far.
 const (
-	StatusRegister       Register = 0x15 // $4015: read, the frame IRQ flag in bit 6
-	FrameCounterRegister Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
+	Pulse1ControlRegister   Register = 0x00 // $4000: write, the length counter's halt bit (bit 5)
+	Pulse1LengthRegister    Register = 0x03 // $4003: write, the length counter load (bits 7-3)
+	Pulse2ControlRegister   Register = 0x04 // $4004: as $4000, for pulse 2
+	Pulse2LengthRegister    Register = 0x07 // $4007: as $4003, for pulse 2
+	TriangleControlRegister Register = 0x08 // $4008: write, the length counter's halt bit (bit 7)
+	TriangleLengthRegister  Register = 0x0B // $400B: as $4003, for the triangle
+	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise
+	NoiseLengthRegister     Register = 0x0F // $400F: as $4003, for noise
+	StatusRegister          Register = 0x15 // $4015: write, the channel enables; read, which counters are non-zero and the frame IRQ flag
+	FrameCounterRegister    Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
+)
+
+// $4015 (status) bits. Bits 0-3 are one per channel: written, they enable
+// its length counter; read, they report its count non-zero. Bit 6 is only
+// read.
+const (
+	statusPulse1Flag   = 0x01 // bit 0: pulse 1
+	statusPulse2Flag   = 0x02 // bit 1: pulse 2
+	statusTriangleFlag = 0x04 // bit 2: triangle
+	statusNoiseFlag    = 0x08 // bit 3: noise
+	statusIRQFlag      = 0x40 // bit 6: the frame IRQ flag
 )
 
 // $4017 (frame counter) bits. Bits 0-5 are unused.
@@ -23,22 +43,24 @@ const (
 	frameCounterFiveStep   = 0x80 // bit 7: the restart runs the 5-step sequence, not the 4-step
 )
 
-// $4015 (status) bits, as read.
-const (
-	statusIRQFlag = 0x40 // bit 6: the frame IRQ flag
-)
-
 // The frame counter's timing, in CPU cycles. A $4017 write restarts the
 // sequence 3 cycles later; the parity jitter that makes it 3 or 4 on
 // hardware is Deferred. A sequence then runs FrameCycle from 0 to its mode's
-// end cycle and wraps: 29830 cycles in 4-step mode, 37282 in 5-step. 4-step
-// mode sets the frame IRQ flag on three cycles in a row, the last being the
-// wrap to 0. These match blargg's apu_test 5-len_timing and
-// 6-irq_flag_timing.
+// end cycle and wraps: 29830 cycles in 4-step mode, 37282 in 5-step. Both
+// modes share their first three steps; a half-frame clock falls on step 2 and
+// on the mode's end cycle, and step 1 and step 3 are quarter-frame steps only
+// (their clocks come with milestone 8's envelopes). 4-step mode sets the
+// frame IRQ flag on three cycles in a row, the last being the wrap to 0. These
+// match blargg's apu_test 5-len_timing and 6-irq_flag_timing.
 const (
-	writeToRestartDelay    = 3
-	fiveStepModeEndCycle   = 37281
-	fourStepModeEndCycle   = 29829
+	writeToRestartDelay = 3
+
+	step1Cycle           = 7457
+	step2Cycle           = 14913
+	step3Cycle           = 22371
+	fourStepModeEndCycle = 29829
+	fiveStepModeEndCycle = 37281
+
 	frameIRQSetFirstCycle  = 29828
 	frameIRQSetSecondCycle = 29829
 	frameIRQSetThirdCycle  = 0
@@ -52,6 +74,13 @@ type APU struct {
 	FrameCycle        int  // CPU cycles since the sequence restarted or wrapped, 0 to the mode's end cycle
 	FrameRestartDelay int  // cycles until a $4017 write restarts the sequence, 1-3; 0 for none pending
 	FrameIRQ          bool // the frame IRQ flag, $4015 bit 6: set at the end of a 4-step sequence, cleared by a $4015 read or the inhibit bit
+
+	// The channels' length counters. The rest of each channel comes in
+	// milestone 8.
+	Pulse1Length   LengthCounter
+	Pulse2Length   LengthCounter
+	TriangleLength LengthCounter
+	NoiseLength    LengthCounter
 }
 
 // Advance runs the APU for cycles CPU cycles, one at a time, so that every
@@ -59,34 +88,64 @@ type APU struct {
 // stall does.
 //
 // Each cycle is one of two things. A restart that falls due takes the whole
-// cycle: FrameCycle goes to 0 and the new mode takes over, and no event
-// fires, so a restart doesn't set the flag the way a wrap to 0 does.
-// Otherwise the running sequence steps on, still in its old mode while a
-// restart is pending, and the events of the cycle it reaches fire.
+// cycle: FrameCycle goes to 0 and the new mode takes over, and no step's
+// event fires, so a restart doesn't set the flag the way a wrap to 0 does. A
+// restart into 5-step mode does clock a half-frame, as bit 7 of a $4017
+// write does on hardware. Otherwise the running sequence steps on, still in
+// its old mode while a restart is pending, and the events of the cycle it
+// reaches fire.
 func (a *APU) Advance(cycles int) {
 	for range cycles {
+		// process restart
 		if a.FrameRestartDelay > 0 {
 			a.FrameRestartDelay--
 			if a.FrameRestartDelay == 0 {
 				a.FrameCycle = 0
 				a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
+				if a.FiveStep {
+					a.halfFrame()
+				}
 				continue
 			}
 		}
+		// advance frame cycle
 		if a.FrameCycle == a.lastCycle() {
 			a.FrameCycle = 0
 		} else {
 			a.FrameCycle++
 		}
-		// The inhibit bit is read from FrameCounter, the latest write, since
-		// it acts at once; the mode is the running sequence's.
-		if !a.FiveStep && a.FrameCounter&frameCounterIRQInhibit == 0 {
-			switch a.FrameCycle {
-			case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
-				a.FrameIRQ = true
+		// cycle events: step 2 is a half-frame in both modes, the end cycle
+		// only in the running mode
+		if a.FrameCycle == step2Cycle {
+			a.halfFrame()
+		}
+		if a.FiveStep {
+			if a.FrameCycle == fiveStepModeEndCycle {
+				a.halfFrame()
+			}
+		} else {
+			if a.FrameCycle == fourStepModeEndCycle {
+				a.halfFrame()
+			}
+			// The inhibit bit is read from FrameCounter, the latest write, since
+			// it acts at once; the mode is the running sequence's.
+			if a.FrameCounter&frameCounterIRQInhibit == 0 {
+				switch a.FrameCycle {
+				case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
+					a.FrameIRQ = true
+				}
 			}
 		}
 	}
+}
+
+// halfFrame clocks what the frame counter's half-frame steps clock: so far,
+// the four length counters.
+func (a *APU) halfFrame() {
+	a.Pulse1Length.decrementCount()
+	a.Pulse2Length.decrementCount()
+	a.TriangleLength.decrementCount()
+	a.NoiseLength.decrementCount()
 }
 
 // lastCycle returns the running sequence's end cycle, the FrameCycle it wraps
@@ -98,11 +157,35 @@ func (a *APU) lastCycle() int {
 	return fourStepModeEndCycle
 }
 
-// WriteRegister handles a CPU write to reg. A $4017 write is stored whole and
-// starts the delay to the restart. Its inhibit bit acts at once, clearing the
-// flag; its mode waits for the restart.
+// WriteRegister handles a CPU write to reg. A control register write sets its
+// channel's halt bit and a length register write loads its length counter;
+// their other bits wait for milestone 8. A $4015 write enables or disables
+// each channel's length counter. A $4017 write is stored whole and starts the
+// delay to the restart. Its inhibit bit acts at once, clearing the flag; its
+// mode waits for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
+	case Pulse1ControlRegister:
+		a.Pulse1Length.setHalt(v, pulse12NoiseHaltBit)
+	case Pulse1LengthRegister:
+		a.Pulse1Length.load(v)
+	case Pulse2ControlRegister:
+		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
+	case Pulse2LengthRegister:
+		a.Pulse2Length.load(v)
+	case TriangleControlRegister:
+		a.TriangleLength.setHalt(v, triangleHaltBit)
+	case TriangleLengthRegister:
+		a.TriangleLength.load(v)
+	case NoiseControlRegister:
+		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
+	case NoiseLengthRegister:
+		a.NoiseLength.load(v)
+	case StatusRegister:
+		a.Pulse1Length.setEnable(v&statusPulse1Flag != 0)
+		a.Pulse2Length.setEnable(v&statusPulse2Flag != 0)
+		a.TriangleLength.setEnable(v&statusTriangleFlag != 0)
+		a.NoiseLength.setEnable(v&statusNoiseFlag != 0)
 	case FrameCounterRegister:
 		a.FrameCounter = v
 		a.FrameRestartDelay = writeToRestartDelay
@@ -112,9 +195,10 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	}
 }
 
-// ReadRegister handles a CPU read of reg. A $4015 read returns the frame IRQ
-// flag in bit 6 and clears it. The other bits read 0 for now: bit 5 is open
-// bus, which the APU leaves at 0, and the rest come with the channels.
+// ReadRegister handles a CPU read of reg. A $4015 read returns, in bits 0-3,
+// whether each channel's length counter is non-zero, and the frame IRQ flag in
+// bit 6, which it clears. The other bits read 0 for now: bit 5 is open bus,
+// which the APU leaves at 0, and bits 4 and 7 come with the DMC.
 func (a *APU) ReadRegister(reg Register) byte {
 	switch reg {
 	case StatusRegister:
@@ -122,6 +206,18 @@ func (a *APU) ReadRegister(reg Register) byte {
 		if a.FrameIRQ {
 			status |= statusIRQFlag
 			a.FrameIRQ = false
+		}
+		if a.Pulse1Length.Count != 0 {
+			status |= statusPulse1Flag
+		}
+		if a.Pulse2Length.Count != 0 {
+			status |= statusPulse2Flag
+		}
+		if a.TriangleLength.Count != 0 {
+			status |= statusTriangleFlag
+		}
+		if a.NoiseLength.Count != 0 {
+			status |= statusNoiseFlag
 		}
 		return status
 	}
