@@ -141,10 +141,10 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
 	case StatusRegister:
-		a.Pulse1Length.enabled(v&statusPulse1Flag != 0)
-		a.Pulse2Length.enabled(v&statusPulse2Flag != 0)
-		a.TriangleLength.enabled(v&statusTriangleFlag != 0)
-		a.NoiseLength.enabled(v&statusNoiseFlag != 0)
+		a.Pulse1Length.setEnable(v&statusPulse1Flag != 0)
+		a.Pulse2Length.setEnable(v&statusPulse2Flag != 0)
+		a.TriangleLength.setEnable(v&statusTriangleFlag != 0)
+		a.NoiseLength.setEnable(v&statusNoiseFlag != 0)
 	case FrameCounterRegister:
 		a.FrameCounter = v
 		a.FrameRestartDelay = writeToRestartDelay
