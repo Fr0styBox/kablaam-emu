@@ -281,3 +281,23 @@ func TestFrameIRQ(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestStatusRead(t *testing.T) {
+	tests := []readTest{
+		{
+			name:     "reading with FrameIRQ set returns $40 and clears it",
+			start:    apu.APU{FrameCycle: 29829, FrameIRQ: true},
+			wantRead: 0x40,
+			want:     func(a *apu.APU) { a.FrameIRQ = false },
+		},
+		{
+			name:     "reading with FrameIRQ clear returns $00",
+			start:    apu.APU{FrameCycle: 100},
+			wantRead: 0x00,
+			want:     func(a *apu.APU) {},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkRead(t, apu.StatusRegister, tt) })
+	}
+}

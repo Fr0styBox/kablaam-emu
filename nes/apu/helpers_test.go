@@ -33,3 +33,29 @@ func checkState(t *testing.T, tt stateTest) {
 		t.Errorf("mismatch:\n%s", diff(got, want))
 	}
 }
+
+// readTest is one table row for a register read: a starting APU, the byte the
+// read should return, and the changes it should make.
+type readTest struct {
+	name     string
+	start    apu.APU
+	wantRead byte
+	want     func(a *apu.APU) // changes the read should make to start
+}
+
+// checkRead reads reg from a copy of tt.start and expects tt.wantRead back,
+// with the APU ending as tt.start changed by tt.want.
+func checkRead(t *testing.T, reg apu.Register, tt readTest) {
+	t.Helper()
+
+	want := tt.start
+	tt.want(&want)
+
+	got := tt.start
+	if v := got.ReadRegister(reg); v != tt.wantRead {
+		t.Errorf("ReadRegister(%#x) = %#02x, want %#02x", reg, v, tt.wantRead)
+	}
+	if got != want {
+		t.Errorf("state mismatch after the read:\n%s", diff(got, want))
+	}
+}

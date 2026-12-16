@@ -2,7 +2,10 @@ package apu
 
 type Register int
 
-const FrameCounterRegister Register = 0x17
+const (
+	StatusRegister       Register = 0x15
+	FrameCounterRegister Register = 0x17
+)
 
 const (
 	frameCounterIRQInhibit = 0x40
@@ -57,4 +60,17 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 			a.FrameIRQ = false
 		}
 	}
+}
+
+func (a *APU) ReadRegister(reg Register) byte {
+	switch reg {
+	case StatusRegister:
+		var status byte
+		if a.FrameIRQ {
+			status |= frameCounterIRQInhibit
+			a.FrameIRQ = false
+		}
+		return status
+	}
+	return 0
 }
