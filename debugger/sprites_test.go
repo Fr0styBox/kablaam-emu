@@ -47,7 +47,7 @@ func TestSpriteLines(t *testing.T) {
 			want: []string{
 				"64 sprites at 2x, 8x8",
 				"#12  Y 120  X 88",
-				"tile $3A  palette 5",
+				"tile $3A  palette SPR 1",
 				"flip H off  V off  behind BG off",
 			},
 		},
@@ -59,7 +59,7 @@ func TestSpriteLines(t *testing.T) {
 			want: []string{
 				"64 sprites at 2x, 8x8",
 				"#0  Y 239  X 248",
-				"tile $FF  palette 7",
+				"tile $FF  palette SPR 3",
 				"flip H on  V on  behind BG on",
 			},
 		},
@@ -70,7 +70,7 @@ func TestSpriteLines(t *testing.T) {
 			want: []string{
 				"64 sprites at 2x, 8x16",
 				"#63  Y 0  X 0",
-				"tile $00  palette 4",
+				"tile $00  palette SPR 0",
 				"flip H off  V off  behind BG off",
 			},
 		},

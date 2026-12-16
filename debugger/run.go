@@ -86,11 +86,32 @@ type RunControl struct {
 	reason      Reason
 	toFrame     uint64 // the Frame RunToFrame runs to, while running; 0 means none, since Frame 0 is never ahead
 	breakpoints map[uint16]bool
-	err         error    // the CPU's error that stopped emulation
-	ruler       Ruler    // what the Steps did, for the raster ruler
-	tileGrid    TileGrid // the scroll each visible Scanline was last drawn with, for the tile grid
-	steps       uint64   // how many steps have started
-	beforeStep  cpu.CPU  // the CPU as the last step found it
+	err         error     // the CPU's error that stopped emulation
+	ruler       Ruler     // what the Steps did, for the raster ruler
+	tileGrid    TileGrid  // the scroll each visible Scanline was last drawn with, for the tile grid
+	steps       uint64    // how many steps have started
+	beforeStep  StepStart // the Console as the last step found it
+}
+
+// StepStart is what the Debugger shows of the Console as a step found it:
+// the CPU, and the PPU's registers. It copies only those, not the whole PPU,
+// whose frame buffer alone is over 100 KiB.
+type StepStart struct {
+	CPU cpu.CPU
+	PPU PPURegisters
+}
+
+// PPURegisters is the PPU's registers as the PPU tray shows them.
+type PPURegisters struct {
+	Ctrl, Mask byte
+	V, T       uint16
+	X          byte
+	W          bool
+}
+
+// registersOf copies p's registers.
+func registersOf(p *ppu.PPU) PPURegisters {
+	return PPURegisters{Ctrl: p.Ctrl, Mask: p.Mask, V: p.V, T: p.T, X: p.X, W: p.W}
 }
 
 // Ruler returns the raster ruler's record of what run control's Steps did.
@@ -100,9 +121,9 @@ func (r *RunControl) Ruler() *Ruler { return &r.ruler }
 // Scanline was last drawn with.
 func (r *RunControl) TileGrid() *TileGrid { return &r.tileGrid }
 
-// LastStep returns how many steps have started, and the CPU as the last of
-// them found it, so the Debugger can show what that step changed.
-func (r *RunControl) LastStep() (steps uint64, before cpu.CPU) { return r.steps, r.beforeStep }
+// LastStep returns how many steps have started, and the Console as the last
+// of them found it, so the Debugger can show what that step changed.
+func (r *RunControl) LastStep() (steps uint64, before StepStart) { return r.steps, r.beforeStep }
 
 // State returns whether the Console is running, paused or stopped.
 func (r *RunControl) State() State { return r.state }
@@ -252,7 +273,7 @@ func (r *RunControl) step(c *nes.Console, done func() bool) {
 	}
 	r.pause(PausedAfterStep)
 	r.steps++
-	r.beforeStep = c.CPU
+	r.beforeStep = StepStart{CPU: c.CPU, PPU: registersOf(&c.PPU)}
 	r.run(c, done)
 }
 

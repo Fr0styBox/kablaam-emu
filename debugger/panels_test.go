@@ -2,7 +2,6 @@ package debugger_test
 
 import (
 	"image/color"
-	"slices"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
@@ -47,93 +46,6 @@ func TestGroupDigits(t *testing.T) {
 		t.Run(tt.want, func(t *testing.T) {
 			if got := debugger.GroupDigits(tt.n); got != tt.want {
 				t.Errorf("GroupDigits(%d) = %q, want %q", tt.n, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestPPULines(t *testing.T) {
-	tests := []struct {
-		name string
-		ppu  ppu.PPU
-		want []string
-	}{
-		{
-			name: "power-on",
-			ppu:  ppu.PPU{},
-			want: []string{
-				"Scanline 0  Dot 0  Frame 0",
-				"Ctrl $00  NMI off  Nametable $2000  V += 1",
-				"BG patterns $0000  Sprites $0000 8x8",
-				"Mask $00  BG off, left off  Sprites off, left off",
-				"Greyscale off  Emphasis ---",
-				"V $0000  NT 0  coarse X 0 Y 0  fine Y 0",
-				"T $0000  NT 0  coarse X 0 Y 0  fine Y 0",
-				"X 0  W 0",
-			},
-		},
-		{
-			// Ctrl bit 6 (EXT) does nothing on the NES, so the raw byte is
-			// its only trace. 8x16 sprites ignore bit 3: each tile number's
-			// bit 0 picks their pattern table.
-			name: "every bit set",
-			ppu: ppu.PPU{
-				Scanline: 241, Dot: 1, Frame: 60,
-				Ctrl: 0xFF, Mask: 0xFF,
-				V: 0x7FFF, T: 0x23C0, X: 7, W: true,
-			},
-			want: []string{
-				"Scanline 241  Dot 1  Frame 60",
-				"Ctrl $FF  NMI on  Nametable $2C00  V += 32",
-				"BG patterns $1000  Sprites 8x16, tile bit 0 picks patterns",
-				"Mask $FF  BG on, left on  Sprites on, left on",
-				"Greyscale on  Emphasis RGB",
-				"V $7FFF  NT 3  coarse X 31 Y 31  fine Y 7",
-				"T $23C0  NT 0  coarse X 0 Y 30  fine Y 2", // the attribute table's address
-				"X 7  W 1",
-			},
-		},
-		{
-			// 8x8 sprites take their patterns from bit 3.
-			name: "8x8 sprites at $1000",
-			ppu:  ppu.PPU{Ctrl: 0x08, V: 0x1065, T: 0x0800},
-			want: []string{
-				"Scanline 0  Dot 0  Frame 0",
-				"Ctrl $08  NMI off  Nametable $2000  V += 1",
-				"BG patterns $0000  Sprites $1000 8x8",
-				"Mask $00  BG off, left off  Sprites off, left off",
-				"Greyscale off  Emphasis ---",
-				"V $1065  NT 0  coarse X 5 Y 3  fine Y 1",
-				"T $0800  NT 2  coarse X 0 Y 0  fine Y 0",
-				"X 0  W 0",
-			},
-		},
-		{
-			// One bit from each pair, to catch decodes that read the wrong bit.
-			name: "mixed bits",
-			ppu: ppu.PPU{
-				Scanline: 261, Dot: 340, Frame: 1,
-				Ctrl: 0x91, // NMI, BG patterns $1000, nametable 1
-				Mask: 0x4A, // green emphasis, BG on, BG left on
-				V:    0x0400, T: 0x0400, X: 3,
-			},
-			want: []string{
-				"Scanline 261  Dot 340  Frame 1",
-				"Ctrl $91  NMI on  Nametable $2400  V += 1",
-				"BG patterns $1000  Sprites $0000 8x8",
-				"Mask $4A  BG on, left on  Sprites off, left off",
-				"Greyscale off  Emphasis -G-",
-				"V $0400  NT 1  coarse X 0 Y 0  fine Y 0",
-				"T $0400  NT 1  coarse X 0 Y 0  fine Y 0",
-				"X 3  W 0",
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := debugger.PPULines(&tt.ppu)
-			if !slices.Equal(got, tt.want) {
-				t.Errorf("PPULines() =\n%q\nwant\n%q", got, tt.want)
 			}
 		})
 	}

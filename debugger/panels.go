@@ -5,8 +5,8 @@
 // the Core emulates.
 //
 // This file turns that state into what each panel shows, as plain values the
-// tests can check. The CPU tray is drawn with the widget kit (cputray.go);
-// the other panels are still debugui's (debugui.go).
+// tests can check. The CPU and PPU trays are drawn with the widget kit
+// (cputray.go, pputray.go); the bottom tray is still debugui's (debugui.go).
 package debugger
 
 import (
@@ -36,7 +36,7 @@ func flags(p uint8) string {
 	return b.String()
 }
 
-// The bits of the PPU's Ctrl ($2000) and Mask ($2001) that the PPU panel
+// The bits of the PPU's Ctrl ($2000) and Mask ($2001) that the PPU tray
 // decodes. The ppu package keeps its own copies unexported; these follow the
 // hardware, not that package.
 const (
@@ -70,22 +70,26 @@ const (
 	vramFineYShift     = 12
 )
 
-// PPULines is the PPU panel's text: where the PPU is in its Frame, Ctrl and
-// Mask with their bits decoded, V and T split into their fields, and X and W.
-func PPULines(p *ppu.PPU) []string {
-	return []string{
-		fmt.Sprintf("Scanline %d  Dot %d  Frame %d", p.Scanline, p.Dot, p.Frame),
-		fmt.Sprintf("Ctrl $%02X  NMI %s  Nametable $%04X  V += %d",
-			p.Ctrl, onOff(p.Ctrl&ctrlNMI), nametableBase+int(p.Ctrl&ctrlNametable)*nametableSize,
-			pick(p.Ctrl&ctrlIncrement32, 32, 1)),
-		fmt.Sprintf("BG patterns $%04X  Sprites %s", pick(p.Ctrl&ctrlBGPatterns, 0x1000, 0x0000), spritePatterns(p.Ctrl)),
-		fmt.Sprintf("Mask $%02X  BG %s, left %s  Sprites %s, left %s",
-			p.Mask, onOff(p.Mask&maskBG), onOff(p.Mask&maskBGLeft), onOff(p.Mask&maskSprites), onOff(p.Mask&maskSpritesLeft)),
-		fmt.Sprintf("Greyscale %s  Emphasis %c%c%c", onOff(p.Mask&maskGreyscale),
-			pick(p.Mask&maskEmphasisR, 'R', '-'), pick(p.Mask&maskEmphasisG, 'G', '-'), pick(p.Mask&maskEmphasisB, 'B', '-')),
-		vramLine("V", p.V),
-		vramLine("T", p.T),
-		fmt.Sprintf("X %d  W %d", p.X, latch(p.W)),
+// ctrlDetail decodes Ctrl in two caption lines: the NMI, the base nametable
+// and V's step after a $2007 access; then where the background's and the
+// sprites' patterns are.
+func ctrlDetail(ctrl byte) [2]string {
+	return [2]string{
+		fmt.Sprintf("NMI %s  NT $%04X  V += %d", onOff(ctrl&ctrlNMI),
+			nametableBase+int(ctrl&ctrlNametable)*nametableSize, pick(ctrl&ctrlIncrement32, 32, 1)),
+		fmt.Sprintf("BG $%04X  SPR %s", pick(ctrl&ctrlBGPatterns, 0x1000, 0x0000), spritePatterns(ctrl)),
+	}
+}
+
+// maskDetail decodes Mask in two caption lines: the background and sprites,
+// each in the picture's left 8 pixels too; then greyscale and the emphasis
+// bits.
+func maskDetail(mask byte) [2]string {
+	return [2]string{
+		fmt.Sprintf("BG %s, left 8 %s  SPR %s, left 8 %s",
+			onOff(mask&maskBG), onOff(mask&maskBGLeft), onOff(mask&maskSprites), onOff(mask&maskSpritesLeft)),
+		fmt.Sprintf("Greyscale %s  Emphasis %c%c%c", onOff(mask&maskGreyscale),
+			pick(mask&maskEmphasisR, 'R', '-'), pick(mask&maskEmphasisG, 'G', '-'), pick(mask&maskEmphasisB, 'B', '-')),
 	}
 }
 
@@ -93,14 +97,14 @@ func PPULines(p *ppu.PPU) []string {
 // for 8x8 sprites, and each tile number's bit 0 for 8x16 ones.
 func spritePatterns(ctrl byte) string {
 	if ctrl&ctrlSprite8x16 != 0 {
-		return "8x16, tile bit 0 picks patterns"
+		return "8x16, tile bit 0 picks"
 	}
 	return fmt.Sprintf("$%04X 8x8", pick(ctrl&ctrlSpritePatterns, 0x1000, 0x0000))
 }
 
-// vramLine shows V or T, named name, in hex and split into its fields.
-func vramLine(name string, addr uint16) string {
-	return fmt.Sprintf("%s $%04X  NT %d  coarse X %d Y %d  fine Y %d", name, addr,
+// vramDetail splits V or T into its fields.
+func vramDetail(addr uint16) string {
+	return fmt.Sprintf("NT %d  coarse X %d Y %d  fine Y %d",
 		addr&vramNametable>>vramNametableShift, addr&vramCoarseX,
 		addr&vramCoarseY>>vramCoarseYShift, addr&vramFineY>>vramFineYShift)
 }
@@ -133,14 +137,14 @@ const (
 	colorBits        = 0x3F // palette RAM holds 6 bits: one of the 64 colours
 )
 
-// Swatch is one palette entry as the palette panel shows it: the colour
+// Swatch is one palette entry as the Palette panel shows it: the colour
 // number the entry holds, and that colour in RGB.
 type Swatch struct {
 	Value byte
 	RGBA  color.RGBA
 }
 
-// Swatches is the palette panel's 32 entries, $3F00-$3F1F, as the PPU reads
+// Swatches is the Palette panel's 32 entries, $3F00-$3F1F, as the PPU reads
 // them: a sprite palette's colour 0 has no byte of its own, so it shows the
 // backdrop or background colour 0 it shares.
 func Swatches(p *ppu.PPU) [paletteEntries]Swatch {
