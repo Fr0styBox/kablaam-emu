@@ -856,6 +856,32 @@ func TestAPURegisters(t *testing.T) {
 			},
 			cycles: 4,
 		},
+		{
+			// $49 is the frame IRQ flag (bit 6) and the non-zero counts of
+			// pulse 1 (bit 0) and noise (bit 3). A starts at $FF and the
+			// cartridge holds $FF at $4015, so a read that returns 0, or one
+			// passed on to the cartridge, fails.
+			name: "LDA $4015 reads the status and clears the frame IRQ flag",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0xFF, PC: 0x8000},
+				APU: apu.APU{
+					FrameIRQ:     true,
+					Pulse1Length: apu.LengthCounter{Enabled: true, Count: 5},
+					NoiseLength:  apu.LengthCounter{Enabled: true, Count: 1},
+				},
+			},
+			cart:    map[uint16]uint8{0x4015: 0xFF},
+			program: []uint8{0xAD, 0x15, 0x40}, // LDA $4015
+			want: func(c *nes.Console) {
+				c.CPU.A = 0x49
+				c.CPU.PC = 0x8003
+				c.Cycles = 4
+				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.FrameCycle = 4
+				c.APU.FrameIRQ = false
+			},
+			cycles: 4,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

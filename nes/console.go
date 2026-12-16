@@ -92,7 +92,7 @@ func (b cpuBus) Read(addr uint16) uint8 {
 	case addr < apuStart:
 		return b.c.PPU.ReadRegister(ppu.Register(addr % numberOfPPURegisters))
 	case addr < cartStart:
-		return 0
+		return b.c.APU.ReadRegister(apu.Register(addr - apuStart))
 	default:
 		// The cartridge takes full CPU addresses, not offsets into its space.
 		return b.c.cart.ReadPRG(addr)
