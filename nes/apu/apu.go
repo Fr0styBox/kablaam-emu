@@ -26,10 +26,8 @@ const (
 )
 
 const (
-	pulse1HaltBit   uint16 = 0x20
-	pulse2HaltBit   uint16 = 0x20
-	triangleHaltBit uint16 = 0x80
-	noiseHaltBit    uint16 = 0x20
+	pulse12NoiseHaltBit = 0x20
+	triangleHaltBit     = 0x80
 )
 
 // $4017 (frame counter) bits. Bits 0-5 are unused.
@@ -40,7 +38,11 @@ const (
 
 // $4015 (status) bits, as read.
 const (
-	statusIRQFlag = 0x40 // bit 6: the frame IRQ flag
+	statusPulse1EnableFlag   = 0x01
+	statusPulse2EnableFlag   = 0x02
+	statusTriangleEnableFlag = 0x04
+	statusNoiseEnableFlag    = 0x08
+	statusIRQFlag            = 0x40 // bit 6: the frame IRQ flag
 )
 
 // The frame counter's timing, in CPU cycles. A $4017 write restarts the
@@ -123,21 +125,26 @@ func (a *APU) lastCycle() int {
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case Pulse1ControlRegister:
-		a.Pulse1Length.halt(uint16(v), pulse1HaltBit)
+		a.Pulse1Length.setHalt(v, pulse12NoiseHaltBit)
 	case Pulse1LengthRegister:
 		a.Pulse1Length.load(v)
 	case Pulse2ControlRegister:
-		a.Pulse2Length.halt(uint16(v), pulse2HaltBit)
+		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
 	case Pulse2LengthRegister:
 		a.Pulse2Length.load(v)
 	case TriangleControlRegister:
-		a.TriangleLength.halt(uint16(v), triangleHaltBit)
+		a.TriangleLength.setHalt(v, triangleHaltBit)
 	case TriangleLengthRegister:
 		a.TriangleLength.load(v)
 	case NoiseControlRegister:
-		a.NoiseLength.halt(uint16(v), noiseHaltBit)
+		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
+	case StatusRegister:
+		a.Pulse1Length.setEnable(v&statusPulse1EnableFlag != 0)
+		a.Pulse2Length.setEnable(v&statusPulse2EnableFlag != 0)
+		a.TriangleLength.setEnable(v&statusTriangleEnableFlag != 0)
+		a.NoiseLength.setEnable(v&statusNoiseEnableFlag != 0)
 	case FrameCounterRegister:
 		a.FrameCounter = v
 		a.FrameRestartDelay = writeToRestartDelay

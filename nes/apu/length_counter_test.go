@@ -201,6 +201,91 @@ func TestLengthHalt(t *testing.T) {
 	}
 }
 
+func TestStatusWrite(t *testing.T) {
+	// All four channels enabled and counting, each with its own count. Pulse
+	// 1 and noise are halted, so a disable that clears Halt fails.
+	counting := apu.APU{
+		Pulse1Length:   apu.LengthCounter{Enabled: true, Halt: true, Count: 10},
+		Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+		TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+		NoiseLength:    apu.LengthCounter{Enabled: true, Halt: true, Count: 40},
+	}
+	tests := []stateTest{
+		{
+			name:  "writing $05 enables pulse 1 and triangle",
+			start: apu.APU{},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.StatusRegister, 0x05) },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Enabled = true
+				a.TriangleLength.Enabled = true
+			},
+		},
+		{
+			name:  "writing $0A enables pulse 2 and noise",
+			start: apu.APU{},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.StatusRegister, 0x0A) },
+			want: func(a *apu.APU) {
+				a.Pulse2Length.Enabled = true
+				a.NoiseLength.Enabled = true
+			},
+		},
+		{
+			name:  "writing $0A disables pulse 1 and triangle and clears their counts, leaving pulse 2's and noise's",
+			start: counting,
+			run:   func(a *apu.APU) { a.WriteRegister(apu.StatusRegister, 0x0A) },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Enabled = false
+				a.Pulse1Length.Count = 0
+				a.TriangleLength.Enabled = false
+				a.TriangleLength.Count = 0
+			},
+		},
+		{
+			name:  "writing $05 disables pulse 2 and noise and clears their counts, leaving pulse 1's and triangle's",
+			start: counting,
+			run:   func(a *apu.APU) { a.WriteRegister(apu.StatusRegister, 0x05) },
+			want: func(a *apu.APU) {
+				a.Pulse2Length.Enabled = false
+				a.Pulse2Length.Count = 0
+				a.NoiseLength.Enabled = false
+				a.NoiseLength.Count = 0
+			},
+		},
+		{
+			// Bits 4-7 are the DMC's and unused: none of them enables a
+			// length counter.
+			name:  "writing $F0 disables all four and clears their counts",
+			start: counting,
+			run:   func(a *apu.APU) { a.WriteRegister(apu.StatusRegister, 0xF0) },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Enabled = false
+				a.Pulse1Length.Count = 0
+				a.Pulse2Length.Enabled = false
+				a.Pulse2Length.Count = 0
+				a.TriangleLength.Enabled = false
+				a.TriangleLength.Count = 0
+				a.NoiseLength.Enabled = false
+				a.NoiseLength.Count = 0
+			},
+		},
+		{
+			// Only a $4015 read clears the frame IRQ flag, not a write.
+			name:  "writing $0F leaves FrameIRQ set",
+			start: apu.APU{FrameIRQ: true},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.StatusRegister, 0x0F) },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Enabled = true
+				a.Pulse2Length.Enabled = true
+				a.TriangleLength.Enabled = true
+				a.NoiseLength.Enabled = true
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
 func TestLengthTable(t *testing.T) {
 	// The length table from the nesdev wiki's APU Length Counter page,
 	// by the index in bits 7-3 of the write.
