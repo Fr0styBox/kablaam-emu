@@ -118,21 +118,13 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 			a.FrameIRQ = false
 		}
 	case Pulse1LengthRegister:
-		if a.Pulse1Length.Enabled {
-			a.Pulse1Length.Count = byte(pulses[v>>lengthCounterShift])
-		}
+		a.Pulse1Length.load(v)
 	case Pulse2LengthRegister:
-		if a.Pulse2Length.Enabled {
-			a.Pulse2Length.Count = byte(pulses[v>>lengthCounterShift])
-		}
+		a.Pulse2Length.load(v)
 	case TriangleLengthRegister:
-		if a.TriangleLength.Enabled {
-			a.TriangleLength.Count = byte(pulses[v>>lengthCounterShift])
-		}
+		a.TriangleLength.load(v)
 	case NoiseLengthRegister:
-		if a.NoiseLength.Enabled {
-			a.NoiseLength.Count = byte(pulses[v>>lengthCounterShift])
-		}
+		a.NoiseLength.load(v)
 	}
 }
 

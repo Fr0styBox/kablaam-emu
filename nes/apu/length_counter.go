@@ -10,7 +10,14 @@ type LengthCounter struct {
 	Count   byte
 }
 
-var pulses = [32]int{
+func (l *LengthCounter) load(v byte) {
+	if !l.Enabled {
+		return
+	}
+	l.Count = lengthTable[v>>lengthCounterShift]
+}
+
+var lengthTable = [32]byte{
 	0x00: 10,
 	0x01: 254,
 	0x02: 20,
