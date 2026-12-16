@@ -286,6 +286,262 @@ func TestStatusWrite(t *testing.T) {
 	}
 }
 
+func TestLengthClock(t *testing.T) {
+	// Unless a row says otherwise: 4-step mode, FrameCounter $00, no restart
+	// pending, pulse 1 enabled at 10 and not halted.
+	pulse1At10 := apu.LengthCounter{Enabled: true, Count: 10}
+	tests := []stateTest{
+		{
+			name:  "one cycle from FrameCycle 14911 leaves the count",
+			start: apu.APU{FrameCycle: 14911, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 14912 },
+		},
+		{
+			name:  "one cycle from FrameCycle 14912 clocks the count",
+			start: apu.APU{FrameCycle: 14912, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Length.Count = 9
+			},
+		},
+		{
+			name:  "one cycle from FrameCycle 14913 leaves the count",
+			start: apu.APU{FrameCycle: 14913, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 14914 },
+		},
+		{
+			// 7457 is a quarter-frame step only.
+			name:  "two cycles from FrameCycle 7456 leave the count",
+			start: apu.APU{FrameCycle: 7456, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(2) },
+			want:  func(a *apu.APU) { a.FrameCycle = 7458 },
+		},
+		{
+			// 22371 is a quarter-frame step only.
+			name:  "two cycles from FrameCycle 22370 leave the count",
+			start: apu.APU{FrameCycle: 22370, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(2) },
+			want:  func(a *apu.APU) { a.FrameCycle = 22372 },
+		},
+		{
+			// 29829 also sets the frame IRQ flag.
+			name:  "one cycle from FrameCycle 29828 clocks the count",
+			start: apu.APU{FrameCycle: 29828, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29829
+				a.FrameIRQ = true
+				a.Pulse1Length.Count = 9
+			},
+		},
+		{
+			// The wrap to 0 sets the flag again but doesn't clock.
+			name:  "one cycle from FrameCycle 29829 wraps to 0 leaving the count",
+			start: apu.APU{FrameCycle: 29829, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 0
+				a.FrameIRQ = true
+			},
+		},
+		{
+			// One call across a whole sequence: 14913 and 29829, then the
+			// wrap.
+			name:  "29830 cycles from FrameCycle 0 clock the count twice",
+			start: apu.APU{FrameCycle: 0, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(29830) },
+			want: func(a *apu.APU) {
+				a.FrameIRQ = true
+				a.Pulse1Length.Count = 8
+			},
+		},
+		{
+			name:  "5-step mode clocks at FrameCycle 14913",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 14912, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Length.Count = 9
+			},
+		},
+		{
+			// 29829 ends a 4-step sequence, but 5-step mode runs on.
+			name:  "5-step mode leaves the count at FrameCycle 29829",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29828, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 29829 },
+		},
+		{
+			name:  "5-step mode clocks at FrameCycle 37281",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37280, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 37281
+				a.Pulse1Length.Count = 9
+			},
+		},
+		{
+			name:  "5-step mode wraps from 37281 to 0 leaving the count",
+			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want:  func(a *apu.APU) { a.FrameCycle = 0 },
+		},
+		{
+			// Pulse 2 goes from 1 to 0, the last clock that changes a count.
+			name: "a clock decrements all four counters",
+			start: apu.APU{
+				FrameCycle:     14912,
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 1},
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 254},
+				NoiseLength:    apu.LengthCounter{Enabled: true, Count: 30},
+			},
+			run: func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Length.Count = 9
+				a.Pulse2Length.Count = 0
+				a.TriangleLength.Count = 253
+				a.NoiseLength.Count = 29
+			},
+		},
+		{
+			name: "a clock leaves a count of 0 at 0",
+			start: apu.APU{
+				FrameCycle:   14912,
+				Pulse1Length: apu.LengthCounter{Enabled: true, Count: 0},
+			},
+			run:  func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) { a.FrameCycle = 14913 },
+		},
+		{
+			name: "a clock leaves pulse 1's and triangle's halted counts",
+			start: apu.APU{
+				FrameCycle:     14912,
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Halt: true, Count: 10},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				TriangleLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 30},
+				NoiseLength:    apu.LengthCounter{Enabled: true, Count: 40},
+			},
+			run: func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse2Length.Count = 19
+				a.NoiseLength.Count = 39
+			},
+		},
+		{
+			name: "a clock leaves pulse 2's and noise's halted counts",
+			start: apu.APU{
+				FrameCycle:     14912,
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Halt: true, Count: 20},
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				NoiseLength:    apu.LengthCounter{Enabled: true, Halt: true, Count: 40},
+			},
+			run: func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Length.Count = 9
+				a.TriangleLength.Count = 29
+			},
+		},
+		{
+			name:  "a restart with FrameCounter $80 clocks the count",
+			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 0
+				a.FrameCycle = 0
+				a.FiveStep = true
+				a.Pulse1Length.Count = 9
+			},
+		},
+		{
+			// Starting in 5-step mode, so the clock can't come from the
+			// mode the sequence leaves either.
+			name:  "a restart with FrameCounter $00 leaves the count",
+			start: apu.APU{FiveStep: true, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 0
+				a.FrameCycle = 0
+				a.FiveStep = false
+			},
+		},
+		{
+			name:  "the old sequence clocks at 14913 while a restart is pending",
+			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 14912, Pulse1Length: pulse1At10},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 2
+				a.FrameCycle = 14913
+				a.Pulse1Length.Count = 9
+			},
+		},
+		// apu_test 5-len_timing's windows: a $4015 read 14915 cycles after
+		// writing $00 sees the count unchanged, one 14916 after sees it
+		// clocked. The old sequence, at 20000, would clock at 29829 sooner
+		// without the restart.
+		{
+			name:  "14915 cycles after writing $00 leave the count",
+			start: apu.APU{FrameCycle: 20000, Pulse1Length: pulse1At10},
+			run: func(a *apu.APU) {
+				a.WriteRegister(apu.FrameCounterRegister, 0x00)
+				a.Advance(14915)
+			},
+			want: func(a *apu.APU) { a.FrameCycle = 14912 },
+		},
+		{
+			name:  "14916 cycles after writing $00 clock the count",
+			start: apu.APU{FrameCycle: 20000, Pulse1Length: pulse1At10},
+			run: func(a *apu.APU) {
+				a.WriteRegister(apu.FrameCounterRegister, 0x00)
+				a.Advance(14916)
+			},
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Length.Count = 9
+			},
+		},
+		{
+			// The restart clocks once, then 14913.
+			name:  "37283 cycles after writing $80 clock the count twice",
+			start: apu.APU{FrameCycle: 20000, Pulse1Length: apu.LengthCounter{Enabled: true, Count: 4}},
+			run: func(a *apu.APU) {
+				a.WriteRegister(apu.FrameCounterRegister, 0x80)
+				a.Advance(37283)
+			},
+			want: func(a *apu.APU) {
+				a.FrameCounter = 0x80
+				a.FiveStep = true
+				a.FrameCycle = 37280
+				a.Pulse1Length.Count = 2
+			},
+		},
+		{
+			name:  "37284 cycles after writing $80 clock the count three times",
+			start: apu.APU{FrameCycle: 20000, Pulse1Length: apu.LengthCounter{Enabled: true, Count: 4}},
+			run: func(a *apu.APU) {
+				a.WriteRegister(apu.FrameCounterRegister, 0x80)
+				a.Advance(37284)
+			},
+			want: func(a *apu.APU) {
+				a.FrameCounter = 0x80
+				a.FiveStep = true
+				a.FrameCycle = 37281
+				a.Pulse1Length.Count = 1
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
 func TestLengthTable(t *testing.T) {
 	// The length table from the nesdev wiki's APU Length Counter page,
 	// by the index in bits 7-3 of the write.

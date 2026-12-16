@@ -54,8 +54,11 @@ const (
 // 6-irq_flag_timing.
 const (
 	writeToRestartDelay    = 3
-	fiveStepModeEndCycle   = 37281
+	step1EndCycle          = 7457
+	step2EndCycle          = 14913
+	step3EndCycle          = 22371
 	fourStepModeEndCycle   = 29829
+	fiveStepModeEndCycle   = 37281
 	frameIRQSetFirstCycle  = 29828
 	frameIRQSetSecondCycle = 29829
 	frameIRQSetThirdCycle  = 0
@@ -86,28 +89,54 @@ type APU struct {
 // restart is pending, and the events of the cycle it reaches fire.
 func (a *APU) Advance(cycles int) {
 	for range cycles {
+		// process restart
 		if a.FrameRestartDelay > 0 {
 			a.FrameRestartDelay--
 			if a.FrameRestartDelay == 0 {
 				a.FrameCycle = 0
 				a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
+				if a.FiveStep {
+					a.clock()
+				}
 				continue
 			}
 		}
+		// advance frame cycle
 		if a.FrameCycle == a.lastCycle() {
 			a.FrameCycle = 0
 		} else {
 			a.FrameCycle++
 		}
-		// The inhibit bit is read from FrameCounter, the latest write, since
-		// it acts at once; the mode is the running sequence's.
-		if !a.FiveStep && a.FrameCounter&frameCounterIRQInhibit == 0 {
-			switch a.FrameCycle {
-			case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
-				a.FrameIRQ = true
+		// cycle events
+		if a.FrameCycle == step2EndCycle {
+			a.clock()
+		}
+		switch {
+		case !a.FiveStep:
+			if a.FrameCycle == fourStepModeEndCycle {
+				a.clock()
+			}
+			// The inhibit bit is read from FrameCounter, the latest write, since
+			// it acts at once; the mode is the running sequence's.
+			if a.FrameCounter&frameCounterIRQInhibit == 0 {
+				switch a.FrameCycle {
+				case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
+					a.FrameIRQ = true
+				}
+			}
+		case a.FiveStep:
+			if a.FrameCycle == fiveStepModeEndCycle {
+				a.clock()
 			}
 		}
 	}
+}
+
+func (a *APU) clock() {
+	a.Pulse1Length.decrementCount()
+	a.Pulse2Length.decrementCount()
+	a.TriangleLength.decrementCount()
+	a.NoiseLength.decrementCount()
 }
 
 // lastCycle returns the running sequence's end cycle, the FrameCycle it wraps
