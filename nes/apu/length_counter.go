@@ -2,6 +2,9 @@ package apu
 
 const (
 	lengthCounterShift = 3
+
+	pulse12NoiseHaltBit = 0x20
+	triangleHaltBit     = 0x80
 )
 
 type LengthCounter struct {

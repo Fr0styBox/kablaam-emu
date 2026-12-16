@@ -25,17 +25,6 @@ const (
 	FrameCounterRegister    Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
 )
 
-const (
-	pulse12NoiseHaltBit = 0x20
-	triangleHaltBit     = 0x80
-)
-
-// $4017 (frame counter) bits. Bits 0-5 are unused.
-const (
-	frameCounterIRQInhibit = 0x40 // bit 6: the frame IRQ flag is never set, and the write clears it
-	frameCounterFiveStep   = 0x80 // bit 7: the restart runs the 5-step sequence, not the 4-step
-)
-
 // $4015 (status) bits, as read.
 const (
 	statusPulse1Flag   = 0x01
@@ -43,6 +32,12 @@ const (
 	statusTriangleFlag = 0x04
 	statusNoiseFlag    = 0x08
 	statusIRQFlag      = 0x40 // bit 6: the frame IRQ flag
+)
+
+// $4017 (frame counter) bits. Bits 0-5 are unused.
+const (
+	frameCounterIRQInhibit = 0x40 // bit 6: the frame IRQ flag is never set, and the write clears it
+	frameCounterFiveStep   = 0x80 // bit 7: the restart runs the 5-step sequence, not the 4-step
 )
 
 // The frame counter's timing, in CPU cycles. A $4017 write restarts the
@@ -53,12 +48,14 @@ const (
 // wrap to 0. These match blargg's apu_test 5-len_timing and
 // 6-irq_flag_timing.
 const (
-	writeToRestartDelay    = 3
-	step1EndCycle          = 7457
-	step2EndCycle          = 14913
-	step3EndCycle          = 22371
-	fourStepModeEndCycle   = 29829
-	fiveStepModeEndCycle   = 37281
+	writeToRestartDelay = 3
+
+	step1Cycle           = 7457
+	step2Cycle           = 14913
+	step3Cycle           = 22371
+	fourStepModeEndCycle = 29829
+	fiveStepModeEndCycle = 37281
+
 	frameIRQSetFirstCycle  = 29828
 	frameIRQSetSecondCycle = 29829
 	frameIRQSetThirdCycle  = 0
@@ -108,7 +105,7 @@ func (a *APU) Advance(cycles int) {
 			a.FrameCycle++
 		}
 		// cycle events
-		if a.FrameCycle == step2EndCycle {
+		if a.FrameCycle == step2Cycle {
 			a.halfFrame()
 		}
 		if a.FiveStep {
