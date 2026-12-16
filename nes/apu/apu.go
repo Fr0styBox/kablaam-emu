@@ -237,9 +237,6 @@ func (a *APU) PowerOn() {
 
 func (a *APU) Reset() {
 	a.WriteRegister(FrameCounterRegister, a.FrameCounter)
+	a.WriteRegister(StatusRegister, 0x00)
 	a.FrameIRQ = false
-	a.Pulse1Length.clear()
-	a.Pulse2Length.clear()
-	a.TriangleLength.clear()
-	a.NoiseLength.clear()
 }
