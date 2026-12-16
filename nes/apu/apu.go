@@ -43,17 +43,25 @@ func (a *APU) Advance(cycles int) {
 				continue
 			}
 		}
-		if (a.FrameCycle == fourStepModeEndCycle && !a.FiveStep) || (a.FrameCycle == fiveStepModeEndCycle && a.FiveStep) {
+		if a.FrameCycle == a.lastCycle() {
 			a.FrameCycle = 0
 		} else {
 			a.FrameCycle++
 		}
 		if !a.FiveStep && a.FrameCounter&frameCounterIRQInhibit == 0 {
-			if a.FrameCycle == frameIRQSetFirstCycle || a.FrameCycle == frameIRQSetSecondCycle || a.FrameCycle == frameIRQSetThirdCycle {
+			switch a.FrameCycle {
+			case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
 				a.FrameIRQ = true
 			}
 		}
 	}
+}
+
+func (a *APU) lastCycle() int {
+	if a.FiveStep {
+		return fiveStepModeEndCycle
+	}
+	return fourStepModeEndCycle
 }
 
 func (a *APU) WriteRegister(reg Register, v byte) {
