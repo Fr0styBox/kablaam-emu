@@ -4,7 +4,20 @@ How an agent works a **Tooling** issue (`ready-for-agent`, e.g. `cmd/fetchtestda
 
 - **Starting**: the author starts the session with `/implement #<n>`. First check the issue's blockers (`gh api repos/{owner}/{repo}/issues/<n> --jq .issue_dependencies_summary`). If an open blocker is a Core Unit, stop and tell the author. Then check the issue's stopgaps against `main`. A line such as "a temporary loop until `RunFrame` exists" or "a placeholder picture" is stale once the thing it waits for has merged. If it has, propose the narrower scope before the first test, and edit any sibling issue whose text it changes.
 - **On-screen work**: when the issue draws anything in the window, agree the layout, the placement and any motion along with the test boundary, before the first test. The look comes from ADR 0007 and the spike branch `prototype/frontend-ebitengine`. With the Debugger's trays open, the window already fills a 1920x1080 screen, so new information scrolls or collapses rather than adding height.
-- **Screenshots**: to see the window, run `go run ./cmd/kablaam -shot <out.png> [-frames n] [-debugger] <rom.nes>`, which saves what the window shows at the start of Frame n (default 60) and exits. Don't capture the screen from the shell or write a wrapper of your own. Save outside the repo, in a scratch or temp folder: a Go program can't overwrite a file under `Documents` (`docs/agents/windows.md`).
+- **Screenshots**: to see the window, run `go run ./cmd/kablaam -shot <out.png> [-frames n] [-debugger [-grid off|tiles|pixels|both]] [-break addr]... [-crop x,y,w,h] [-scale n] <rom.nes>`. It saves what the window shows at the start of Frame n (default 60) and exits, or, if a `-break` breakpoint (hex, repeatable) stops the run first, what it shows stopped there. `-crop` keeps a rectangle of the window, in its own pixels, and `-scale` then enlarges it with square pixels, for a detail such as the raster ruler. Set the Debugger up with these flags, not by editing the code and reverting it; a panel or state they can't reach gets a new flag. Don't capture the screen from the shell or write a wrapper of your own. Save outside the repo, in a scratch or temp folder: a Go program can't overwrite a file under `Documents` (`docs/agents/windows.md`).
+
+  Commands that show each part of the Debugger doing something, each run as `go run ./cmd/kablaam -shot $T/out.png <flags> <rom>` with `$T` a scratch folder. ROMs under `testdata/cache` come from `go run ./cmd/fetchtestdata`. With the trays open the window is 1568x994: the CPU tray is x 0-375, the raster ruler x 376-399, the picture x 400-1167, y 0-719, and the PPU tray x 1168 on.
+
+  | Shows | Flags | ROM |
+  | --- | --- | --- |
+  | CPU tray, PPU registers, Palette, pattern tables, nametables, the ruler's NMI tick | `-debugger` | `testdata/cache/nestest/nestest.nes` |
+  | A breakpoint stop: Run status, the ticked Disassembly line, the ruler's breakpoint tick (`$C5AF` is nestest's NMI handler; it stops in Frame 3) | `-debugger -break C5AF` | `testdata/cache/nestest/nestest.nes` |
+  | The grid over the picture | `-debugger -grid tiles -crop 400,0,768,720` | `testdata/cache/nestest/nestest.nes` |
+  | The ruler's register-write ticks | `-frames 5 -debugger -crop 376,0,24,800 -scale 2` | `testdata/cache/blargg/sprite_hit_tests_2005.10.05/02.alignment.nes` |
+  | The ruler's sprite 0 hit tick | `-frames 9 -debugger -crop 376,0,24,800 -scale 2` | `testdata/cache/blargg/sprite_hit_tests_2005.10.05/02.alignment.nes` |
+  | Sprites (OAM): 64 sprites in all four palettes and flips | `-frames 4 -debugger -crop 1168,340,400,200 -scale 2` | `$T/oam.nes`, written by `go run ./cmd/oamrom $T/oam.nes` |
+
+  blargg's test ROMs write the PPU only in their first few Frames and while printing a result, so a later Frame of one shows little.
 
 - **The agent writes both the code and its tests**, test-first in red→green slices it runs itself. There is no Test list on the issue unless the author asks for one; agree the test boundary (what is faked, what touches the network or `gh`) in the session before the first test.
 - **Build what the issue assigns.** When a slice turns out to belong to a sibling issue (its text names one, as in "comparing it needs the Core's PPU and is #83"), ask the author before taking it on.

@@ -20,11 +20,21 @@ import (
 // it, and the Debugger's trays if Debugger is set, but not the window's
 // frame. The Game still takes input while the Shot runs, so a key pressed in
 // its window, or the mouse over its panels, can change the picture.
+//
+// A breakpoint that stops emulation before Frame captures it stopped there
+// instead, as the Debugger shows a breakpoint stop.
 type Shot struct {
-	Game     *Game
-	Frame    uint64    // the Frame to capture at the start of; 1 or more
-	Debugger bool      // whether to open the Debugger's trays for the capture
-	Out      io.Writer // where the PNG goes
+	Game        *Game
+	Frame       uint64        // the Frame to capture at the start of; 1 or more
+	Debugger    bool          // whether to open the Debugger's trays for the capture
+	Grid        debugger.Grid // the grid over the picture; it shows only with Debugger
+	Breakpoints []uint16      // the PCs to set breakpoints at before running
+	// Crop is the part of the screen, in window pixels, the PNG keeps; the
+	// zero Rectangle keeps it all. Scale enlarges what is kept that many
+	// times, each pixel a Scale x Scale block; 0 and 1 leave it as it is.
+	Crop  image.Rectangle
+	Scale int
+	Out   io.Writer // where the PNG goes
 
 	started bool
 	screen  *image.RGBA // the screen Draw read once ready; nil before
@@ -33,27 +43,38 @@ type Shot struct {
 // Shot is handed to ebiten.RunGame, so it must stay an ebiten.Game.
 var _ ebiten.Game = (*Shot)(nil)
 
-// Update runs the Game's tick. The first tick sets run control running to
-// Frame, where it pauses, and opens the trays if Debugger is set. Once Draw
-// has read the screen, Update writes it to Out as a PNG and returns
-// ebiten.Termination, which closes the window; or the write's error.
+// Update runs the Game's tick. The first tick turns the grid to Grid, opens
+// the trays if Debugger is set, sets the Breakpoints, and sets run control
+// running to Frame, where it pauses. Once Draw
+// has read the screen, Update crops and scales it, writes it to Out as a PNG
+// and returns ebiten.Termination, which closes the window; or the error of a
+// Crop that runs off the screen, or of the write.
 //
 // Writing happens here rather than in Draw because Draw can't return an
 // error.
 func (s *Shot) Update() error {
 	if s.screen != nil {
-		if err := png.Encode(s.Out, s.screen); err != nil {
+		img, err := cropScale(s.screen, s.Crop, s.Scale)
+		if err != nil {
+			return err
+		}
+		if err := png.Encode(s.Out, img); err != nil {
 			return fmt.Errorf("write screenshot: %w", err)
 		}
 		return ebiten.Termination
 	}
 	if !s.started {
 		s.started = true
+		s.Game.debugger.Grid = s.Grid
 		if s.Debugger {
 			s.Game.ToggleDebugger()
 		}
+		run := &s.Game.debugger.Run
+		for _, pc := range s.Breakpoints {
+			run.AddBreakpoint(pc)
+		}
 		if c := s.Game.Console; c != nil {
-			s.Game.debugger.Run.RunToFrame(c, s.Frame)
+			run.RunToFrame(c, s.Frame)
 		}
 	}
 	return s.Game.Update()
@@ -79,6 +100,28 @@ func (s *Shot) Draw(screen *ebiten.Image) {
 		screen.ReadPixels(img.Pix)
 		s.screen = img
 	}
+}
+
+// cropScale returns the part of screen inside crop, or all of it if crop is
+// empty, moved to the origin and enlarged scale times with nearest-neighbour
+// scaling: each pixel becomes a scale x scale block. A scale below 2 leaves
+// the size as it is. A crop that isn't wholly on the screen is an error.
+func cropScale(screen *image.RGBA, crop image.Rectangle, scale int) (*image.RGBA, error) {
+	if crop.Empty() {
+		crop = screen.Bounds()
+	}
+	if !crop.In(screen.Bounds()) {
+		size := screen.Bounds().Size()
+		return nil, fmt.Errorf("crop %v runs off the %dx%d screen", crop, size.X, size.Y)
+	}
+	scale = max(scale, 1)
+	out := image.NewRGBA(image.Rect(0, 0, crop.Dx()*scale, crop.Dy()*scale))
+	for y := range out.Bounds().Dy() {
+		for x := range out.Bounds().Dx() {
+			out.SetRGBA(x, y, screen.RGBAAt(crop.Min.X+x/scale, crop.Min.Y+y/scale))
+		}
+	}
+	return out, nil
 }
 
 // Layout is the Game's.

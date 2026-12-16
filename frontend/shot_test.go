@@ -5,11 +5,13 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
 )
 
@@ -69,6 +71,42 @@ func TestShotWaitsForTheTraysToOpen(t *testing.T) {
 	}
 }
 
+func TestShotTurnsOnItsGrid(t *testing.T) {
+	g, _ := newTrayGame(t, 500, 100)
+	var out bytes.Buffer
+	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Grid: debugger.GridTiles, Out: &out}
+
+	for i := 0; !s.Ready(); i++ {
+		if i == 60 {
+			t.Fatalf("Ready() still false a second after the trays began to open")
+		}
+		shotTick(t, s, 1)
+	}
+	if got := g.GridAlpha(); got != 1 {
+		t.Errorf("GridAlpha() once Ready = %v, want 1, the grid on and faded in", got)
+	}
+}
+
+func TestShotStopsAtABreakpointBeforeItsFrame(t *testing.T) {
+	// The loop's JMP sits at $8000, so the breakpoint stops the first Frame
+	// before it has run an instruction, long before Frame 60.
+	const loopStart = 0x8000
+	var out bytes.Buffer
+	s := &frontend.Shot{Game: frontend.NewGame(nromFile(loopForever)), Frame: 60, Breakpoints: []uint16{loopStart}, Out: &out}
+
+	shotTick(t, s, 1)
+	if !s.Ready() {
+		t.Fatalf("Ready() after a tick = false, want true once the breakpoint stops it")
+	}
+	run := s.Game.RunControl()
+	if got := run.Reason(); got != debugger.PausedAtBreakpoint {
+		t.Errorf("Reason() = %v, want %v", got, debugger.PausedAtBreakpoint)
+	}
+	if got := s.Game.Console.CPU.PC; got != loopStart {
+		t.Errorf("CPU.PC = $%04X, want $%04X, the breakpoint", got, loopStart)
+	}
+}
+
 func TestShotCapturesAnErrorBeforeItsFrame(t *testing.T) {
 	// Emulation that can't reach the Frame shows its error, so the Shot
 	// captures that instead of waiting for good.
@@ -113,6 +151,91 @@ func TestShotWritesThePNGAndCloses(t *testing.T) {
 	}
 	if px, want := color.RGBAModel.Convert(got.At(3, 1)), screen.RGBAAt(3, 1); px != want {
 		t.Errorf("PNG at (3, 1) = %v, want the screen's %v", px, want)
+	}
+}
+
+func TestShotCropsAndScales(t *testing.T) {
+	// The screen is 4x2, black but for one marked pixel at (3, 1).
+	marked := color.RGBA{R: 0x12, G: 0x34, B: 0x56, A: 0xFF}
+	black := color.RGBA{A: 0xFF}
+	tests := []struct {
+		name   string
+		crop   image.Rectangle
+		scale  int
+		size   image.Point // the PNG's width and height
+		marked []image.Point
+		black  []image.Point
+	}{
+		{"neither, the whole screen", image.Rectangle{}, 0, image.Pt(4, 2),
+			[]image.Point{{3, 1}}, []image.Point{{0, 0}, {2, 1}}},
+		{"scale 1, the whole screen", image.Rectangle{}, 1, image.Pt(4, 2),
+			[]image.Point{{3, 1}}, []image.Point{{0, 0}}},
+		{"crop only, moved to the PNG's origin", image.Rect(2, 1, 4, 2), 0, image.Pt(2, 1),
+			[]image.Point{{1, 0}}, []image.Point{{0, 0}}},
+		{"scale only, each pixel a 3x3 block", image.Rectangle{}, 3, image.Pt(12, 6),
+			[]image.Point{{9, 3}, {11, 5}}, []image.Point{{8, 3}, {9, 2}}},
+		{"crop then scale", image.Rect(2, 0, 4, 2), 2, image.Pt(4, 4),
+			[]image.Point{{2, 2}, {3, 3}}, []image.Point{{1, 1}, {2, 1}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &frontend.Shot{Game: frontend.NewGame(nromFile(loopForever)), Frame: 1,
+				Crop: tt.crop, Scale: tt.scale, Out: &out}
+			shotTick(t, s, 1)
+			screen := image.NewRGBA(image.Rect(0, 0, 4, 2))
+			draw.Draw(screen, screen.Bounds(), image.NewUniform(black), image.Point{}, draw.Src)
+			screen.SetRGBA(3, 1, marked)
+			s.SetScreen(screen)
+			if err := s.Update(); !errors.Is(err, ebiten.Termination) {
+				t.Fatalf("Update() after the capture = %v, want ebiten.Termination", err)
+			}
+
+			got, err := png.Decode(&out)
+			if err != nil {
+				t.Fatalf("decoding Out: %v", err)
+			}
+			if want := (image.Rectangle{Max: tt.size}); got.Bounds() != want {
+				t.Errorf("PNG bounds = %v, want %v", got.Bounds(), want)
+			}
+			for _, p := range tt.marked {
+				if px := color.RGBAModel.Convert(got.At(p.X, p.Y)); px != marked {
+					t.Errorf("PNG at %v = %v, want the marked %v", p, px, marked)
+				}
+			}
+			for _, p := range tt.black {
+				if px := color.RGBAModel.Convert(got.At(p.X, p.Y)); px != black {
+					t.Errorf("PNG at %v = %v, want black", p, px)
+				}
+			}
+		})
+	}
+}
+
+func TestShotReportsACropOffTheScreen(t *testing.T) {
+	tests := []struct {
+		name string
+		crop image.Rectangle
+	}{
+		{"past the right edge", image.Rect(2, 0, 5, 2)},
+		{"past the bottom", image.Rect(0, 1, 4, 3)},
+		{"wholly outside", image.Rect(10, 10, 12, 12)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &frontend.Shot{Game: frontend.NewGame(nromFile(loopForever)), Frame: 1, Crop: tt.crop, Out: &out}
+			shotTick(t, s, 1)
+			s.SetScreen(image.NewRGBA(image.Rect(0, 0, 4, 2)))
+
+			err := s.Update()
+			if err == nil || errors.Is(err, ebiten.Termination) {
+				t.Errorf("Update() = %v, want an error naming the crop", err)
+			}
+			if out.Len() != 0 {
+				t.Errorf("Out has %d bytes, want none written", out.Len())
+			}
+		})
 	}
 }
 
