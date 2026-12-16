@@ -3,8 +3,9 @@
 // reaches it through its registers at $4000-$4017. So far it holds the frame
 // counter, a sequence of CPU cycles, 4-step or 5-step, whose end sets the
 // frame IRQ flag in 4-step mode, and the length counters of the pulse,
-// triangle and noise channels, which its half-frame clocks count down. Its IRQ
-// output is the flag; the Console copies it to the CPU's IRQ line (ADR 0003).
+// triangle and noise channels, which its half-frame clocks count down, and
+// the state power-on and reset leave them in. Its IRQ output is the flag; the
+// Console copies it to the CPU's IRQ line (ADR 0003).
 package apu
 
 // Register numbers one of the APU's registers by its offset from $4000:
@@ -230,11 +231,26 @@ func (a *APU) IRQ() bool {
 	return a.FrameIRQ
 }
 
+// PowerOn sets the APU to its state at power-on, from any state, since a
+// Replay can power-cycle a running Console: every field zero, then $00
+// written to $4017, so the 4-step sequence with the frame IRQ enabled
+// restarts 3 cycles later. The length counters start disabled and not
+// halted. On hardware the write comes 9-12 cycles before the CPU's first
+// instruction; running those cycles is the Console's job (apu_reset
+// 4017_timing).
 func (a *APU) PowerOn() {
 	*a = APU{}
 	a.WriteRegister(FrameCounterRegister, 0x00)
 }
 
+// Reset applies the reset button to the APU. $4017's last value is written
+// again, so the mode it holds restarts 3 cycles later; $00 is written to
+// $4015, disabling the length counters and zeroing their counts; and the
+// frame IRQ flag is cleared, even when the rewritten value doesn't inhibit
+// it. Each Halt bit is kept: it belongs to its channel's control register,
+// which reset leaves alone (apu_reset len_ctrs_enabled checks the
+// triangle's). As at power-on, the Console runs the cycles before the CPU's
+// first instruction.
 func (a *APU) Reset() {
 	a.WriteRegister(FrameCounterRegister, a.FrameCounter)
 	a.WriteRegister(StatusRegister, 0x00)
