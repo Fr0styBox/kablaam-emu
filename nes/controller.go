@@ -4,7 +4,11 @@ type Buttons uint8
 
 const (
 	controller1Address  = 0x4016
+	controller2Address  = 0x4017
 	controllerStrobeBit = 0x1
+
+	shiftBit0ShiftingOutMask = 0x1
+	shiftBit7ShiftingIn      = 0x80
 )
 
 const (

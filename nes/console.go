@@ -31,6 +31,9 @@ const (
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
+
+	controller1 = 0
+	controller2 = 1
 )
 
 // Console is the NES: the CPU, the PPU, the APU, the CPU's work RAM and the
@@ -91,6 +94,10 @@ type cpuBus struct {
 // ports at $4016 and $4017 included until the controllers come.
 func (b cpuBus) Read(addr uint16) uint8 {
 	switch {
+	case addr == controller1Address:
+		return b.pollD0(controller1)
+	case addr == controller2Address:
+		return b.pollD0(controller2)
 	case addr < ppuStart:
 		return b.c.RAM[addr&ramMask]
 	case addr < apuStart:
@@ -101,6 +108,22 @@ func (b cpuBus) Read(addr uint16) uint8 {
 		// The cartridge takes full CPU addresses, not offsets into its space.
 		return b.c.cart.ReadPRG(addr)
 	}
+}
+
+func (b cpuBus) pollD0(contollerIndex int) uint8 {
+	if !b.c.Controllers[contollerIndex].Connected {
+		return 0
+	}
+	if b.c.ControllerStrobe {
+		b.c.Controllers[contollerIndex].Shift = uint8(b.c.Controllers[contollerIndex].Buttons)
+		return b.c.Controllers[contollerIndex].Shift & shiftBit0ShiftingOutMask
+	} else {
+		outBit := b.c.Controllers[contollerIndex].Shift & shiftBit0ShiftingOutMask
+		b.c.Controllers[contollerIndex].Shift >>= 1
+		b.c.Controllers[contollerIndex].Shift |= shiftBit7ShiftingIn
+		return outBit
+	}
+
 }
 
 // Write stores v where the CPU's memory map puts addr. A write to $4014
