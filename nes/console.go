@@ -92,9 +92,9 @@ type cpuBus struct {
 func (b cpuBus) Read(addr uint16) uint8 {
 	switch {
 	case addr == controller1Address:
-		return b.pollD0(controller1)
+		return b.c.Controllers[controller1].readBitD0(b.c.ControllerStrobe)
 	case addr == controller2Address:
-		return b.pollD0(controller2)
+		return b.c.Controllers[controller2].readBitD0(b.c.ControllerStrobe)
 	case addr < ppuStart:
 		return b.c.RAM[addr&ramMask]
 	case addr < apuStart:
@@ -107,35 +107,17 @@ func (b cpuBus) Read(addr uint16) uint8 {
 	}
 }
 
-func (b cpuBus) pollD0(controllerIndex int) uint8 {
-	c := &b.c.Controllers[controllerIndex]
-	if !c.Connected {
-		return 0
-	}
-	if b.c.ControllerStrobe {
-		c.storeButtons()
-		return c.Shift & shiftBit0ShiftingOutMask
-	}
-	outBit := c.Shift & shiftBit0ShiftingOutMask
-	c.Shift >>= 1
-	c.Shift |= shiftBit7ShiftingIn
-	return outBit
-}
-
 // Write stores v where the CPU's memory map puts addr. A write to $4014
 // starts an OAM DMA from page v; other writes to $4000-$401F go to the APU's
 // register at the offset from $4000, and the APU ignores those it has none
 // for.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
-	case addr == controller1Address:
+	case addr == controllerStrobeRegister:
 		b.c.ControllerStrobe = v&controllerStrobeBit != 0
 		if b.c.ControllerStrobe {
 			for i := range b.c.Controllers {
-				c := &b.c.Controllers[i]
-				if c.Connected {
-					c.storeButtons()
-				}
+				b.c.Controllers[i].loadButtons()
 			}
 		}
 	case addr == oamDMARegister:
