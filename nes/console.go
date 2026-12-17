@@ -120,7 +120,6 @@ func (b cpuBus) pollD0(controllerIndex int) uint8 {
 	c.Shift >>= 1
 	c.Shift |= shiftBit7ShiftingIn
 	return outBit
-
 }
 
 // Write stores v where the CPU's memory map puts addr. A write to $4014
@@ -251,6 +250,7 @@ func (c *Console) Peek(addr uint16) uint8 {
 // copy of it would leave the CPU working on the original.
 func New(cart cartridge.Mapper) *Console {
 	var c Console
+	c.Controllers[0].Connected = true
 	c.Connect(cart)
 	c.APU.PowerOn()
 	c.Reset()
