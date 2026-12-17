@@ -38,6 +38,7 @@ func TestParse(t *testing.T) {
 			"5 ....T...\n",
 			[]replay.Press{{Frame: 5, Kind: replay.Buttons, Buttons: nes.ButtonStart}},
 		},
+		{"CRLF line endings", "3 power\r\n", []replay.Press{{Frame: 3, Kind: replay.Power}}},
 		{"power", "3 power\n", []replay.Press{{Frame: 3, Kind: replay.Power}}},
 		{"reset", "3 reset\n", []replay.Press{{Frame: 3, Kind: replay.Reset}}},
 		{
@@ -101,6 +102,7 @@ func TestParseErrors(t *testing.T) {
 		{"short buttons", header + "5 RLD\n", "line 3"},
 		{"buttons out of order", header + "5 LR......\n", "line 3"},
 		{"buttons with a wrong letter", header + "5 X.......\n", "line 3"},
+		{"buttons with an argument", header + "5 ........ x\n", "take no arguments"},
 		{"power with an argument", header + "5 power now\n", "line 3"},
 		{"checkpoint without a label", header + "5 checkpoint\n", "line 3"},
 		{"checkpoint with a bad hash", header + "5 checkpoint a nothex\n", "line 3"},
@@ -180,6 +182,7 @@ func TestWriteRefusesWhatParseWouldRefuse(t *testing.T) {
 		{"checkpoint without a label", replay.Replay{ROMHash: romHash, Presses: []replay.Press{{Kind: replay.Checkpoint}}}},
 		{"label with a space", replay.Replay{ROMHash: romHash, Presses: []replay.Press{{Kind: replay.Checkpoint, Label: "a b"}}}},
 		{"bad checkpoint hash", replay.Replay{ROMHash: romHash, Presses: []replay.Press{{Kind: replay.Checkpoint, Label: "a", Hash: "zz"}}}},
+		{"label on buttons", replay.Replay{ROMHash: romHash, Presses: []replay.Press{{Kind: replay.Buttons, Label: "a"}}}},
 		{"buttons on a power event", replay.Replay{ROMHash: romHash, Presses: []replay.Press{{Kind: replay.Power, Buttons: nes.ButtonA}}}},
 	}
 	for _, tt := range tests {

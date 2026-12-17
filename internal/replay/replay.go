@@ -12,6 +12,7 @@ package replay
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -22,9 +23,12 @@ import (
 )
 
 const (
-	magic   = "kablaam-replay 1"
-	romKey  = "rom"
-	headerN = 2 // lines in the header
+	magic  = "kablaam-replay 1"
+	romKey = "rom"
+
+	// The header's lines, numbered for error messages.
+	magicLine = 1
+	romLine   = 2
 )
 
 // Kind says what a Press does.
@@ -94,7 +98,7 @@ func Parse(r io.Reader) (*Replay, error) {
 
 	text, ok := next()
 	if !ok {
-		line = 1
+		line = magicLine
 		if err := sc.Err(); err != nil {
 			return fail("%v", err)
 		}
@@ -106,7 +110,7 @@ func Parse(r io.Reader) (*Replay, error) {
 
 	text, ok = next()
 	if !ok {
-		line = 2
+		line = romLine
 		if err := sc.Err(); err != nil {
 			return fail("%v", err)
 		}
@@ -162,13 +166,10 @@ func parsePress(text string) (Press, error) {
 		}
 	case "checkpoint":
 		if len(args) < 1 || len(args) > 2 {
-			return Press{}, fmt.Errorf("checkpoint wants a label and optionally a hash")
+			return Press{}, errors.New("checkpoint wants a label and optionally a hash")
 		}
 		p.Kind = Checkpoint
 		p.Label = args[0]
-		if p.Label == "" {
-			return Press{}, fmt.Errorf("checkpoint label is empty")
-		}
 		if len(args) == 2 {
 			p.Hash = args[1]
 		}
@@ -176,12 +177,12 @@ func parsePress(text string) (Press, error) {
 			return Press{}, err
 		}
 	default:
-		if len(args) != 0 {
-			return Press{}, fmt.Errorf("unknown event %q", event)
-		}
 		b, err := parseButtons(event)
 		if err != nil {
 			return Press{}, err
+		}
+		if len(args) != 0 {
+			return Press{}, fmt.Errorf("buttons %q take no arguments", event)
 		}
 		p.Kind = Buttons
 		p.Buttons = b
@@ -214,6 +215,9 @@ func (p Press) validate() error {
 	}
 	switch p.Kind {
 	case Buttons:
+		if p.Label != "" || p.Hash != "" {
+			return fmt.Errorf("frame %d: buttons carry no label or hash", p.Frame)
+		}
 	case Power, Reset:
 		if p.Buttons != 0 || p.Label != "" || p.Hash != "" {
 			return fmt.Errorf("frame %d: power and reset carry nothing", p.Frame)
@@ -265,6 +269,7 @@ func (p Press) event() string {
 			return "checkpoint " + p.Label
 		}
 		return "checkpoint " + p.Label + " " + p.Hash
+	case Buttons:
 	}
 	s := make([]byte, len(buttonLetters))
 	for i, bl := range buttonLetters {
