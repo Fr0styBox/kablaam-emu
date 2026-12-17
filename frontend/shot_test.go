@@ -92,6 +92,26 @@ func TestShotTurnsOnItsGrid(t *testing.T) {
 	}
 }
 
+func TestShotPressesTabBeforeItsCapture(t *testing.T) {
+	// Tab moves keyboard focus a control at a time, so the capture can
+	// show the focus outline. Tab is pressed one tick at a time once the
+	// trays are open, and the capture waits for the last press.
+	const tabs = 2 * traySlideTicks
+	g, _ := newTrayGame(t, 500, 100)
+	var out bytes.Buffer
+	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Tabs: tabs, Out: &out}
+
+	// The trays are open, and only the first few presses made.
+	shotTick(t, s, traySlideTicks+1)
+	if s.Ready() {
+		t.Errorf("Ready() with Tab presses still to come = true, want false")
+	}
+	tickUntilReady(t, s)
+	if got := g.TabsPending(); got != 0 {
+		t.Errorf("TabsPending() once Ready = %d, want 0", got)
+	}
+}
+
 func TestShotStopsAtABreakpointBeforeItsFrame(t *testing.T) {
 	// The loop's JMP sits at $8000, so the breakpoint stops the first Frame
 	// before it has run an instruction, long before Frame 60.

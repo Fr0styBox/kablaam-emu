@@ -3,13 +3,21 @@ package widget
 import "image"
 
 // Input is the mouse and keyboard for one tick, as the widgets need it.
-// Cursor is in the same coordinates the widgets are drawn in; each other
-// field is true on the tick its button or key went down.
+// Cursor is in the same coordinates the widgets are drawn in. Shift is true
+// while the key is held, Chars holds the characters typed this tick, and
+// each other field is true on the tick its button or key went down.
 type Input struct {
 	Cursor     image.Point
 	Click      bool // the left button
 	RightClick bool // the right button: pins the explain line
-	Escape     bool // Esc: unpins it
+	Escape     bool // Esc: unpins it, and clears keyboard focus
+
+	Tab       bool // moves keyboard focus on, or back with Shift
+	Shift     bool
+	Enter     bool // presses the focused control
+	Space     bool // presses the focused control too
+	Backspace bool // deletes the last character in a text field
+	Chars     []rune
 }
 
 // Explanation is one explain line: a first sentence in a label, and a
@@ -19,11 +27,14 @@ type Explanation struct {
 }
 
 // Region is a part of a tray the mouse can point at: what it explains, and
-// what a click on it does. Either may be empty.
+// what a click on it does. Either may be empty. Disabled marks a control
+// that can't be pressed now: it has no Click, but still takes keyboard
+// focus, so focus stays on a button that turns itself off.
 type Region struct {
-	Rect    image.Rectangle
-	Explain Explanation
-	Click   func()
+	Rect     image.Rectangle
+	Explain  Explanation
+	Click    func()
+	Disabled bool
 }
 
 // Regions are the regions drawn last frame, in the order they were drawn.
@@ -32,6 +43,12 @@ type Regions []Region
 // Add adds a region on top of those already added.
 func (rs *Regions) Add(r image.Rectangle, explain Explanation, click func()) {
 	*rs = append(*rs, Region{Rect: r, Explain: explain, Click: click})
+}
+
+// AddDisabled adds a control that can't be pressed now on top of those
+// already added. Its explanation should say why.
+func (rs *Regions) AddDisabled(r image.Rectangle, explain Explanation) {
+	*rs = append(*rs, Region{Rect: r, Explain: explain, Disabled: true})
 }
 
 // At returns the region under p: the last added, since it was drawn on top.

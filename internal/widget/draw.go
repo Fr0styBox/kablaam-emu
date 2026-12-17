@@ -42,10 +42,31 @@ func PanelName(dst *ebiten.Image, x, y int, name string, ch color.RGBA) {
 	Text(dst, name, Label, float64(x+2*Unit), float64(y), Silk)
 }
 
-// ButtonWidth is how wide Button draws label: the label with a unit of
-// padding each side.
-func ButtonWidth(label string) int {
-	return int(Width(label, Label)+0.5) + 2*Unit
+// Icon is a mark a button can draw before its label, for the run controls.
+type Icon int
+
+const (
+	NoIcon    Icon = iota
+	IconRun        // ▶
+	IconPause      // two bars, ‖
+)
+
+// The icons' size, and the gap between an icon and its label.
+const (
+	iconWidth      = 10
+	iconHalfHeight = 6
+	iconGap        = 6
+	pauseBar       = 3 // the width of each of ‖'s bars
+)
+
+// ButtonWidth is how wide Button draws icon and label: the label, after the
+// icon if there is one, with a unit of padding each side.
+func ButtonWidth(icon Icon, label string) int {
+	w := int(Width(label, Label)+0.5) + 2*Unit
+	if icon != NoIcon {
+		w += iconWidth + iconGap
+	}
+	return w
 }
 
 // ButtonState is how a button looks.
@@ -58,8 +79,8 @@ const (
 )
 
 // Button draws a thing you press in r, in state: rounded corners and a rule
-// outline, or filled silk when selected.
-func Button(dst *ebiten.Image, r image.Rectangle, label string, state ButtonState) {
+// outline, or filled silk when selected, and icon, if any, before label.
+func Button(dst *ebiten.Image, r image.Rectangle, icon Icon, label string, state ButtonState) {
 	// Half a pixel in, so the 1 px stroke covers whole pixels.
 	path := roundedRect(float32(r.Min.X)+0.5, float32(r.Min.Y)+0.5, float32(r.Dx())-1, float32(r.Dy())-1, Radius)
 	var op vector.DrawPathOptions
@@ -76,7 +97,20 @@ func Button(dst *ebiten.Image, r image.Rectangle, label string, state ButtonStat
 			fg = Dim
 		}
 	}
-	Text(dst, label, Label, float64(r.Min.X+Unit), float64(r.Min.Y), fg)
+	x := r.Min.X + Unit
+	if icon != NoIcon {
+		mid := (r.Min.Y + r.Max.Y) / 2
+		mark := image.Rect(x, mid-iconHalfHeight, x+iconWidth, mid+iconHalfHeight)
+		switch icon {
+		case IconRun:
+			Arrow(dst, mark, fg)
+		case IconPause:
+			Fill(dst, image.Rect(mark.Min.X+1, mark.Min.Y, mark.Min.X+1+pauseBar, mark.Max.Y), fg)
+			Fill(dst, image.Rect(mark.Max.X-1-pauseBar, mark.Min.Y, mark.Max.X-1, mark.Max.Y), fg)
+		}
+		x += iconWidth + iconGap
+	}
+	Text(dst, label, Label, float64(x), float64(r.Min.Y), fg)
 }
 
 // roundedRect is the outline of a rectangle with corners of radius rad.
@@ -132,6 +166,21 @@ func ValueField(dst *ebiten.Image, r image.Rectangle, s string, align Align, ch 
 	Text(dst, s, Value, float64(r.Min.X+fieldInset), y, Silk)
 }
 
+// caretWidth is the width of a text field's caret.
+const caretWidth = 2
+
+// TextField draws s in a well in r, a line high, as a field you type into,
+// with a rule outline; and with the caret after s while it has focus.
+func TextField(dst *ebiten.Image, r image.Rectangle, s string, focused bool) {
+	Fill(dst, r, Well)
+	Outline(dst, r, Rule)
+	Text(dst, s, Value, float64(r.Min.X+fieldInset), float64(r.Min.Y), Silk)
+	if focused {
+		x := r.Min.X + fieldInset + int(Width(s, Value)+0.5) + 1
+		Fill(dst, image.Rect(x, r.Min.Y+Unit/2+1, x+caretWidth, r.Max.Y-Unit/2-1), Silk)
+	}
+}
+
 // Dot draws a filled circle of radius rad centred on (x, y), such as a
 // breakpoint's mark.
 func Dot(dst *ebiten.Image, x, y, rad float32, c color.Color) {
@@ -182,4 +231,19 @@ func DrawExplain(dst *ebiten.Image, tray image.Rectangle, x int, l *ExplainLine)
 	}
 	Text(dst, e.First, Label, fx, y, Silk)
 	Text(dst, e.Second, Caption, fx, y+Label.LineHeight(), Dim)
+}
+
+// Focus ring's shape: a silk outline FocusWidth wide, FocusOffset outside
+// what it marks.
+const (
+	FocusWidth  = 2
+	FocusOffset = 2
+)
+
+// FocusRing draws the focus outline around r.
+func FocusRing(dst *ebiten.Image, r image.Rectangle) {
+	out := r.Inset(-(FocusOffset + FocusWidth))
+	for i := range FocusWidth {
+		Outline(dst, out.Inset(i), Silk)
+	}
 }

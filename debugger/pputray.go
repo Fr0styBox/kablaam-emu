@@ -11,6 +11,7 @@ package debugger
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -119,9 +120,11 @@ type detailLine struct {
 
 // update runs a tick of the PPU tray: the mouse against the regions laid
 // out last tick, the flash, then this tick's layout from console's state.
-func (t *ppuTray) update(console *nes.Console, run *RunControl, tray image.Rectangle, in widget.Input) {
+// extra is the bottom tray's video memory, which explains in this tray's
+// line.
+func (t *ppuTray) update(console *nes.Console, run *RunControl, tray image.Rectangle, in widget.Input, extra widget.Regions) {
 	t.explain.Hint = explainHint
-	t.explain.Handle(t.regions, in)
+	t.explain.Handle(slices.Concat(t.regions, extra), in)
 	t.flash.update(int(ppuFieldCount), run, func(before StepStart) []bool {
 		changed := make([]bool, ppuFieldCount)
 		if console == nil {

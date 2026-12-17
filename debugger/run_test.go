@@ -373,6 +373,37 @@ func checkRunErr(t *testing.T, err error, want *cpu.UnknownOpcodeError) {
 	}
 }
 
+func TestResetRecoversFromAStop(t *testing.T) {
+	// The error's Reset button: the Console resets, and run control pauses
+	// there with the error gone, ready to step or run again.
+	c := newConsole(t, unknownOpcode)
+	var r debugger.RunControl
+	r.RunFrame(c)
+	if r.State() != debugger.Stopped {
+		t.Fatalf("before Reset, State() = %v, want Stopped", r.State())
+	}
+
+	r.Reset(c)
+
+	if got := r.State(); got != debugger.Paused {
+		t.Errorf("State() = %v, want Paused", got)
+	}
+	if got := r.Reason(); got != debugger.PausedAfterReset {
+		t.Errorf("Reason() = %v, want PausedAfterReset", got)
+	}
+	if err := r.Err(); err != nil {
+		t.Errorf("Err() = %v, want nil", err)
+	}
+	// The reset vector points at $8000.
+	if c.CPU.PC != 0x8000 {
+		t.Errorf("PC = $%04X, want $8000", c.CPU.PC)
+	}
+	r.StepInstruction(c) // the NOP at $8000
+	if c.CPU.PC != 0x8001 {
+		t.Errorf("after a step, PC = $%04X, want $8001", c.CPU.PC)
+	}
+}
+
 func TestRunControlStatus(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -380,24 +411,49 @@ func TestRunControlStatus(t *testing.T) {
 		actions func(r *debugger.RunControl, c *nes.Console)
 		want    string
 	}{
+		// docs/design/ui.md, 4.9 and 4.11: the state in words.
 		{"running", nil, func(r *debugger.RunControl, c *nes.Console) {}, "Running"},
 		{"running to a Frame", nil, func(r *debugger.RunControl, c *nes.Console) { r.RunToFrame(c, 3) }, "Running to Frame 3"},
-		{"paused", nil, func(r *debugger.RunControl, c *nes.Console) { r.Pause() }, "Paused at PC $8000"},
-		{"after a step", nil, func(r *debugger.RunControl, c *nes.Console) { r.StepInstruction(c) }, "Paused at PC $8001 (step)"},
+		{"paused by the user", nil, func(r *debugger.RunControl, c *nes.Console) { r.Pause() }, "Paused by you."},
+		{
+			"after an instruction", nil,
+			func(r *debugger.RunControl, c *nes.Console) { r.StepInstruction(c) },
+			"Paused after one instruction.",
+		},
+		{
+			"after a Scanline", nil,
+			func(r *debugger.RunControl, c *nes.Console) { r.StepScanline(c) },
+			"Paused after one Scanline.",
+		},
+		{
+			"after a Frame", nil,
+			func(r *debugger.RunControl, c *nes.Console) { r.StepFrame(c) },
+			"Paused after one Frame.",
+		},
 		{
 			"at a breakpoint", nil,
 			func(r *debugger.RunControl, c *nes.Console) { r.AddBreakpoint(0x8002); r.RunFrame(c) },
-			"Paused at PC $8002 (breakpoint)",
+			"Paused: breakpoint at $8002.",
+		},
+		{
+			"at a breakpoint during a step", nil,
+			func(r *debugger.RunControl, c *nes.Console) { r.AddBreakpoint(0x8002); r.StepFrame(c) },
+			"Paused: breakpoint at $8002.",
 		},
 		{
 			"at the Frame run to", nil,
 			func(r *debugger.RunControl, c *nes.Console) { r.RunToFrame(c, 1); r.RunFrame(c) },
-			"Paused at PC $8002 (reached Frame 1)",
+			"Paused: reached Frame 1.",
 		},
 		{
-			"stopped", unknownOpcode,
+			"stopped on an unknown opcode", unknownOpcode,
 			func(r *debugger.RunControl, c *nes.Console) { r.RunFrame(c) },
-			"Stopped: unknown op $02 at pc $8001",
+			"Stopped: unknown opcode $02 at $8001. This emulator runs official 6502 opcodes only.",
+		},
+		{
+			"reset after a stop", unknownOpcode,
+			func(r *debugger.RunControl, c *nes.Console) { r.RunFrame(c); r.Reset(c) },
+			"Paused after a reset. PC came from the reset vector at $FFFC.",
 		},
 	}
 	for _, tt := range tests {

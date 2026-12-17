@@ -130,7 +130,7 @@ func TestUpdateRunsNoFrameWhilePaused(t *testing.T) {
 }
 
 func TestUpdateKeepsAStepsError(t *testing.T) {
-	// A step, from the Run panel or a key, can hit the CPU's error too.
+	// A step, from the control row or a key, can hit the CPU's error too.
 	g := frontend.NewGame(nromFile(unknownOpcode))
 	g.RunControl().StepFrame(g.Console)
 
@@ -139,6 +139,24 @@ func TestUpdateKeepsAStepsError(t *testing.T) {
 	}
 	if _, ok := errors.AsType[*cpu.UnknownOpcodeError](g.Err()); !ok {
 		t.Errorf("Err() = %v, want one wrapping a *cpu.UnknownOpcodeError", g.Err())
+	}
+}
+
+func TestResetClearsTheError(t *testing.T) {
+	// The error's Reset button recovers from the stop, so the error that
+	// stopped emulation goes with it.
+	g := frontend.NewGame(nromFile(unknownOpcode))
+	if err := g.Update(); err != nil {
+		t.Fatalf("Update() = %v, want nil", err)
+	}
+
+	g.RunControl().Reset(g.Console)
+	if err := g.Update(); err != nil {
+		t.Fatalf("Update() after Reset = %v, want nil", err)
+	}
+
+	if err := g.Err(); err != nil {
+		t.Errorf("Err() = %v, want nil after Reset", err)
 	}
 }
 

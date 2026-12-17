@@ -29,6 +29,7 @@ type Shot struct {
 	Debugger    bool          // whether to open the Debugger's trays for the capture
 	Grid        debugger.Grid // the grid over the picture; it shows only with Debugger
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
+	Tabs        int           // how many times to press Tab, once the trays are open, to show the focus outline
 	// Crop is the part of the screen, in window pixels, the PNG keeps; the
 	// zero Rectangle keeps it all. Scale enlarges what is kept that many
 	// times, each pixel a Scale x Scale block; 0 and 1 leave it as it is.
@@ -45,10 +46,11 @@ var _ ebiten.Game = (*Shot)(nil)
 
 // Update runs the Game's tick. The first tick turns the grid to Grid, opens
 // the trays if Debugger is set, sets the Breakpoints, and sets run control
-// running to Frame, where it pauses. Once Draw has read the screen, Update
-// crops and scales it, writes it to Out as a PNG and returns
-// ebiten.Termination, which closes the window; or the error of a Crop that
-// runs off the screen, or of the write.
+// running to Frame, where it pauses. It also asks the Game for Tabs presses
+// of Tab, which it makes one a tick once the trays are open. Once Draw has
+// read the screen, Update crops and scales it, writes it to Out as a PNG
+// and returns ebiten.Termination, which closes the window; or the error of
+// a Crop that runs off the screen, or of the write.
 //
 // Writing happens here rather than in Draw because Draw can't return an
 // error.
@@ -66,6 +68,7 @@ func (s *Shot) Update() error {
 	if !s.started {
 		s.started = true
 		s.Game.debugger.Grid = s.Grid
+		s.Game.tabs = s.Tabs
 		if s.Debugger {
 			s.Game.ToggleDebugger()
 		}
@@ -81,11 +84,11 @@ func (s *Shot) Update() error {
 }
 
 // ready reports whether the screen shows what the Shot captures: emulation
-// has stopped running, paused at Frame or unable to run, and the trays are
-// at rest.
+// has stopped running, paused at Frame or unable to run, the trays are at
+// rest, and Tab has been pressed Tabs times.
 func (s *Shot) ready() bool {
 	running := s.Game.Console != nil && s.Game.debugger.Run.State() == debugger.Running
-	return s.started && !running && s.Game.traysAtRest()
+	return s.started && !running && s.Game.traysAtRest() && s.Game.tabs == 0
 }
 
 // Draw draws the Game on black, as the window shows it, and once the Shot

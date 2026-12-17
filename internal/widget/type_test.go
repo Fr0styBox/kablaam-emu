@@ -1,6 +1,7 @@
 package widget_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/internal/widget"
@@ -37,5 +38,33 @@ func TestValueIsMonospaced(t *testing.T) {
 	}
 	if a, b := widget.Width("1111", widget.Label), widget.Width("WWWW", widget.Label); a == b {
 		t.Errorf("Label: Width(1111) = Width(WWWW) = %v, want them to differ", a)
+	}
+}
+
+func TestWrap(t *testing.T) {
+	// The widths are measured from the text itself, so each case's lines
+	// are whatever fits: Wrap breaks at spaces only.
+	oneWord := widget.Width("Paused:", widget.Label)
+	twoWords := widget.Width("Paused: breakpoint", widget.Label)
+	tests := []struct {
+		name  string
+		s     string
+		width float64
+		want  []string
+	}{
+		{"fits on one line", "Paused by you.", 1000, []string{"Paused by you."}},
+		{"breaks before the word that doesn't fit", "Paused: breakpoint at $C7A9.", twoWords,
+			[]string{"Paused: breakpoint", "at $C7A9."}},
+		{"a word too long for a line has one to itself", "Paused: breakpoint", oneWord,
+			[]string{"Paused:", "breakpoint"}},
+		{"empty", "", 100, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := widget.Wrap(tc.s, widget.Label, tc.width)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Wrap(%q, %v) = %q, want %q", tc.s, tc.width, got, tc.want)
+			}
+		})
 	}
 }
