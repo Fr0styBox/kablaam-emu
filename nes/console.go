@@ -250,7 +250,7 @@ func (c *Console) Peek(addr uint16) uint8 {
 // copy of it would leave the CPU working on the original.
 func New(cart cartridge.Mapper) *Console {
 	var c Console
-	c.Controllers[0].Connected = true
+	c.Controllers[controller1].Connected = true
 	c.Connect(cart)
 	c.APU.PowerOn()
 	c.Reset()
