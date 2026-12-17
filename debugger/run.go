@@ -221,15 +221,16 @@ func (r *RunControl) Reset(c *nes.Console) {
 	r.pause(PausedAfterReset)
 }
 
-// Status is the control row's state message (docs/design/ui.md, 4.9 and
-// 4.11): running, paused and why, or stopped and why, in a sentence.
+// Status is the control row's state message (docs/design/ui.md, 4.8, 4.9
+// and 4.11): running, as a bare state the way 4.8 writes it, or paused and
+// why, or stopped and why, each in a sentence.
 func (r *RunControl) Status(c *nes.Console) string {
 	switch r.state {
 	case Running:
 		if r.toFrame != 0 {
-			return fmt.Sprintf("Running to Frame %d.", r.toFrame)
+			return fmt.Sprintf("Running to Frame %d", r.toFrame)
 		}
-		return "Running."
+		return "Running"
 	case Stopped:
 		if op, ok := errors.AsType[*cpu.UnknownOpcodeError](r.err); ok {
 			return fmt.Sprintf("Stopped: unknown opcode $%02X at $%04X. This emulator runs official 6502 opcodes only.", op.Opcode, op.PC)

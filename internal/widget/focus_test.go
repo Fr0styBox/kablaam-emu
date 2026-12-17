@@ -139,3 +139,52 @@ func TestFocusStaysInRangeWhenRegionsShrink(t *testing.T) {
 		t.Errorf("Focused(nil) = %q, true, want nothing", r.Explain.First)
 	}
 }
+
+func TestFocusFollowsItsControlWhenOthersComeAndGo(t *testing.T) {
+	// A control added before the focused one, such as a breakpoint added to
+	// a list, doesn't move focus off it: focus stays on the control where it
+	// was.
+	var pressed string
+	regions := focusRegions(&pressed)
+	var f widget.Focus
+	f.Handle(regions, widget.Input{Tab: true})
+	f.Handle(regions, widget.Input{Tab: true}) // b
+
+	var more widget.Regions
+	more.Add(image.Rect(0, 20, 10, 30), widget.Explanation{First: "new"}, func() {})
+	more = append(more, regions...)
+	r, ok := f.Focused(more)
+	if !ok || r.Explain.First != "b" {
+		t.Errorf("Focused() = %q, %t, want b, true", r.Explain.First, ok)
+	}
+
+	// Tab moves on from where it is now.
+	f.Handle(more, widget.Input{Tab: true})
+	if r, _ := f.Focused(more); r.Explain.First != "c" {
+		t.Errorf("after Tab, Focused() = %q, want c", r.Explain.First)
+	}
+}
+
+func TestFocusStaysOnAControlThatCantBePressedNow(t *testing.T) {
+	// A control that can't work now, such as Run while running, still takes
+	// focus, so pressing a button that turns itself off leaves focus on it.
+	// Enter on it does nothing, but counts as handled, so it doesn't fall
+	// through to a default button.
+	pressed := ""
+	var on, off widget.Regions
+	on.Add(image.Rect(0, 0, 10, 10), widget.Explanation{First: "run"}, func() { pressed = "run" })
+	off.AddDisabled(image.Rect(0, 0, 10, 10), widget.Explanation{First: "run: running already"})
+	var f widget.Focus
+	f.Handle(on, widget.Input{Tab: true})
+
+	r, ok := f.Focused(off)
+	if !ok || r.Explain.First != "run: running already" {
+		t.Fatalf("Focused() = %q, %t, want the disabled run, true", r.Explain.First, ok)
+	}
+	if !f.Handle(off, widget.Input{Enter: true}) {
+		t.Errorf("Handle(Enter) on a disabled control = false, want true")
+	}
+	if pressed != "" {
+		t.Errorf("pressed %q, want nothing", pressed)
+	}
+}

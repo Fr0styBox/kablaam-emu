@@ -108,9 +108,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // On the CPU's error, run control stops emulation until the Debugger's
 // Reset, and Err returns the error for Draw to show; the picture still
 // takes the part of the Frame drawn before it, and the panels keep showing
-// the state it stopped in. It returns nil even then, because a non-nil error makes Ebitengine close the
-// window, and the window is where the error is shown. Only a Debugger error,
-// a bug in its layout, closes the window.
+// the state it stopped in. It always returns nil, even then: a non-nil
+// error makes Ebitengine close the window, and the window is where the
+// error is shown.
 func (g *Game) Update() error {
 	if g.Console != nil {
 		g.runKeys()
@@ -122,9 +122,7 @@ func (g *Game) Update() error {
 	g.fadeRuler()
 	g.slideTrays()
 	if g.drawer.showing() {
-		if err := g.debugger.Update(g.Console, trays, g.input()); err != nil {
-			return fmt.Errorf("debugger: %w", err)
-		}
+		g.debugger.Update(g.Console, trays, g.input())
 	}
 	if g.Console != nil {
 		g.colour()

@@ -36,25 +36,13 @@ func TestUpdateLeavesTheConsoleAlone(t *testing.T) {
 	var d debugger.Debugger
 	// Twice: the second Update handles input against what the first laid
 	// out, so both paths run.
-	for tick := 1; tick <= 2; tick++ {
-		if err := d.Update(&console, trays, widget.Input{}); err != nil {
-			t.Fatalf("tick %d: Update() = %v, want nil", tick, err)
-		}
+	for range 2 {
+		d.Update(&console, trays, widget.Input{})
 	}
 
 	// A Console is comparable: its fields are values, arrays and
 	// interfaces, so == compares all of its state at once.
 	if console != before {
 		t.Errorf("Update() changed the Console")
-	}
-}
-
-func TestUpdateWithoutAConsoleReturnsNil(t *testing.T) {
-	// A ROM that didn't load leaves the Frontend with no Console; the trays
-	// still open, and the panels have nothing to show.
-	var d debugger.Debugger
-
-	if err := d.Update(nil, trays, widget.Input{}); err != nil {
-		t.Fatalf("Update(nil) = %v, want nil", err)
 	}
 }

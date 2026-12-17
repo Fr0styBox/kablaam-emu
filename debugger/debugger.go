@@ -101,7 +101,7 @@ func (d *Debugger) DrawPictureOutline(screen *ebiten.Image, picture image.Rectan
 // the focused control, or with none, Run while paused, the default button
 // (docs/design/ui.md, 4.9). The Run to Frame field takes typing while it
 // has focus, and Enter there is Go.
-func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) error {
+func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 	order := d.focusOrder()
 	if d.fieldFocused(order) {
 		if d.bottom.edit(console, &d.Run, in) {
@@ -115,8 +115,8 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) er
 
 	d.cpu.update(console, &d.Run, trays.Left, in, d.bottom.runRegions)
 	d.ppu.update(console, &d.Run, trays.Right, in, d.bottom.videoRegions)
-	d.bottom.update(console, &d.Run, &d.Grid, trays.Bottom, trays.Scale, d.fieldFocused(d.focusOrder()))
-	return nil
+	d.bottom.update(console, &d.Run, &d.Grid, trays.Bottom, trays.Scale)
+	d.bottom.layout.field.focused = d.fieldFocused(d.focusOrder())
 }
 
 // focusOrder is every control keyboard focus moves through, in reading
@@ -129,7 +129,7 @@ func (d *Debugger) focusOrder() widget.Regions {
 // order.
 func (d *Debugger) fieldFocused(order widget.Regions) bool {
 	r, ok := d.focus.Focused(order)
-	return ok && r.Rect == d.bottom.layout.field && !r.Rect.Empty()
+	return ok && r.Rect == d.bottom.layout.field.rect && !r.Rect.Empty()
 }
 
 // Draw draws what the last Update laid out, with the focus outline round

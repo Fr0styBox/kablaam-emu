@@ -412,8 +412,8 @@ func TestRunControlStatus(t *testing.T) {
 		want    string
 	}{
 		// docs/design/ui.md, 4.9 and 4.11: the state in words.
-		{"running", nil, func(r *debugger.RunControl, c *nes.Console) {}, "Running."},
-		{"running to a Frame", nil, func(r *debugger.RunControl, c *nes.Console) { r.RunToFrame(c, 3) }, "Running to Frame 3."},
+		{"running", nil, func(r *debugger.RunControl, c *nes.Console) {}, "Running"},
+		{"running to a Frame", nil, func(r *debugger.RunControl, c *nes.Console) { r.RunToFrame(c, 3) }, "Running to Frame 3"},
 		{"paused by the user", nil, func(r *debugger.RunControl, c *nes.Console) { r.Pause() }, "Paused by you."},
 		{
 			"after an instruction", nil,

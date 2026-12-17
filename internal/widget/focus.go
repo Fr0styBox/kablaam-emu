@@ -1,38 +1,46 @@
 package widget
 
+import "image"
+
 // Focus is keyboard focus (docs/design/ui.md, 2, Shape): which of the
-// regions that can be clicked the keyboard acts on. Tab moves it through
-// them in the order they were added, and Enter or Space presses the focused
-// one. The zero Focus focuses nothing.
+// controls the keyboard acts on, the regions that can be clicked or are
+// disabled. Tab moves it through them in the order they were added, and
+// Enter or Space presses the focused one. The zero Focus focuses nothing.
 //
-// Focus is kept as a position among the clickable regions, not as a region,
-// because regions are laid out afresh each tick. When there are fewer of
-// them than before, it falls back to the last.
+// Regions are laid out afresh each tick, so Focus keeps where the focused
+// region was, and finds it again by that. When it has gone, as a button
+// does when the trays lay out something else, focus falls to whatever is
+// now at its position among the controls, or the last of them.
 type Focus struct {
-	index   int
+	rect    image.Rectangle // where the focused region was
+	index   int             // its position among the controls
 	set     bool
 	visible bool // focus came from the keyboard, so its outline shows
 }
 
-// clickable returns the regions that can be clicked, in order.
-func clickable(regions Regions) Regions {
+// controls returns the regions focus moves through, in order: those that
+// can be clicked, and those disabled for now.
+func controls(regions Regions) Regions {
 	var out Regions
 	for _, r := range regions {
-		if r.Click != nil {
+		if r.Click != nil || r.Disabled {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// Handle runs a tick's input against regions. A click focuses the
-// clickable region under the cursor, or nothing if there is none, without
-// the outline; Tab and Shift+Tab move focus, wrapping at either end, and
-// show the outline; Esc clears focus. Then Enter or Space presses the
-// focused region. It reports whether it pressed one, so the caller can
-// give an unhandled Enter to a default button.
+// Handle runs a tick's input against regions. A click focuses the control
+// under the cursor, or nothing if there is none, without the outline; Tab
+// and Shift+Tab move focus, wrapping at either end, and show the outline;
+// Esc clears focus. Then Enter or Space presses the focused control, which
+// does nothing if it is disabled. It reports whether a control had focus
+// to press, so the caller can give an unhandled Enter to a default button.
 func (f *Focus) Handle(regions Regions, in Input) bool {
-	cs := clickable(regions)
+	cs := controls(regions)
+	if f.set && len(cs) > 0 {
+		f.index = f.position(cs)
+	}
 	if in.Click {
 		f.set, f.visible = false, false
 		for i := len(cs) - 1; i >= 0; i-- {
@@ -48,15 +56,20 @@ func (f *Focus) Handle(regions Regions, in Input) bool {
 	if in.Tab && len(cs) > 0 {
 		f.move(len(cs), in.Shift)
 	}
+	if f.set && len(cs) > 0 {
+		f.rect = cs[min(f.index, len(cs)-1)].Rect
+	}
 	r, ok := f.Focused(regions)
 	if ok && (in.Enter || in.Space) {
-		r.Click()
+		if r.Click != nil {
+			r.Click()
+		}
 		return true
 	}
 	return false
 }
 
-// move moves focus on one of n clickable regions, or back with back.
+// move moves focus on one of n controls, or back with back.
 func (f *Focus) move(n int, back bool) {
 	switch {
 	case !f.set && back:
@@ -73,11 +86,23 @@ func (f *Focus) move(n int, back bool) {
 
 // Focused returns the focused region among regions, if any.
 func (f *Focus) Focused(regions Regions) (Region, bool) {
-	cs := clickable(regions)
+	cs := controls(regions)
 	if !f.set || len(cs) == 0 {
 		return Region{}, false
 	}
-	return cs[min(f.index, len(cs)-1)], true
+	return cs[f.position(cs)], true
+}
+
+// position is where the focused region is among cs, the controls:
+// where its rectangle is, or if that has gone, its old position, or the
+// last.
+func (f *Focus) position(cs Regions) int {
+	for i, r := range cs {
+		if r.Rect == f.rect {
+			return i
+		}
+	}
+	return min(f.index, len(cs)-1)
 }
 
 // Visible reports whether focus came from the keyboard, so its outline

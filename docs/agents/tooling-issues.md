@@ -18,9 +18,9 @@ How an agent works a **Tooling** issue (`ready-for-agent`, e.g. `cmd/fetchtestda
   | The ruler's sprite 0 hit tick | `-frames 9 -debugger -crop 376,0,24,800 -scale 2` | `testdata/cache/blargg/sprite_hit_tests_2005.10.05/02.alignment.nes` |
   | The PPU tray up close: registers decoded, swatches, the explain line | `-debugger -crop 1168,0,400,994 -scale 2` | `testdata/cache/nestest/nestest.nes` |
   | The bottom tray up close | `-debugger -crop 400,720,768,274 -scale 2` | `testdata/cache/nestest/nestest.nes` |
-| The error: the fault mark, the message and Reset, with the run controls dim (it stops before Frame 600) | `-frames 600 -debugger -crop 400,720,768,274 -scale 2` | `testdata/cache/blargg/instr_test-v5/rom_singles/03-immediate.nes` |
-| Keyboard focus: the outline round the first gutter line; a larger `-tab` moves it on, through the CPU tray, the bottom tray, then the PPU tray | `-debugger -tab 1 -crop 0,180,376,120 -scale 2` | `testdata/cache/nestest/nestest.nes` |
-| Sprites (OAM): 64 sprites in all four palettes and flips, the selected sprite's details | `-frames 4 -debugger -crop 1168,472,400,200 -scale 2` | `$T/oam.nes`, written by `go run ./cmd/oamrom $T/oam.nes` |
+  | The error: the fault mark, the message and Reset, with the run controls dim (it stops before Frame 600) | `-frames 600 -debugger -crop 400,720,768,274 -scale 2` | `testdata/cache/blargg/instr_test-v5/rom_singles/03-immediate.nes` |
+  | Keyboard focus: the outline round the first gutter line; a larger `-tab` moves it on, through the CPU tray, the bottom tray, then the PPU tray | `-debugger -tab 1 -crop 0,180,376,120 -scale 2` | `testdata/cache/nestest/nestest.nes` |
+  | Sprites (OAM): 64 sprites in all four palettes and flips, the selected sprite's details | `-frames 4 -debugger -crop 1168,472,400,200 -scale 2` | `$T/oam.nes`, written by `go run ./cmd/oamrom $T/oam.nes` |
 
   blargg's test ROMs write the PPU only in their first few Frames and while printing a result, so a later Frame of one shows little.
 

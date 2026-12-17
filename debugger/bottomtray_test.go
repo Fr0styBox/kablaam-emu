@@ -13,15 +13,20 @@ import (
 // trays', these tests drive it through Update with the mouse and keys,
 // finding what to point at by the regions it laid out last tick.
 
-// bottomRegion returns the bottom tray's region named name: the one whose
-// explanation starts with name and then "," or ":", as every control's
-// does ("Pause, F5: ...", or "Pause: paused already."). It fails the test
-// if there isn't exactly one.
+// bottomRegionNamed reports whether r is named name: its explanation
+// starts with name and then "," or ":", as every control's does
+// ("Pause, F5: ...", or "Pause: paused already.").
+func bottomRegionNamed(r widget.Region, name string) bool {
+	return strings.HasPrefix(r.Explain.First, name+",") || strings.HasPrefix(r.Explain.First, name+":")
+}
+
+// bottomRegion returns the bottom tray's region named name, failing the
+// test if there isn't exactly one.
 func bottomRegion(t *testing.T, d *debugger.Debugger, name string) widget.Region {
 	t.Helper()
 	var found []widget.Region
 	for _, r := range debugger.BottomTrayRegions(d) {
-		if strings.HasPrefix(r.Explain.First, name+",") || strings.HasPrefix(r.Explain.First, name+":") {
+		if bottomRegionNamed(r, name) {
 			found = append(found, r)
 		}
 	}
@@ -34,7 +39,7 @@ func bottomRegion(t *testing.T, d *debugger.Debugger, name string) widget.Region
 // hasBottomRegion reports whether the bottom tray has a region named name.
 func hasBottomRegion(d *debugger.Debugger, name string) bool {
 	for _, r := range debugger.BottomTrayRegions(d) {
-		if strings.HasPrefix(r.Explain.First, name+",") || strings.HasPrefix(r.Explain.First, name+":") {
+		if bottomRegionNamed(r, name) {
 			return true
 		}
 	}
@@ -45,22 +50,22 @@ func hasBottomRegion(d *debugger.Debugger, name string) bool {
 // the tray out, and one to click.
 func clickBottom(t *testing.T, d *debugger.Debugger, c *nes.Console, name string) {
 	t.Helper()
-	updateDebugger(t, d, c, widget.Input{})
+	updateDebugger(d, c, widget.Input{})
 	at := regionCentre(bottomRegion(t, d, name).Rect)
-	updateDebugger(t, d, c, widget.Input{Cursor: at, Click: true})
+	updateDebugger(d, c, widget.Input{Cursor: at, Click: true})
 }
 
 // The control row's buttons, by name.
 const (
-	runButton       = "Run"
-	pauseButton     = "Pause"
-	stepInstruction = "Step one instruction"
-	stepScanline    = "Step one Scanline"
-	stepFrame       = "Step one Frame"
-	frameField      = "Run to Frame"
-	goButton        = "Go"
-	resetButton     = "Reset"
-	gridButton      = "Grid"
+	controlRun             = "Run"
+	controlPause           = "Pause"
+	controlStepInstruction = "Step one instruction"
+	controlStepScanline    = "Step one Scanline"
+	controlStepFrame       = "Step one Frame"
+	controlFrameField      = "Run to Frame"
+	controlGo              = "Go"
+	controlReset           = "Reset"
+	controlGrid            = "Grid"
 )
 
 func TestControlRowButtonsDriveRunControl(t *testing.T) {
@@ -70,11 +75,11 @@ func TestControlRowButtonsDriveRunControl(t *testing.T) {
 		button string
 		want   string // Status after the click
 	}{
-		{"Pause", false, pauseButton, "Paused by you."},
-		{"Run", true, runButton, "Running."},
-		{"Step one instruction", false, stepInstruction, "Paused after one instruction."},
-		{"Step one Scanline", false, stepScanline, "Paused after one Scanline."},
-		{"Step one Frame", false, stepFrame, "Paused after one Frame."},
+		{"Pause", false, controlPause, "Paused by you."},
+		{"Run", true, controlRun, "Running"},
+		{"Step one instruction", false, controlStepInstruction, "Paused after one instruction."},
+		{"Step one Scanline", false, controlStepScanline, "Paused after one Scanline."},
+		{"Step one Frame", false, controlStepFrame, "Paused after one Frame."},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,7 +101,7 @@ func TestControlRowButtonsDriveRunControl(t *testing.T) {
 func TestControlRowDisablesWhatCantWork(t *testing.T) {
 	// A control that can't work now can't be clicked, and its explanation
 	// says why (no false affordances).
-	all := []string{runButton, pauseButton, stepInstruction, stepScanline, stepFrame, frameField, goButton}
+	all := []string{controlRun, controlPause, controlStepInstruction, controlStepScanline, controlStepFrame, controlFrameField, controlGo}
 	tests := []struct {
 		name    string
 		program []byte
@@ -104,9 +109,9 @@ func TestControlRowDisablesWhatCantWork(t *testing.T) {
 		enabled []string
 	}{
 		{"running", loop, func(*debugger.RunControl, *nes.Console) {},
-			[]string{pauseButton, stepInstruction, stepScanline, stepFrame, frameField}},
+			[]string{controlPause, controlStepInstruction, controlStepScanline, controlStepFrame, controlFrameField}},
 		{"paused", loop, func(r *debugger.RunControl, _ *nes.Console) { r.Pause() },
-			[]string{runButton, stepInstruction, stepScanline, stepFrame, frameField}},
+			[]string{controlRun, controlStepInstruction, controlStepScanline, controlStepFrame, controlFrameField}},
 		{"stopped", unknownOpcode, func(r *debugger.RunControl, c *nes.Console) { r.RunFrame(c) }, nil},
 	}
 	for _, tc := range tests {
@@ -115,7 +120,7 @@ func TestControlRowDisablesWhatCantWork(t *testing.T) {
 			var d debugger.Debugger
 			tc.setup(&d.Run, console)
 
-			updateDebugger(t, &d, console, widget.Input{})
+			updateDebugger(&d, console, widget.Input{})
 
 			for _, name := range all {
 				r := bottomRegion(t, &d, name)
@@ -133,10 +138,8 @@ func TestControlRowDisablesWhatCantWork(t *testing.T) {
 
 func TestControlRowWithoutAROM(t *testing.T) {
 	var d debugger.Debugger
-	if err := d.Update(nil, trays, widget.Input{}); err != nil {
-		t.Fatalf("Update(nil) = %v, want nil", err)
-	}
-	for _, name := range []string{runButton, pauseButton, stepInstruction, frameField, goButton} {
+	d.Update(nil, trays, widget.Input{})
+	for _, name := range []string{controlRun, controlPause, controlStepInstruction, controlFrameField, controlGo} {
 		r := bottomRegion(t, &d, name)
 		if r.Click != nil {
 			t.Errorf("%s is clickable with no ROM loaded", name)
@@ -147,17 +150,17 @@ func TestControlRowWithoutAROM(t *testing.T) {
 	}
 }
 
-// typeIntoField clicks the Run to Frame field and types keys into it, one
+// typeIntoFrameField clicks the Run to Frame field and types keys into it, one
 // tick each: a string of characters, or "\b" for Backspace.
-func typeIntoField(t *testing.T, d *debugger.Debugger, c *nes.Console, keys ...string) {
+func typeIntoFrameField(t *testing.T, d *debugger.Debugger, c *nes.Console, keys ...string) {
 	t.Helper()
-	clickBottom(t, d, c, frameField)
+	clickBottom(t, d, c, controlFrameField)
 	for _, k := range keys {
 		in := widget.Input{Chars: []rune(k)}
 		if k == "\b" {
 			in = widget.Input{Backspace: true}
 		}
-		updateDebugger(t, d, c, in)
+		updateDebugger(d, c, in)
 	}
 }
 
@@ -168,11 +171,11 @@ func TestRunToFrameField(t *testing.T) {
 		submit func(t *testing.T, d *debugger.Debugger, c *nes.Console)
 		want   string
 	}{
-		{"Go runs to the Frame typed", []string{"12"}, clickGo, "Running to Frame 12."},
-		{"Enter in the field is Go", []string{"12"}, pressEnter, "Running to Frame 12."},
-		{"typed a key at a time", []string{"1", "2"}, clickGo, "Running to Frame 12."},
-		{"Backspace deletes the last digit", []string{"12", "\b"}, clickGo, "Running to Frame 1."},
-		{"only digits are typed", []string{"a1-2 "}, clickGo, "Running to Frame 12."},
+		{"Go runs to the Frame typed", []string{"12"}, clickControlRowGo, "Running to Frame 12"},
+		{"Enter in the field is Go", []string{"12"}, pressEnterInDebugger, "Running to Frame 12"},
+		{"typed a key at a time", []string{"1", "2"}, clickControlRowGo, "Running to Frame 12"},
+		{"Backspace deletes the last digit", []string{"12", "\b"}, clickControlRowGo, "Running to Frame 1"},
+		{"only digits are typed", []string{"a1-2 "}, clickControlRowGo, "Running to Frame 12"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,7 +183,7 @@ func TestRunToFrameField(t *testing.T) {
 			var d debugger.Debugger
 			d.Run.Pause()
 
-			typeIntoField(t, &d, console, tc.keys...)
+			typeIntoFrameField(t, &d, console, tc.keys...)
 			tc.submit(t, &d, console)
 
 			if got := d.Run.Status(console); got != tc.want {
@@ -190,16 +193,16 @@ func TestRunToFrameField(t *testing.T) {
 	}
 }
 
-// clickGo clicks Go.
-func clickGo(t *testing.T, d *debugger.Debugger, c *nes.Console) {
+// clickControlRowGo clicks Go.
+func clickControlRowGo(t *testing.T, d *debugger.Debugger, c *nes.Console) {
 	t.Helper()
-	clickBottom(t, d, c, goButton)
+	clickBottom(t, d, c, controlGo)
 }
 
-// pressEnter presses Enter, with whatever has focus.
-func pressEnter(t *testing.T, d *debugger.Debugger, c *nes.Console) {
+// pressEnterInDebugger presses Enter, with whatever has focus.
+func pressEnterInDebugger(t *testing.T, d *debugger.Debugger, c *nes.Console) {
 	t.Helper()
-	updateDebugger(t, d, c, widget.Input{Enter: true})
+	updateDebugger(d, c, widget.Input{Enter: true})
 }
 
 func TestGoIsDisabledUntilAFrameAheadIsTyped(t *testing.T) {
@@ -219,9 +222,9 @@ func TestGoIsDisabledUntilAFrameAheadIsTyped(t *testing.T) {
 			var d debugger.Debugger
 			d.Run.Pause()
 
-			typeIntoField(t, &d, console, tc.keys...)
+			typeIntoFrameField(t, &d, console, tc.keys...)
 
-			if got := bottomRegion(t, &d, goButton).Click != nil; got != tc.enabled {
+			if got := bottomRegion(t, &d, controlGo).Click != nil; got != tc.enabled {
 				t.Errorf("Go clickable = %t, want %t", got, tc.enabled)
 			}
 		})
@@ -232,11 +235,11 @@ func TestTypingWithoutTheFieldFocusedDoesNothing(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
 	d.Run.Pause()
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
-	updateDebugger(t, &d, console, widget.Input{Chars: []rune("5")})
+	updateDebugger(&d, console, widget.Input{Chars: []rune("5")})
 
-	if bottomRegion(t, &d, goButton).Click != nil {
+	if bottomRegion(t, &d, controlGo).Click != nil {
 		t.Errorf("Go is clickable after typing with the field unfocused, want nothing typed")
 	}
 }
@@ -247,22 +250,22 @@ func TestEnterRunsWhenPaused(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
 	d.Run.Pause()
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
-	updateDebugger(t, &d, console, widget.Input{Enter: true})
+	updateDebugger(&d, console, widget.Input{Enter: true})
 
 	if got := d.Run.State(); got != debugger.Running {
 		t.Errorf("State() = %v, want Running", got)
 	}
 }
 
-// tabTo presses Tab until the focused control's explanation starts with
+// tabToControl presses Tab until the focused control's explanation starts with
 // name, failing the test if a lap of every control never gets there.
-func tabTo(t *testing.T, d *debugger.Debugger, c *nes.Console, name string) {
+func tabToControl(t *testing.T, d *debugger.Debugger, c *nes.Console, name string) {
 	t.Helper()
-	updateDebugger(t, d, c, widget.Input{})
+	updateDebugger(d, c, widget.Input{})
 	for range debugger.FocusOrder(d) {
-		updateDebugger(t, d, c, widget.Input{Tab: true})
+		updateDebugger(d, c, widget.Input{Tab: true})
 		if r, ok := debugger.Focused(d); ok && strings.HasPrefix(r.Explain.First, name) {
 			return
 		}
@@ -274,8 +277,8 @@ func TestEnterPressesTheFocusedControl(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
 
-	tabTo(t, &d, console, pauseButton)
-	updateDebugger(t, &d, console, widget.Input{Enter: true})
+	tabToControl(t, &d, console, controlPause)
+	updateDebugger(&d, console, widget.Input{Enter: true})
 
 	if got := d.Run.Status(console); got != "Paused by you." {
 		t.Errorf("Status() = %q, want %q", got, "Paused by you.")
@@ -287,7 +290,7 @@ func TestFocusCrossesEveryTrayInReadingOrder(t *testing.T) {
 	// tray: left to right, as the trays sit.
 	console := newConsole(t, loop)
 	var d debugger.Debugger
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	order := debugger.FocusOrder(&d)
 	firstOf := func(prefix string) int {
@@ -300,8 +303,8 @@ func TestFocusCrossesEveryTrayInReadingOrder(t *testing.T) {
 		return 0
 	}
 	gutter := firstOf("Breakpoint gutter")
-	pause := firstOf(pauseButton)
-	grid := firstOf(gridButton)
+	pause := firstOf(controlPause)
+	grid := firstOf(controlGrid)
 	sprite := firstOf("Sprite #")
 	if gutter != 0 || !(gutter < pause && pause < grid && grid < sprite) {
 		t.Errorf("order: gutter %d, Pause %d, Grid %d, first sprite %d; want them in that order, gutter first",
@@ -319,21 +322,24 @@ func TestBottomTrayExplainsInTheSideTrays(t *testing.T) {
 		name     string
 		region   string
 		explains func(*debugger.Debugger) (widget.Explanation, bool)
+		want     string // the explanation's first sentence
 	}{
-		{"a run control, in the CPU tray", pauseButton, debugger.CPUTrayExplains},
-		{"video memory, in the PPU tray", "Nametables", debugger.PPUTrayExplains},
+		{"a run control, in the CPU tray", controlPause, debugger.CPUTrayExplains,
+			"Pause, F5: stop before the next Frame."},
+		{"video memory, in the PPU tray", "Nametables", debugger.PPUTrayExplains,
+			"Nametables, $2000-$2FFF, at half size: the background's four screens."},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			console := newConsole(t, loop)
 			var d debugger.Debugger
-			updateDebugger(t, &d, console, widget.Input{})
+			updateDebugger(&d, console, widget.Input{})
 			r := bottomRegion(t, &d, tc.region)
 
-			updateDebugger(t, &d, console, widget.Input{Cursor: regionCentre(r.Rect)})
+			updateDebugger(&d, console, widget.Input{Cursor: regionCentre(r.Rect)})
 
-			if got, _ := tc.explains(&d); got != r.Explain {
-				t.Errorf("explain line shows %q, want %q", got.First, r.Explain.First)
+			if got, _ := tc.explains(&d); got.First != tc.want {
+				t.Errorf("explain line shows %q, want %q", got.First, tc.want)
 			}
 		})
 	}
@@ -360,7 +366,7 @@ func TestGridButtonCyclesTheGrid(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
 
-	clickBottom(t, &d, console, gridButton)
+	clickBottom(t, &d, console, controlGrid)
 
 	if d.Grid != debugger.GridTiles {
 		t.Errorf("Grid = %v, want tiles", d.Grid)
@@ -370,13 +376,13 @@ func TestGridButtonCyclesTheGrid(t *testing.T) {
 func TestResetButtonRecoversFromAStop(t *testing.T) {
 	console := newConsole(t, unknownOpcode)
 	var d debugger.Debugger
-	updateDebugger(t, &d, console, widget.Input{})
-	if hasBottomRegion(&d, resetButton) {
+	updateDebugger(&d, console, widget.Input{})
+	if hasBottomRegion(&d, controlReset) {
 		t.Fatalf("Reset shows while running, want it only once stopped")
 	}
 	d.Run.RunFrame(console)
 
-	clickBottom(t, &d, console, resetButton)
+	clickBottom(t, &d, console, controlReset)
 
 	if got := d.Run.State(); got != debugger.Paused {
 		t.Errorf("State() = %v, want Paused", got)
@@ -388,10 +394,30 @@ func TestBottomTrayMessageIsTheStatus(t *testing.T) {
 	var d debugger.Debugger
 	d.Run.RunFrame(console)
 
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	got := strings.Join(debugger.BottomTrayMessage(&d), " ")
-	if want := d.Run.Status(console); got != want {
-		t.Errorf("message = %q, want the status %q", got, want)
+	want := "Stopped: unknown opcode $02 at $8001. This emulator runs official 6502 opcodes only."
+	if got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+}
+
+func TestFocusStaysOnRunOnceItRuns(t *testing.T) {
+	// Run turns itself off when pressed, but keeps focus: a second Enter
+	// presses nothing, rather than the Pause beside it.
+	console := newConsole(t, loop)
+	var d debugger.Debugger
+	d.Run.Pause()
+
+	tabToControl(t, &d, console, controlRun)
+	pressEnterInDebugger(t, &d, console)
+	pressEnterInDebugger(t, &d, console)
+
+	if got := d.Run.State(); got != debugger.Running {
+		t.Errorf("State() = %v, want Running", got)
+	}
+	if r, ok := debugger.Focused(&d); !ok || !bottomRegionNamed(r, controlRun) {
+		t.Errorf("Focused() = %q, %t, want Run", r.Explain.First, ok)
 	}
 }

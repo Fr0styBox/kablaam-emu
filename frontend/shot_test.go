@@ -101,7 +101,8 @@ func TestShotPressesTabBeforeItsCapture(t *testing.T) {
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Tabs: tabs, Out: &out}
 
-	shotTick(t, s, traySlideTicks+5)
+	// The trays are open, and only the first few presses made.
+	shotTick(t, s, traySlideTicks+1)
 	if s.Ready() {
 		t.Errorf("Ready() with Tab presses still to come = true, want false")
 	}

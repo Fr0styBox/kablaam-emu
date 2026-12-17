@@ -43,7 +43,7 @@ var (
 func TestPPUTrayExplainsItsFields(t *testing.T) {
 	console := newConsole(t, loop)
 	var d debugger.Debugger
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	for _, e := range []widget.Explanation{
 		{First: "PPU: the 2C02, which draws the picture, on channel 2.", Second: "Cyan marks anything that comes from the PPU."},
@@ -64,7 +64,7 @@ func TestPPUTrayExplainsItsFields(t *testing.T) {
 
 	// Hovering explains it in the PPU tray's own line; the CPU tray's still
 	// shows its hint.
-	updateDebugger(t, &d, console, widget.Input{Cursor: regionCentre(regionExplaining(t, debugger.PPUTrayRegions(&d), explainCtrl))})
+	updateDebugger(&d, console, widget.Input{Cursor: regionCentre(regionExplaining(t, debugger.PPUTrayRegions(&d), explainCtrl))})
 	if got, pinned := debugger.PPUTrayExplains(&d); got != explainCtrl || pinned {
 		t.Errorf("hovering PPUCTRL: the PPU tray explains %q, pinned %t; want %q, false", got.First, pinned, explainCtrl.First)
 	}
@@ -81,10 +81,10 @@ func TestPPUTrayFlashesWhatAStepChanged(t *testing.T) {
 	console.PPU.W = true // after a first $2005 write
 	var d debugger.Debugger
 	d.Run.Pause()
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	d.Run.StepInstruction(console)
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	if console.PPU.W {
 		t.Fatalf("W = 1 after LDA $2002, want 0")
@@ -113,10 +113,10 @@ func TestPPUTrayDoesNotFlashWhileRunning(t *testing.T) {
 	console := newConsole(t, readStatus)
 	console.PPU.W = true
 	var d debugger.Debugger
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	d.Run.RunFrame(console)
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	if console.PPU.W {
 		t.Fatalf("W = 1 after a Frame of LDA $2002, want 0")
@@ -130,7 +130,7 @@ func TestPPUTraySpriteClickSelects(t *testing.T) {
 	console := newConsole(t, loop)
 	copy(console.PPU.OAM[12*4:], []byte{120, 0x3A, 0x01, 88}) // sprite 12: Y, tile, attributes, X
 	var d debugger.Debugger
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	// Sprite 0 starts selected. Power-on leaves OAM zero.
 	sprite0 := widget.Explanation{First: "Sprite #0: Y 0, X 0, tile $00.", Second: "Its details are below."}
@@ -138,7 +138,7 @@ func TestPPUTraySpriteClickSelects(t *testing.T) {
 	regionExplaining(t, debugger.PPUTrayRegions(&d), sprite0)
 	at := regionCentre(regionExplaining(t, debugger.PPUTrayRegions(&d), sprite12))
 
-	updateDebugger(t, &d, console, widget.Input{Cursor: at, Click: true})
+	updateDebugger(&d, console, widget.Input{Cursor: at, Click: true})
 
 	sprite0.Second = "Click to show its details below."
 	sprite12.Second = "Its details are below."
@@ -155,7 +155,7 @@ func TestPPUTrayExplainsEachSwatch(t *testing.T) {
 	console.PPU.Palette[0x05] = 0x16
 	console.PPU.Palette[0x1F] = 0x30
 	var d debugger.Debugger
-	updateDebugger(t, &d, console, widget.Input{})
+	updateDebugger(&d, console, widget.Input{})
 
 	// A colour 0 is drawn only as the backdrop: a background palette's
 	// own is never drawn, and a sprite palette's shares a background

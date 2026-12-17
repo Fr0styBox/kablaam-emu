@@ -89,7 +89,7 @@ func BottomTrayMessage(d *Debugger) []string {
 func FocusOrder(d *Debugger) widget.Regions {
 	var order widget.Regions
 	for _, r := range d.focusOrder() {
-		if r.Click != nil {
+		if r.Click != nil || r.Disabled {
 			order = append(order, r)
 		}
 	}

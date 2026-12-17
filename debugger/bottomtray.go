@@ -26,10 +26,10 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes"
 )
 
-// The bottom tray's sizes, in window pixels. The tray keeps the height it
-// had before its rebuild, so the window still fits a 1080p screen: the
-// control row is a little shorter than the design's 32 px with padding
-// under the views (docs/design/ui.md, 2, Layout).
+// The bottom tray's sizes, in window pixels. The control row is the
+// design's 32 px (docs/design/ui.md, 2, Layout), but the padding under the
+// views is 2 px, not 8, so the tray keeps the height it had before its
+// rebuild and the window still fits a 1080p screen.
 const (
 	controlRowHeight = 32 // the control row, the rule under it, and a gap
 	controlTop       = 3  // the control row's buttons, from the tray's top
@@ -41,13 +41,13 @@ const (
 	groupGap        = widget.PanelGap // between groups of controls
 	fieldDigits     = 7               // the most the Run to Frame field takes
 
-	pickerRowY     = PatternTableSize + captionLine + 8 // the palette picker's first row, below the pattern tables' top
-	pickerRow      = 20                                 // a picker row's height
-	pickerLabel    = 4 * widget.Unit                    // the picker row's name, before its palettes
-	pickerSwatch   = 12                                 // from one swatch to the next in a group
-	pickerGroupGap = 10                                 // between groups
-	pickerInset    = 2                                  // between a group's outline and its swatches
-	messageGap     = 4                                  // between the message and the Reset button
+	pickerRowY     = PatternTableSize + captionLine + widget.Unit // the palette picker's first row, below the pattern tables' top
+	pickerRow      = 2 * widget.Unit                              // a picker row's height
+	pickerLabel    = 4 * widget.Unit                              // the picker row's name, before its palettes
+	pickerSwatch   = 12                                           // from one swatch to the next in a group
+	pickerGroupGap = widget.Unit                                  // between groups
+	pickerInset    = 2                                            // between a group's outline and its swatches
+	messageGap     = widget.Unit                                  // between the message and the Reset button
 )
 
 // patternPalettes names the palettes the pattern tables can be drawn in,
@@ -94,6 +94,17 @@ func (b button) state() widget.ButtonState {
 	return widget.ButtonNormal
 }
 
+// textField is the Run to Frame field: where it is, what is typed in it,
+// whether it has keyboard focus, which shows its caret, and its
+// explanation and click, which is nil when it can't be typed in now.
+type textField struct {
+	rect    image.Rectangle
+	text    string
+	focused bool
+	explain widget.Explanation
+	click   func()
+}
+
 // textAt is a line of text and where it goes.
 type textAt struct {
 	at   image.Point
@@ -105,14 +116,11 @@ type bottomLayout struct {
 	tray  image.Rectangle
 	noROM bool
 
-	controls     []button // the control row's buttons, in order
-	labels       []textAt // the control row's names for its groups
-	field        image.Rectangle
-	fieldText    string
-	fieldFocused bool
-	fieldExplain widget.Explanation
-	fieldClick   func()
-	tab          image.Rectangle
+	controls []button // the control row's buttons before the field, in order
+	labels   []textAt // the control row's names for its groups
+	field    textField
+	goButton button // after the field
+	tab      image.Rectangle
 
 	nametables    image.Rectangle
 	patterns      [2]image.Rectangle
@@ -131,12 +139,11 @@ type bottomLayout struct {
 }
 
 // update lays the tray out in tray from console's state, which may be nil
-// (no ROM loaded), and draws its views. fieldFocused says whether the Run
-// to Frame field has keyboard focus, for its caret. grid is the grid
-// overlay the caption's [#] cycles, and scale the picture's, which the
-// caption names.
-func (b *bottomTray) update(console *nes.Console, run *RunControl, grid *Grid, tray image.Rectangle, scale int, fieldFocused bool) {
-	l := bottomLayout{tray: tray, noROM: console == nil, picked: b.pal, fieldFocused: fieldFocused, fieldText: b.frame}
+// (no ROM loaded), and draws its views. grid is the grid overlay the
+// caption's [#] cycles, and scale the picture's, which the caption names.
+// The field's focus is left for the Debugger to set, once it knows.
+func (b *bottomTray) update(console *nes.Console, run *RunControl, grid *Grid, tray image.Rectangle, scale int) {
+	l := bottomLayout{tray: tray, noROM: console == nil, picked: b.pal}
 	b.layoutControls(&l, console, run)
 	b.layoutViews(&l, console)
 	b.layoutColumn(&l, console, run, grid, scale)
@@ -167,37 +174,39 @@ func (b *bottomTray) edit(console *nes.Console, run *RunControl, in widget.Input
 	return true
 }
 
-// blocked is why no run control can work now: there is no ROM, or
-// emulation stopped. It is "" when they can.
-func blocked(console *nes.Console, run *RunControl) string {
+// block is why a control can't work now, and what would let it, if
+// anything does.
+type block struct {
+	why, fix string
+}
+
+// blocked reports what stops every run control working now, if anything
+// does: there is no ROM, or emulation stopped.
+func blocked(console *nes.Console, run *RunControl) (block, bool) {
 	switch {
 	case console == nil:
-		return "no ROM loaded"
+		return block{why: "no ROM loaded"}, true
 	case run.State() == Stopped:
-		return "emulation stopped"
+		return block{why: "emulation stopped", fix: "Reset to run again."}, true
 	}
-	return ""
+	return block{}, false
 }
 
 // unavailable is the explanation for a control named name that can't work
-// now, because of why.
-func unavailable(name, why string) widget.Explanation {
-	e := widget.Explanation{First: name + ": " + why + "."}
-	if why == "emulation stopped" {
-		e.Second = "Reset to run again."
-	}
-	return e
+// now, because of b.
+func unavailable(name string, b block) widget.Explanation {
+	return widget.Explanation{First: name + ": " + b.why + ".", Second: b.fix}
 }
 
 // runControl is a run control's explanation and action: e and action when
 // it can work, which it can if nothing blocks the run controls and ok;
 // otherwise why it can't, which is notOK if nothing else.
 func runControl(console *nes.Console, run *RunControl, name string, e widget.Explanation, ok bool, notOK string, action func()) (widget.Explanation, func()) {
-	if why := blocked(console, run); why != "" {
-		return unavailable(name, why), nil
+	if b, stopped := blocked(console, run); stopped {
+		return unavailable(name, b), nil
 	}
 	if !ok {
-		return unavailable(name, notOK), nil
+		return unavailable(name, block{why: notOK}), nil
 	}
 	return e, action
 }
@@ -205,15 +214,15 @@ func runControl(console *nes.Console, run *RunControl, name string, e widget.Exp
 // goControl is Go's explanation and action for the field's text: it runs
 // to the Frame typed, if that Frame is still ahead.
 func goControl(console *nes.Console, run *RunControl, text string) (widget.Explanation, func()) {
-	if why := blocked(console, run); why != "" {
-		return unavailable("Go", why), nil
+	if b, stopped := blocked(console, run); stopped {
+		return unavailable("Go", b), nil
 	}
 	if text == "" {
-		return unavailable("Go", "type a Frame number first"), nil
+		return unavailable("Go", block{why: "type a Frame number first"}), nil
 	}
 	n, err := strconv.ParseUint(text, 10, 64)
 	if err != nil || n <= console.PPU.Frame {
-		return unavailable("Go", fmt.Sprintf("Frame %s has started already", text)), nil
+		return unavailable("Go", block{why: fmt.Sprintf("Frame %s has started already", text)}), nil
 	}
 	e := widget.Explanation{First: fmt.Sprintf("Go: run until Frame %d starts, then pause.", n), Second: "Enter in the field does the same."}
 	return e, func() { run.RunToFrame(console, n) }
@@ -257,11 +266,14 @@ func (b *bottomTray) layoutControls(l *bottomLayout, console *nes.Console, run *
 
 	name("Run to Frame")
 	w := widget.FieldWidth(strings.Repeat("0", fieldDigits))
-	l.field = image.Rect(x, y, x+w, y+lineHeight)
-	l.fieldExplain, l.fieldClick = runControl(console, run, "Run to Frame", explainFrameField, true, "", func() {})
+	l.field = textField{rect: image.Rect(x, y, x+w, y+lineHeight), text: b.frame}
+	// The field's click does nothing itself: a click gives it focus, which
+	// is what it is for.
+	l.field.explain, l.field.click = runControl(console, run, "Run to Frame", explainFrameField, true, "", func() {})
 	x += w + controlGap
 	e, click = goControl(console, run, b.frame)
-	add(widget.NoIcon, "Go", e, click)
+	w = widget.ButtonWidth(widget.NoIcon, "Go")
+	l.goButton = button{image.Rect(x, y, x+w, y+lineHeight), widget.NoIcon, "Go", e, click}
 
 	tabW := widget.ButtonWidth(widget.NoIcon, "Video memory") + widget.SpineWidth
 	right := l.tray.Max.X - widget.Unit
@@ -362,12 +374,20 @@ func (b *bottomTray) regions() {
 		rs.Add(r, e, click)
 		order.Add(r, e, click)
 	}
-	last := len(l.controls) - 1 // Go, which follows the field
-	for _, c := range l.controls[:last] {
-		add(&run, c.rect, c.explain, c.click)
+	// A control that can't work now still takes keyboard focus.
+	addControl := func(rs *widget.Regions, r image.Rectangle, e widget.Explanation, click func()) {
+		if click != nil {
+			add(rs, r, e, click)
+			return
+		}
+		rs.AddDisabled(r, e)
+		order.AddDisabled(r, e)
 	}
-	add(&run, l.field, l.fieldExplain, l.fieldClick)
-	add(&run, l.controls[last].rect, l.controls[last].explain, l.controls[last].click)
+	for _, c := range l.controls {
+		addControl(&run, c.rect, c.explain, c.click)
+	}
+	addControl(&run, l.field.rect, l.field.explain, l.field.click)
+	addControl(&run, l.goButton.rect, l.goButton.explain, l.goButton.click)
 
 	add(&video, l.tab, explainVideoMemory, nil)
 	if !l.noROM {
@@ -454,7 +474,8 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 	for _, t := range l.labels {
 		widget.Text(screen, t.text, widget.Label, float64(t.at.X), float64(t.at.Y), widget.Dim)
 	}
-	widget.TextField(screen, l.field, l.fieldText, l.fieldFocused)
+	widget.Button(screen, l.goButton.rect, l.goButton.icon, l.goButton.label, l.goButton.state())
+	widget.TextField(screen, l.field.rect, l.field.text, l.field.focused)
 	// The one tab is selected: filled silk, with its channel's spine.
 	widget.Button(screen, l.tab, widget.NoIcon, "", widget.ButtonSelected)
 	widget.Fill(screen, image.Rect(l.tab.Min.X+widget.Radius, l.tab.Min.Y, l.tab.Min.X+widget.Radius+widget.SpineWidth, l.tab.Max.Y), widget.Ch2)
@@ -497,10 +518,12 @@ func (b *bottomTray) drawViews(screen *ebiten.Image) {
 	for pal, g := range l.groups {
 		for i, c := range l.groupColors[pal] {
 			x := g.Min.X + pickerInset + i*pickerSwatch
-			widget.Fill(screen, image.Rect(x, g.Min.Y+2*pickerInset, x+pickerSwatch-1, g.Max.Y-2*pickerInset), c)
+			widget.Fill(screen, image.Rect(x, g.Min.Y+pickerInset, x+pickerSwatch-1, g.Max.Y-pickerInset), c)
 		}
+		// The picked palette is the control's state, so it is marked in
+		// silk, as a selected control is: channel colours never show state.
 		if pal == l.picked {
-			widget.Outline(screen, g, widget.Ch2)
+			widget.Outline(screen, g, widget.Silk)
 		}
 	}
 }
