@@ -74,7 +74,7 @@ Controller ports ($4016/$4017), with an unconnected port and the unused D1 line 
 
 - **Gates**: the Super Mario Bros. route.
 - **Landmarks**: AccuracyCoin scorecard (it needs controller input).
-- **Tooling**: Frontend input (its video arrives in milestone 4), record mode, Replay files, `TestGames`; report-only judge.
+- **Tooling**: Frontend input (its video arrives in milestone 4), record mode, Replay files, `TestGames`; report-only judge, with AccuracyCoin committed and the `Press` input-script type it needs (shared with Replays). Added at the milestone 7 kickoff: Replay playback in the Frontend, which milestone 8's Gate plays back by ear; and the Debugger's Input tab (`docs/design/ui.md`, 4.8), with each port's buttons, the strobe and the next read, and the Replay transport, so the widgets milestone 6 rebuilt get their input panel built once.
 
 ## 8. APU sound
 
@@ -148,3 +148,6 @@ Behaviour no milestone builds, because no Gate or Target game needs it and no te
 - **APU open bus**: `$4015` bit 5 and reads of the write-only APU registers. No Target game relies on it and no Gate checks it. Bring it in when a Gate ROM checks it. Left out at the milestone 6 kickoff.
 - **Cycle-exact interrupt polling**: NMI hijacking BRK or an IRQ mid-sequence, IRQ timing around OAM DMA, and the taken branch that delays an IRQ (cpu_interrupts_v2 2–5). ADR 0002 checks interrupts between instructions only; these stay Landmarks. Bring them in with a cycle-exact CPU. Left out at the milestone 6 kickoff.
 - **Unofficial opcode timing**: instr_timing 1 times the unofficial opcodes, which the CPU doesn't run. It stays a Landmark. Left out at the milestone 6 kickoff.
+- **Controller open bus**: reads of `$4016` and `$4017` return 0 in bits 1-7; on hardware the upper bits come from open bus (usually `$40`). The AccuracyCoin scorecard may count it, but it is a Landmark, and no Target game relies on it. Bring it in when a Gate ROM or Target game needs it. Left out at the milestone 7 kickoff.
+- **Controller reads during DMC DMA**: on hardware a DMC fetch that lands on a `$4016` read clocks the shift register an extra time and drops a bit. DMC DMA arrives in milestone 8, and no Gate checks this. Bring it in when a Target game is seen to misread its input. Left out at the milestone 7 kickoff.
+- **Other port devices**: a second controller, the Zapper, the Four Score and Famicom expansion devices. The routes are one-player, so port 2 reads as unconnected. NES Radar (*After the Destination*) brings the first port device. Left out at the milestone 7 kickoff.
