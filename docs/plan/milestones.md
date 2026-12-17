@@ -64,8 +64,8 @@ Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority 
 
 Frame counter and frame IRQ, length counters, $4015 and $4017. No sound yet.
 
-- **Gates**: apu_test 1, 2, 3, 5; apu_reset; cpu_interrupts_v2 1-cli_latency (the CPU side is built in milestone 1; this is its first test with a real IRQ source); instr_timing 2-branch_timing.
-- **Landmarks**: apu_test 4 and 6 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack), 4 (IRQ timing during DMA) and 5 (branch-delayed IRQ), all cycle-exact polling, see ADR 0002; instr_timing 1 (times unofficial opcodes).
+- **Gates**: apu_test 1, 2, 3, 5, and 6 (planned as a Landmark, a Gate since it passed when added); apu_reset, except works_immediately, which reads the DMC's `$4015` bits and moved to milestone 8 (#191); cpu_interrupts_v2 1-cli_latency (the CPU side is built in milestone 1; this is its first test with a real IRQ source); instr_timing 2-branch_timing.
+- **Landmarks**: apu_test 4 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack), 4 (IRQ timing during DMA) and 5 (branch-delayed IRQ), all cycle-exact polling, see ADR 0002; instr_timing 1 (times unofficial opcodes).
 - **Tooling**: the APU ROMs' manifest entries; `cmd/kablaam`'s `-shot` flags for Debugger state and cropping (#186), which the agents checking the rebuild's drawing use (both added at the milestone 6 kickoff); the Debugger's panels rebuilt on custom widgets (ADR 0007, *UI substrate*; `docs/design/ui.md`), with the explain line, keyboard focus and text fields, and debugui removed. The rebuild is here because no Gate needs it, and so milestone 7's input panel and milestone 8's audio panel are built once (added at the milestone 5 kickoff). It covers the Debugger view of 4.8, 4.9 and 4.11; the Console view and TV (4.2–4.6), the case-open transition (4.7), the halted-at-power-on prompt (4.10) and tray collapse and the full-width switch (4.12) are not scheduled.
 
 ## 7. Super Mario Bros.
@@ -80,7 +80,7 @@ Controller ports ($4016/$4017), with an unconnected port and the unused D1 line 
 
 Pulse, triangle, noise and DMC channels, DMC DMA (ADR 0002), mixing, sample output.
 
-- **Gates**: apu_test 7-dmc_basics, 8-dmc_rates; the Super Mario Bros. Replay played back in the Frontend and judged by ear.
+- **Gates**: apu_test 7-dmc_basics, 8-dmc_rates; apu_reset works_immediately (moved from milestone 6: it expects `$4015` to read `$1F` then `$8F`, and bits 4 and 7 come from the DMC); the Super Mario Bros. Replay played back in the Frontend and judged by ear.
 - **Tooling**: Frontend audio: output filters, resampling, ring buffer and rate control (ADR 0006). The Core's side is its per-Frame batch of raw mixer levels.
 
 From here on, every game route is recorded with sound.
@@ -143,7 +143,7 @@ Behaviour no milestone builds, because no Gate or Target game needs it and no te
 - **OAMADDR during rendering**: hardware resets it to 0 on Dots 257–320 of each rendering Scanline, and a Frame that starts rendering with OAMADDR at 8 or more copies part of OAM over its first 8 bytes. The Target games write `$2003` before each OAM DMA. Bring it in when a Target game or a Gate ROM is seen to need it. Left out at the milestone 5 kickoff.
 - **`$2004` reads during rendering**: they return what evaluation is reading, and `$FF` while it clears secondary OAM. No Target game reads them. Bring it in when a Gate ROM checks it. Left out at the milestone 5 kickoff.
 - **OAM decay**: OAM is DRAM and fades when rendering stays off for a while. Games refresh it with OAM DMA every Frame. Bring it in when a Gate ROM checks it. Left out at the milestone 5 kickoff.
-- **APU clock jitter**: a `$4017` write takes effect 3 or 4 cycles later depending on CPU cycle parity, and the frame IRQ flag's exact cycle follows from it. apu_test 4-jitter and 6-irq_flag_timing check it and stay Landmarks; under ADR 0002 a write lands up to an instruction early anyway. Bring it in when one of those ROMs is promoted. Left out at the milestone 6 kickoff.
+- **APU clock jitter**: a `$4017` write takes effect 3 or 4 cycles later depending on CPU cycle parity, and the frame IRQ flag's exact cycle follows from it. apu_test 4-jitter checks it and stays a Landmark (6-irq_flag_timing passes without it and is a Gate); under ADR 0002 a write lands up to an instruction early anyway. Bring it in when 4-jitter is promoted. Left out at the milestone 6 kickoff.
 - **Length counter races**: a length reload or halt change on the same cycle the counter is clocked. No Gate ROM checks it. Bring it in when one that does is promoted to a Gate. Left out at the milestone 6 kickoff.
 - **APU open bus**: `$4015` bit 5 and reads of the write-only APU registers. No Target game relies on it and no Gate checks it. Bring it in when a Gate ROM checks it. Left out at the milestone 6 kickoff.
 - **Cycle-exact interrupt polling**: NMI hijacking BRK or an IRQ mid-sequence, IRQ timing around OAM DMA, and the taken branch that delays an IRQ (cpu_interrupts_v2 2–5). ADR 0002 checks interrupts between instructions only; these stay Landmarks. Bring them in with a cycle-exact CPU. Left out at the milestone 6 kickoff.
