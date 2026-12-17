@@ -1161,6 +1161,18 @@ func TestPeek(t *testing.T) {
 			want: 0x00,
 		},
 		{
+			// A $4016 read through the bus returns D0, 1 here, and shifts
+			// port 1's register to $D4. Peek must do neither: the Console is
+			// checked unchanged, and the cartridge holds $FF at $4016.
+			name: "returns 0 for $4016 and leaves the shift register unchanged",
+			start: nes.Console{Controllers: [2]nes.Controller{
+				{Connected: true, Buttons: nes.ButtonA | nes.ButtonStart | nes.ButtonDown | nes.ButtonRight, Shift: 0xA9},
+			}},
+			cart: map[uint16]uint8{0x4016: 0xFF},
+			addr: 0x4016,
+			want: 0x00,
+		},
+		{
 			// Every row checks that the Console is unchanged; this one starts
 			// from non-zero registers, RAM and Cycles, so a Peek that resets
 			// or steps anything shows up.
@@ -1214,10 +1226,11 @@ func TestNew(t *testing.T) {
 			name: "runs the reset sequence: PC from the reset vector, SP $FD, P $24, Cycles 7, PPU at Scanline 0 Dot 21, RAM zeroed",
 			cart: map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
 			want: nes.Console{
-				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
-				Cycles: 7,
-				PPU:    ppu.PPU{Dot: 21, Dots: 21},
-				APU:    apu.APU{FrameCycle: 6},
+				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles:      7,
+				PPU:         ppu.PPU{Dot: 21, Dots: 21},
+				APU:         apu.APU{FrameCycle: 6},
+				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
 		{
@@ -1230,10 +1243,11 @@ func TestNew(t *testing.T) {
 			name: "powers on the APU 9 cycles before the first instruction",
 			cart: map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
 			want: nes.Console{
-				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
-				Cycles: 7,
-				PPU:    ppu.PPU{Dot: 21, Dots: 21},
-				APU:    apu.APU{FrameCycle: 6},
+				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles:      7,
+				PPU:         ppu.PPU{Dot: 21, Dots: 21},
+				APU:         apu.APU{FrameCycle: 6},
+				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
 		{
@@ -1244,11 +1258,27 @@ func TestNew(t *testing.T) {
 			cart:    map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
 			program: []uint8{0xE6, 0x05}, // INC $05
 			want: nes.Console{
-				CPU:    cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8125},
-				RAM:    [0x800]uint8{0x0005: 0x01},
-				Cycles: 7 + 5,
-				PPU:    ppu.PPU{Dot: 36, Dots: 36},
-				APU:    apu.APU{FrameCycle: 11},
+				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8125},
+				RAM:         [0x800]uint8{0x0005: 0x01},
+				Cycles:      7 + 5,
+				PPU:         ppu.PPU{Dot: 36, Dots: 36},
+				APU:         apu.APU{FrameCycle: 11},
+				Controllers: [2]nes.Controller{{Connected: true}},
+			},
+		},
+		{
+			// Port 1 has a controller plugged in at power-on, and port 2 is
+			// empty, as on the routes. A zero Console has both empty, so a New
+			// that connects nothing leaves every read of $4016 at 0, and one
+			// that connects both lets $4017 read port 2.
+			name: "connects port 1 only",
+			cart: map[uint16]uint8{0xFFFC: 0x23, 0xFFFD: 0x81},
+			want: nes.Console{
+				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles:      7,
+				PPU:         ppu.PPU{Dot: 21, Dots: 21},
+				APU:         apu.APU{FrameCycle: 6},
+				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
 	}
@@ -1297,10 +1327,11 @@ func TestConsoleReset(t *testing.T) {
 				c.Cycles = 1000
 			},
 			want: nes.Console{
-				CPU:    cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
-				Cycles: 1007,
-				PPU:    ppu.PPU{Dot: 42, Dots: 42},
-				APU:    apu.APU{FrameCycle: 6},
+				CPU:         cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles:      1007,
+				PPU:         ppu.PPU{Dot: 42, Dots: 42},
+				APU:         apu.APU{FrameCycle: 6},
+				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
 		{
@@ -1316,11 +1347,12 @@ func TestConsoleReset(t *testing.T) {
 				c.RAM[0x0005] = 0x42
 			},
 			want: nes.Console{
-				CPU:    cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
-				RAM:    [0x800]uint8{0x0005: 0x42},
-				Cycles: 7 + 7,
-				PPU:    ppu.PPU{Dot: 42, Dots: 42},
-				APU:    apu.APU{FrameCycle: 6},
+				CPU:         cpu.CPU{A: 0x11, X: 0x22, Y: 0x33, SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				RAM:         [0x800]uint8{0x0005: 0x42},
+				Cycles:      7 + 7,
+				PPU:         ppu.PPU{Dot: 42, Dots: 42},
+				APU:         apu.APU{FrameCycle: 6},
+				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
 		{
@@ -1350,6 +1382,7 @@ func TestConsoleReset(t *testing.T) {
 					FrameCycle:   6,
 					Pulse1Length: apu.LengthCounter{Halt: true},
 				},
+				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
 		{
@@ -1363,10 +1396,11 @@ func TestConsoleReset(t *testing.T) {
 				c.APU.FrameIRQ = true
 			},
 			want: nes.Console{
-				CPU:    cpu.CPU{SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
-				Cycles: 7 + 7,
-				PPU:    ppu.PPU{Dot: 42, Dots: 42},
-				APU:    apu.APU{FrameCycle: 6},
+				CPU:         cpu.CPU{SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
+				Cycles:      7 + 7,
+				PPU:         ppu.PPU{Dot: 42, Dots: 42},
+				APU:         apu.APU{FrameCycle: 6},
+				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
 	}

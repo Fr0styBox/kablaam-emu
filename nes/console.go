@@ -41,11 +41,13 @@ const (
 // a connected Console still reads and writes the original's RAM until the
 // copy is connected itself.
 type Console struct {
-	CPU    cpu.CPU
-	PPU    ppu.PPU
-	APU    apu.APU
-	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
-	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
+	CPU              cpu.CPU
+	PPU              ppu.PPU
+	APU              apu.APU
+	RAM              [0x800]uint8  // work RAM, $0000-$07FF and its mirrors
+	Controllers      [2]Controller // the ports: index 0 reads at $4016, 1 at $4017
+	ControllerStrobe bool          // bit 0 of the last $4016 write, driving both ports
+	Cycles           uint64        // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
 	cart       cartridge.Mapper
 	dmaPending bool // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
@@ -83,12 +85,17 @@ type cpuBus struct {
 }
 
 // Read returns the byte the CPU sees at addr. $2000-$3FFF reads the PPU's
-// registers, with the side effects the hardware's reads have. $4000-$401F
-// reads the APU's register at the offset from $4000: $4015 is its status,
-// and reading it clears the frame IRQ flag; the rest read 0, the controller
-// ports at $4016 and $4017 included until the controllers come.
+// registers, with the side effects the hardware's reads have. $4016 and $4017
+// read the controller ports, one button each, and shift the port's register.
+// The rest of $4000-$401F reads the APU's register at the offset from $4000:
+// $4015 is its status, and reading it clears the frame IRQ flag; the rest
+// read 0.
 func (b cpuBus) Read(addr uint16) uint8 {
 	switch {
+	case addr == controller1Address:
+		return b.c.Controllers[controller1].readBitD0(b.c.ControllerStrobe)
+	case addr == controller2Address:
+		return b.c.Controllers[controller2].readBitD0(b.c.ControllerStrobe)
 	case addr < ppuStart:
 		return b.c.RAM[addr&ramMask]
 	case addr < apuStart:
@@ -101,12 +108,21 @@ func (b cpuBus) Read(addr uint16) uint8 {
 	}
 }
 
-// Write stores v where the CPU's memory map puts addr. A write to $4014
-// starts an OAM DMA from page v; other writes to $4000-$401F go to the APU's
+// Write stores v where the CPU's memory map puts addr. A write to $4016 sets
+// the controllers' strobe from bit 0, and while it is high each connected
+// port loads its buttons. A write to $4014 starts an OAM DMA from page v;
+// other writes to $4000-$401F go to the APU's
 // register at the offset from $4000, and the APU ignores those it has none
 // for.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
+	case addr == controllerStrobeRegister:
+		b.c.ControllerStrobe = v&controllerStrobeBit != 0
+		if b.c.ControllerStrobe {
+			for i := range b.c.Controllers {
+				b.c.Controllers[i].loadButtons()
+			}
+		}
 	case addr == oamDMARegister:
 		// The copy runs now, and Step adds the stall it takes. Each byte is
 		// read through Read, so mirrors and register side effects come out
@@ -194,8 +210,9 @@ func (c *Console) updateIRQLine() {
 // test-ROM harness. It decodes addresses as Read does, but keeps its own
 // copy: reading $2002 through the bus clears vblank and $2007 moves V on, and
 // Peek must do neither, nor clear the frame IRQ flag as reading $4015 does.
-// So $2000-$401F peeks as 0; Tooling reads the PPU's and the APU's state
-// from Console.PPU and Console.APU instead.
+// Reading $4016 or $4017 shifts a controller's register too. So $2000-$401F
+// peeks as 0; Tooling reads the PPU's, the APU's and the controllers' state
+// from Console.PPU, Console.APU and Console.Controllers instead.
 func (c *Console) Peek(addr uint16) uint8 {
 	switch {
 	case addr < ppuStart:
@@ -213,12 +230,14 @@ func (c *Console) Peek(addr uint16) uint8 {
 // Cycles 7 and the PPU at Scanline 0 Dot 21, as nestest's first line has.
 // The APU powers on first, as if $00 were written to $4017; Reset then
 // writes it again, which leaves the same state, and runs the APU on to the
-// first instruction.
+// first instruction. A controller is plugged into port 1 and port 2 is left
+// empty, so Tooling that only sets port 1's Buttons needs nothing more.
 //
 // It returns a pointer because the CPU's bus points back at this Console; a
 // copy of it would leave the CPU working on the original.
 func New(cart cartridge.Mapper) *Console {
 	var c Console
+	c.Controllers[controller1].Connected = true
 	c.Connect(cart)
 	c.APU.PowerOn()
 	c.Reset()
@@ -238,7 +257,7 @@ const apuWriteToFirstInstructionCycles = 9
 // soft reset, so A, X, Y, RAM and the cartridge's PRG-RAM are kept; only PC,
 // SP and the I and U flags change. The PPU's registers are kept too: what the
 // hardware's reset does to them is deferred (docs/plan/milestones.md). The
-// $6000 judge calls it when a test ROM asks for a reset.
+// controllers are kept as well, plugged in or not. The $6000 judge calls it when a test ROM asks for a reset.
 //
 // The APU is reset after the sequence: $4017's last value is written again
 // and $4015 cleared, and the APU runs on to the first instruction. The IRQ
