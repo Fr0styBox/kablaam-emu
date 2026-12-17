@@ -31,9 +31,6 @@ const (
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
-
-	controller1 = 0
-	controller2 = 1
 )
 
 // Console is the NES: the CPU, the PPU, the APU, the CPU's work RAM and the
@@ -110,19 +107,19 @@ func (b cpuBus) Read(addr uint16) uint8 {
 	}
 }
 
-func (b cpuBus) pollD0(contollerIndex int) uint8 {
-	if !b.c.Controllers[contollerIndex].Connected {
+func (b cpuBus) pollD0(controllerIndex int) uint8 {
+	c := &b.c.Controllers[controllerIndex]
+	if !c.Connected {
 		return 0
 	}
 	if b.c.ControllerStrobe {
-		b.c.Controllers[contollerIndex].Shift = uint8(b.c.Controllers[contollerIndex].Buttons)
-		return b.c.Controllers[contollerIndex].Shift & shiftBit0ShiftingOutMask
-	} else {
-		outBit := b.c.Controllers[contollerIndex].Shift & shiftBit0ShiftingOutMask
-		b.c.Controllers[contollerIndex].Shift >>= 1
-		b.c.Controllers[contollerIndex].Shift |= shiftBit7ShiftingIn
-		return outBit
+		c.storeButtons()
+		return c.Shift & shiftBit0ShiftingOutMask
 	}
+	outBit := c.Shift & shiftBit0ShiftingOutMask
+	c.Shift >>= 1
+	c.Shift |= shiftBit7ShiftingIn
+	return outBit
 
 }
 
@@ -136,8 +133,9 @@ func (b cpuBus) Write(addr uint16, v uint8) {
 		b.c.ControllerStrobe = v&controllerStrobeBit != 0
 		if b.c.ControllerStrobe {
 			for i := range b.c.Controllers {
-				if b.c.Controllers[i].Connected {
-					b.c.Controllers[i].Shift = uint8(b.c.Controllers[i].Buttons)
+				c := &b.c.Controllers[i]
+				if c.Connected {
+					c.storeButtons()
 				}
 			}
 		}
