@@ -202,8 +202,8 @@ func checkErr(t *testing.T, call string, err error, want *cpu.UnknownOpcodeError
 }
 
 // consoleDiff lists the differences between two Consoles: the CPU's
-// registers, the RAM bytes, the cycle total, the PPU and the APU. If it
-// lists nothing, the Consoles differ only in unexported wiring.
+// registers, the RAM bytes, the cycle total, the PPU, the APU and the
+// controllers. If it lists nothing, the Consoles differ only in unexported wiring.
 func consoleDiff(got, want nes.Console) string {
 	d := stateDiff(got, want)
 	if d == "" {
@@ -228,6 +228,14 @@ func stateDiff(got, want nes.Console) string {
 	}
 	if d := testdiff.Fields(got.APU, want.APU); d != "" {
 		fmt.Fprintf(&b, " APU:\n%s", d)
+	}
+	for i := range got.Controllers {
+		if d := testdiff.Fields(got.Controllers[i], want.Controllers[i]); d != "" {
+			fmt.Fprintf(&b, " Controllers[%d]:\n%s", i, d)
+		}
+	}
+	if got.ControllerStrobe != want.ControllerStrobe {
+		fmt.Fprintf(&b, " ControllerStrobe: got %t, want %t\n", got.ControllerStrobe, want.ControllerStrobe)
 	}
 	if got.Cycles != want.Cycles {
 		fmt.Fprintf(&b, " Cycles: got %d, want %d\n", got.Cycles, want.Cycles)

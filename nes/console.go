@@ -17,9 +17,10 @@ import (
 const (
 	ramMask = 0x7FF // 2 KiB of work RAM, mirrored four times through $1FFF
 
-	ppuStart  = 0x2000 // the PPU's 8 registers, mirrored through $3FFF
-	apuStart  = 0x4000 // APU and I/O registers, up to $401F
-	cartStart = 0x4020 // the cartridge's space, up to $FFFF
+	ppuStart           = 0x2000 // the PPU's 8 registers, mirrored through $3FFF
+	apuStart           = 0x4000 // APU and I/O registers, up to $401F
+	controller1Address = 0x4016
+	cartStart          = 0x4020 // the cartridge's space, up to $FFFF
 
 	numberOfPPURegisters = 8 // the PPU's registers repeat every 8 bytes
 
@@ -31,6 +32,8 @@ const (
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
+
+	controllerShiftRegisterStrobeBit = 0x1
 )
 
 // Console is the NES: the CPU, the PPU, the APU, the CPU's work RAM and the
@@ -41,11 +44,13 @@ const (
 // a connected Console still reads and writes the original's RAM until the
 // copy is connected itself.
 type Console struct {
-	CPU    cpu.CPU
-	PPU    ppu.PPU
-	APU    apu.APU
-	RAM    [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
-	Cycles uint64       // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
+	CPU              cpu.CPU
+	PPU              ppu.PPU
+	APU              apu.APU
+	RAM              [0x800]uint8 // work RAM, $0000-$07FF and its mirrors
+	Controllers      [2]Controller
+	ControllerStrobe bool
+	Cycles           uint64 // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
 	cart       cartridge.Mapper
 	dmaPending bool // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
@@ -107,6 +112,15 @@ func (b cpuBus) Read(addr uint16) uint8 {
 // for.
 func (b cpuBus) Write(addr uint16, v uint8) {
 	switch {
+	case addr == controller1Address:
+		b.c.ControllerStrobe = v&controllerShiftRegisterStrobeBit != 0
+		if b.c.ControllerStrobe {
+			for i := range len(b.c.Controllers) {
+				if b.c.Controllers[i].Connected {
+					b.c.Controllers[i].Shift = uint8(b.c.Controllers[i].Buttons)
+				}
+			}
+		}
 	case addr == oamDMARegister:
 		// The copy runs now, and Step adds the stall it takes. Each byte is
 		// read through Read, so mirrors and register side effects come out
