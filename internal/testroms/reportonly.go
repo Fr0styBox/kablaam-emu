@@ -17,22 +17,24 @@ import (
 // input holds Buttons presses in frame order. A press is applied as its Frame
 // begins, counted from 0 at the start of the run, and held until the next
 // one. A press at or after frames never lands. Any other kind of press is an
-// error, since the harness doesn't yet play power cycles, resets or
-// checkpoints.
+// error, found before the run starts, since the harness doesn't yet play
+// power cycles, resets or checkpoints.
 //
 // The Console's error (such as a *cpu.UnknownOpcodeError) stops the run and
 // is returned wrapped, naming the frame it happened in. The picture it had
 // reached is still written, and its path returned with the error.
-func ReportOnly(c *nes.Console, frames int, input []replay.Press, dir, name string) (path string, err error) {
+func ReportOnly(c *nes.Console, frames int, input []replay.Press, dir, name string) (string, error) {
+	for _, press := range input {
+		if press.Kind != replay.Buttons {
+			return "", fmt.Errorf("frame %d: report-only judge can't play press kind %d", press.Frame, press.Kind)
+		}
+	}
 	clock := newFrameClock(c, frames)
 	next := 0 // the first press not yet applied
 	for clock.hasFramesLeft() {
 		frame := int(c.PPU.Frame - clock.start)
 		for next < len(input) && input[next].Frame <= frame {
 			press := input[next]
-			if press.Kind != replay.Buttons {
-				return "", fmt.Errorf("frame %d: report-only judge can't play press kind %d", press.Frame, press.Kind)
-			}
 			c.Controllers[0].Buttons = press.Buttons
 			next++
 		}

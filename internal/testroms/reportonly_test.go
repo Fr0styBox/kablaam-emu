@@ -13,6 +13,9 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 )
 
+// kil is an opcode the Core has no implementation of.
+const kil = 0x02
+
 func TestReportOnlyAppliesPressesAtTheirFrame(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -41,7 +44,7 @@ func TestReportOnlyAppliesPressesAtTheirFrame(t *testing.T) {
 				t.Fatalf("ReportOnly error: %v", err)
 			}
 			if got := c.Controllers[0].Buttons; got != tt.want {
-				t.Errorf("port 1 Buttons = %#02x, want %#02x", uint8(got), uint8(tt.want))
+				t.Errorf("port 1 Buttons = %#04x, want %#04x", uint8(got), uint8(tt.want))
 			}
 		})
 	}
@@ -55,7 +58,7 @@ func TestReportOnlyLeavesPort2Alone(t *testing.T) {
 		t.Fatalf("ReportOnly error: %v", err)
 	}
 	if got := c.Controllers[1].Buttons; got != 0 {
-		t.Errorf("port 2 Buttons = %#02x, want 0", uint8(got))
+		t.Errorf("port 2 Buttons = %#04x, want 0", uint8(got))
 	}
 }
 
@@ -84,19 +87,31 @@ func TestReportOnlyRunsWholeBudget(t *testing.T) {
 }
 
 func TestReportOnlyRefusesEventsItCannotApply(t *testing.T) {
-	for _, kind := range []replay.Kind{replay.Power, replay.Reset, replay.Checkpoint} {
-		input := []replay.Press{{Frame: 0, Kind: kind}}
+	tests := []struct {
+		name string
+		kind replay.Kind
+	}{
+		{"power cycle", replay.Power},
+		{"reset", replay.Reset},
+		{"checkpoint", replay.Checkpoint},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The press is past the budget, so it is refused up front, not
+			// when the run reaches it.
+			input := []replay.Press{{Frame: 9, Kind: tt.kind}}
 
-		_, err := testroms.ReportOnly(bootROM(), 2, input, t.TempDir(), "suite/rom")
+			_, err := testroms.ReportOnly(bootROM(), 2, input, t.TempDir(), "suite/rom")
 
-		if err == nil || !strings.Contains(err.Error(), "frame 0") {
-			t.Errorf("kind %d: error = %v, want one naming frame 0", kind, err)
-		}
+			if err == nil || !strings.Contains(err.Error(), "frame 9") {
+				t.Errorf("error = %v, want one naming frame 9", err)
+			}
+		})
 	}
 }
 
 func TestReportOnlyStopsOnUnknownOpcode(t *testing.T) {
-	c := bootROM([]uint8{0x02}) // KIL, not implemented
+	c := bootROM([]uint8{kil})
 
 	_, err := testroms.ReportOnly(c, 2, nil, t.TempDir(), "suite/rom")
 
@@ -110,7 +125,7 @@ func TestReportOnlyStopsOnUnknownOpcode(t *testing.T) {
 func TestReportOnlyWritesThePNGWhenTheRunStops(t *testing.T) {
 	dir := t.TempDir()
 
-	path, err := testroms.ReportOnly(bootROM([]uint8{0x02}), 2, nil, dir, "suite/rom")
+	path, err := testroms.ReportOnly(bootROM([]uint8{kil}), 2, nil, dir, "suite/rom")
 
 	if err == nil {
 		t.Fatal("ReportOnly error = nil, want the opcode error")

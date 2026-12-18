@@ -103,7 +103,7 @@ func ManifestAssets() []Asset {
 // pinnedAssets are committed ROMs with no Manifest entry yet, so that
 // TestCommittedAssetsMatchPins still checks them. The issue that adds a
 // ROM's judge gives it an entry and removes it from here.
-var pinnedAssets = []Asset{}
+var pinnedAssets []Asset // none today
 
 // accuracyCoinROM is AccuracyCoin (github.com/100thCoin/AccuracyCoin, MIT),
 // from commit df7b38b3cdd68c6af34c898960e18c58094d6a39 of its main branch
