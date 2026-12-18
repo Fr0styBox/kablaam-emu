@@ -42,13 +42,16 @@ A route covers the hardware demands of its game, not the whole game:
 ## Replay files
 
 - `testdata/replays/<game>.replay`, plain text, committed. It holds only the author's inputs and no game content.
-- The header pins the ROM SHA-256.
+- The header is two lines: `kablaam-replay 1`, then `rom <headerless SHA-256>`.
+- Buttons are eight characters, `RLDUTSBA` in that order, with `.` for a button not held (`....T...` is Start).
+- `checkpoint <label>` takes an optional approved frame hash after the label (`checkpoint <label> <hash>`); one without it fails until approved.
+- Parsing and writing live in `internal/replay`, apart from `internal/testroms`, so the Frontend's record mode doesn't import the harness.
 - The body has one line per event, in frame order:
   - `<frame> <buttons>`: the player 1 button state, held until the next change.
   - `<frame> power`: a power cycle that keeps Battery save RAM.
   - `<frame> reset`: a soft reset (`Console.Reset()`).
   - `<frame> checkpoint <label>`: a frame-hash check at that frame.
-- The harness's `Press` gains an event field, so test-ROM input scripts and Replays share one type.
+- `replay.Press` carries the event kind, so test-ROM input scripts and Replays share one type.
 
 ## Start state
 
