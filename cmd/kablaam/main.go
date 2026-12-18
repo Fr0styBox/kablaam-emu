@@ -40,7 +40,8 @@
 //
 // The run starts from power-on, and the file is written when the recording
 // stops, with the ROM's headerless SHA-256 in its header: F7 stops it, or
-// closing the window. Each change of
+// closing the window. A recording started from the Debugger's Input tab is
+// written on closing too. Each change of
 // port 1's buttons is recorded at its Frame. F6 marks a checklist item, as
 // checkpoints cp1, cp2 and so on, and the last Frame is always a checkpoint,
 // named final. While recording, the pause and step keys do nothing and F1
@@ -286,13 +287,19 @@ func recordRun(o options, game *frontend.Game) error {
 	if err := game.StartRecording(o.record); err != nil {
 		return err
 	}
+	return runWindow(game)
+}
+
+// runWindow plays game in the window. A recording still going when the window
+// closes, one started from the Input tab too, is written then.
+func runWindow(game *frontend.Game) error {
 	if err := ebiten.RunGame(game); err != nil {
 		return err
 	}
-	if !game.Recording() {
-		return nil // F7 or Stop wrote it already
+	if game.Recording() {
+		return game.StopRecording()
 	}
-	return game.StopRecording()
+	return nil // F7 or Stop wrote it already
 }
 
 // playRun plays the Replay in o.play on game, in the window. It refuses, and
@@ -330,7 +337,7 @@ func run(o options, rom []byte) error {
 		case o.record != "":
 			return recordRun(o, game)
 		}
-		return ebiten.RunGame(game)
+		return runWindow(game)
 	}
 
 	// The PNG goes to memory first, so the file is only written, or an old

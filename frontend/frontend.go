@@ -130,7 +130,8 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 func (g *Game) Update() error {
 	if g.Console != nil {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
-			_ = g.StopRecording() // the Input tab's row says how it went
+			_ = g.StopRecording() // the Input tab's row says how it went,
+			g.drawer.open = true  // so show it
 		}
 		buttons := g.pollButtons()
 		if g.player != nil {

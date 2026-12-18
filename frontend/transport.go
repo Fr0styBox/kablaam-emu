@@ -20,8 +20,19 @@ import (
 // Input tab, which asks every tick, doesn't read the file every tick.
 type playCheck struct {
 	file string
+	stat string // the file's size and modification time when it was read, so a change to it is noticed
 	why  string
-	ok   bool // file and why are the answer for a file; false after anything that could change it
+	ok   bool // the rest is the answer for file; false after anything that could change it
+}
+
+// statOf summarizes the state of file on disk: its size and modification
+// time, or what is wrong with it.
+func statOf(file string) string {
+	info, err := os.Stat(file)
+	if err != nil {
+		return err.Error()
+	}
+	return fmt.Sprintf("%d %s", info.Size(), info.ModTime())
 }
 
 // replayActions is what the Input tab's transport does.
@@ -62,9 +73,10 @@ func (g *Game) checkPlay(file string) string {
 	if g.Console == nil {
 		return "no ROM loaded"
 	}
-	if !g.playCheck.ok || g.playCheck.file != file {
+	stat := statOf(file)
+	if !g.playCheck.ok || g.playCheck.file != file || g.playCheck.stat != stat {
 		_, err := g.loadReplay(file)
-		g.playCheck = playCheck{file: file, ok: true}
+		g.playCheck = playCheck{file: file, stat: stat, ok: true}
 		if err != nil {
 			g.playCheck.why = err.Error()
 		}
