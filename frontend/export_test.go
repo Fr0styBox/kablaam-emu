@@ -42,6 +42,9 @@ func (g *Game) GridAlpha() float32 { return g.gridAlpha() }
 // CanvasPoint returns where screen point p is in the canvas.
 func (g *Game) CanvasPoint(p image.Point) image.Point { return g.canvasPoint(p) }
 
+// InputTabOpen reports whether the Debugger's Input tab is the open one.
+func (g *Game) InputTabOpen() bool { return g.debugger.InputOpen() }
+
 // TabsPending returns how many Tab presses the Game has still to make for
 // a Shot.
 func (g *Game) TabsPending() int { return g.tabs }

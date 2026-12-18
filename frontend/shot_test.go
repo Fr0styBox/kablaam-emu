@@ -92,6 +92,29 @@ func TestShotTurnsOnItsGrid(t *testing.T) {
 	}
 }
 
+func TestShotOpensTheInputTab(t *testing.T) {
+	tests := []struct {
+		name     string
+		inputTab bool
+	}{
+		{"asked for", true},
+		{"not asked for", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			g, _ := newTrayGame(t, 500, 100)
+			var out bytes.Buffer
+			s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, InputTab: tc.inputTab, Out: &out}
+
+			tickUntilReady(t, s)
+
+			if got := g.InputTabOpen(); got != tc.inputTab {
+				t.Errorf("InputTabOpen() = %t, want %t", got, tc.inputTab)
+			}
+		})
+	}
+}
+
 func TestShotPressesTabBeforeItsCapture(t *testing.T) {
 	// Tab moves keyboard focus a control at a time, so the capture can
 	// show the focus outline. Tab is pressed one tick at a time once the

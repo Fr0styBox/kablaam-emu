@@ -61,6 +61,9 @@ func TestParseArgs(t *testing.T) {
 		{"crop 0 high", []string{"-shot", "out.png", "-crop", "0,0,8,0", "game.nes"}, options{}, true},
 		{"scale without shot", []string{"-scale", "2", "game.nes"}, options{}, true},
 		{"scale 0", []string{"-shot", "out.png", "-scale", "0", "game.nes"}, options{}, true},
+		{"input opens the Input tab", []string{"-shot", "out.png", "-debugger", "-input", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, inputTab: true, scale: 1}, false},
+		{"input without debugger, whose bottom tray it opens a tab of", []string{"-shot", "out.png", "-input", "game.nes"}, options{}, true},
 		{"tab without debugger, whose controls it focuses", []string{"-shot", "out.png", "-tab", "2", "game.nes"}, options{}, true},
 		{"tab negative", []string{"-shot", "out.png", "-debugger", "-tab", "-1", "game.nes"}, options{}, true},
 	}

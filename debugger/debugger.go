@@ -44,6 +44,9 @@ type Debugger struct {
 	// caption's [#] cycles it.
 	Grid Grid
 
+	// Replay is the Replay the Input tab's row shows. The Frontend sets it.
+	Replay ReplayStatus
+
 	cpu    cpuTray      // the CPU tray
 	ppu    ppuTray      // the PPU tray
 	bottom bottomTray   // the control row and video memory
@@ -51,6 +54,12 @@ type Debugger struct {
 	ruler  rulerView    // the raster ruler, which keeps its image from tick to tick
 	grid   gridView     // the grid overlay, which keeps its shader and image from tick to tick
 }
+
+// OpenInput opens the bottom tray's Input tab, as a click on it does.
+func (d *Debugger) OpenInput() { d.bottom.tab = tabInput }
+
+// InputOpen reports whether the bottom tray's Input tab is the one open.
+func (d *Debugger) InputOpen() bool { return d.bottom.tab == tabInput }
 
 // DrawRuler draws the raster ruler from console's state, at the top of
 // gutter, a strip RulerWidth wide beside the picture drawn at scale. It
@@ -115,6 +124,7 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 
 	d.cpu.update(console, &d.Run, trays.Left, in, d.bottom.runRegions)
 	d.ppu.update(console, &d.Run, trays.Right, in, d.bottom.videoRegions)
+	d.bottom.replay = d.Replay
 	d.bottom.update(console, &d.Run, &d.Grid, trays.Bottom, trays.Scale)
 	d.bottom.layout.field.focused = d.fieldFocused(d.focusOrder())
 }

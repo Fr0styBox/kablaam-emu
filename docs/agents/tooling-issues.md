@@ -20,6 +20,7 @@ How an agent works a **Tooling** issue (`ready-for-agent`, e.g. `cmd/fetchtestda
   | The bottom tray up close | `-debugger -crop 400,720,768,274 -scale 2` | `testdata/cache/nestest/nestest.nes` |
   | The error: the fault mark, the message and Reset, with the run controls dim (it stops before Frame 600) | `-frames 600 -debugger -crop 400,720,768,274 -scale 2` | `testdata/cache/blargg/instr_test-v5/rom_singles/03-immediate.nes` |
   | Keyboard focus: the outline round the first gutter line; a larger `-tab` moves it on, through the CPU tray, the bottom tray, then the PPU tray | `-debugger -tab 1 -crop 0,180,376,120 -scale 2` | `testdata/cache/nestest/nestest.nes` |
+  | The Input tab up close: the controllers' buttons, the strobe and shift register, the Replay row with its transport dimmed (`-input` opens the tab; `Video` is the other) | `-debugger -input -crop 400,720,768,274 -scale 2` | `testdata/cache/nestest/nestest.nes` |
   | Sprites (OAM): 64 sprites in all four palettes and flips, the selected sprite's details | `-frames 4 -debugger -crop 1168,472,400,200 -scale 2` | `$T/oam.nes`, written by `go run ./cmd/oamrom $T/oam.nes` |
 
   blargg's test ROMs write the PPU only in their first few Frames and while printing a result, so a later Frame of one shows little.

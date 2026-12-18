@@ -70,10 +70,31 @@ type bottomTray struct {
 	runRegions, videoRegions, order widget.Regions
 
 	frame      string // the Run to Frame field's digits
-	pal        int    // the pattern tables' palette, an index into patternPalettes
+	tab        bottomTab
+	replay     ReplayStatus // what the Input tab's Replay row shows, from the Debugger
+	pal        int          // the pattern tables' palette, an index into patternPalettes
 	nametables view
 	patterns   [2]view
 	scroll     image.Rectangle // ScrollWindow, from the last update
+}
+
+// bottomTab is which of the bottom tray's views is open.
+type bottomTab int
+
+// The bottom tray's tabs, in the order they sit left to right.
+const (
+	tabVideoMemory bottomTab = iota
+	tabInput
+	tabCount
+)
+
+// tabInfo is what each tab is called and its channel's colour.
+var tabInfo = [tabCount]struct {
+	name    string
+	channel color.RGBA
+}{
+	tabVideoMemory: {"Video", widget.Ch2},
+	tabInput:       {"Input", widget.Ch4},
 }
 
 // button is a thing to press in the bottom tray. Its click is nil when it
@@ -120,7 +141,8 @@ type bottomLayout struct {
 	labels   []textAt // the control row's names for its groups
 	field    textField
 	goButton button // after the field
-	tab      image.Rectangle
+	tabs     [tabCount]image.Rectangle
+	input    inputLayout
 
 	nametables    image.Rectangle
 	patterns      [2]image.Rectangle
@@ -275,9 +297,13 @@ func (b *bottomTray) layoutControls(l *bottomLayout, console *nes.Console, run *
 	w = widget.ButtonWidth(widget.NoIcon, "Go")
 	l.goButton = button{image.Rect(x, y, x+w, y+lineHeight), widget.NoIcon, "Go", e, click}
 
-	tabW := widget.ButtonWidth(widget.NoIcon, "Video memory") + widget.SpineWidth
+	// The tabs sit at the row's right end, the last one against the edge.
 	right := l.tray.Max.X - widget.Unit
-	l.tab = image.Rect(right-tabW, y, right, y+lineHeight)
+	for tab := tabCount - 1; tab >= 0; tab-- {
+		w := widget.ButtonWidth(widget.NoIcon, tabInfo[tab].name) + widget.SpineWidth
+		l.tabs[tab] = image.Rect(right-w, y, right, y+lineHeight)
+		right -= w + controlGap
+	}
 }
 
 // layoutViews lays out the nametables and pattern tables under the control
@@ -301,6 +327,10 @@ func (b *bottomTray) layoutViews(l *bottomLayout, console *nes.Console) {
 			gx := px + pickerLabel + i*(colorsPerPalette*pickerSwatch+2*pickerInset+pickerGroupGap)
 			l.groups[row*colorsPerPalette+i] = image.Rect(gx, y, gx+colorsPerPalette*pickerSwatch+2*pickerInset, y+pickerRow)
 		}
+	}
+	if b.tab == tabInput {
+		b.layoutInput(l, console)
+		return
 	}
 	if console == nil {
 		return
@@ -389,8 +419,17 @@ func (b *bottomTray) regions() {
 	addControl(&run, l.field.rect, l.field.explain, l.field.click)
 	addControl(&run, l.goButton.rect, l.goButton.explain, l.goButton.click)
 
-	add(&video, l.tab, explainVideoMemory, nil)
-	if !l.noROM {
+	add(&video, l.tabs[tabVideoMemory], explainVideoMemory, func() { b.tab = tabVideoMemory })
+	add(&run, l.tabs[tabInput], explainInput, func() { b.tab = tabInput })
+	if b.tab == tabInput {
+		for _, ib := range l.input.buttons {
+			add(&run, ib.rect, ib.explain, nil)
+		}
+		for _, t := range l.input.transport {
+			addControl(&run, t.rect, t.explain, t.click)
+		}
+	}
+	if b.tab == tabVideoMemory && !l.noROM {
 		add(&video, l.nametables, explainNametables, nil)
 		for table, r := range l.patterns {
 			add(&video, r, widget.Explanation{
@@ -447,7 +486,11 @@ var (
 	}
 	explainVideoMemory = widget.Explanation{
 		First:  "Video memory: the PPU's nametables and pattern tables, on channel 2.",
-		Second: "Audio and Input get tabs of their own with the APU and controllers.",
+		Second: "Audio gets a tab of its own with the APU.",
+	}
+	explainInput = widget.Explanation{
+		First:  "Input: the controller ports and the Replay, on channel 4.",
+		Second: "Each button lights while it is held.",
 	}
 	explainNametables = widget.Explanation{
 		First:  "Nametables, $2000-$2FFF, at half size: the background's four screens.",
@@ -476,14 +519,22 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 	}
 	widget.Button(screen, l.goButton.rect, l.goButton.icon, l.goButton.label, l.goButton.state())
 	widget.TextField(screen, l.field.rect, l.field.text, l.field.focused)
-	// The one tab is selected: filled silk, with its channel's spine.
-	widget.Button(screen, l.tab, widget.NoIcon, "", widget.ButtonSelected)
-	widget.Fill(screen, image.Rect(l.tab.Min.X+widget.Radius, l.tab.Min.Y, l.tab.Min.X+widget.Radius+widget.SpineWidth, l.tab.Max.Y), widget.Ch2)
-	widget.Text(screen, "Video memory", widget.Label, float64(l.tab.Min.X+widget.Radius+widget.SpineWidth+widget.Unit), float64(l.tab.Min.Y), widget.Bezel)
+	for tab, r := range l.tabs {
+		state, label := widget.ButtonNormal, widget.Silk
+		if bottomTab(tab) == b.tab {
+			state, label = widget.ButtonSelected, widget.Bezel
+		}
+		widget.Button(screen, r, widget.NoIcon, "", state)
+		widget.Fill(screen, image.Rect(r.Min.X+widget.Radius, r.Min.Y, r.Min.X+widget.Radius+widget.SpineWidth, r.Max.Y), tabInfo[tab].channel)
+		widget.Text(screen, tabInfo[tab].name, widget.Label, float64(r.Min.X+widget.Radius+widget.SpineWidth+widget.Unit), float64(r.Min.Y), label)
+	}
 
-	if l.noROM {
+	switch {
+	case b.tab == tabInput:
+		b.drawInput(screen)
+	case l.noROM:
 		widget.Text(screen, "No ROM loaded.", widget.Label, float64(l.nametables.Min.X), float64(l.nametables.Min.Y), widget.Dim)
-	} else {
+	default:
 		b.drawViews(screen)
 	}
 

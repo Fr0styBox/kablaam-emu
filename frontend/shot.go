@@ -29,6 +29,7 @@ type Shot struct {
 	Debugger    bool          // whether to open the Debugger's trays for the capture
 	Grid        debugger.Grid // the grid over the picture; it shows only with Debugger
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
+	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
 	Tabs        int           // how many times to press Tab, once the trays are open, to show the focus outline
 	// Crop is the part of the screen, in window pixels, the PNG keeps; the
 	// zero Rectangle keeps it all. Scale enlarges what is kept that many
@@ -69,6 +70,9 @@ func (s *Shot) Update() error {
 		s.started = true
 		s.Game.debugger.Grid = s.Grid
 		s.Game.tabs = s.Tabs
+		if s.InputTab {
+			s.Game.debugger.OpenInput()
+		}
 		if s.Debugger {
 			s.Game.ToggleDebugger()
 		}
