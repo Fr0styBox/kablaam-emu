@@ -98,3 +98,13 @@ func FocusOrder(d *Debugger) widget.Regions {
 
 // Focused returns the control with keyboard focus, if any.
 func Focused(d *Debugger) (widget.Region, bool) { return d.focus.Focused(d.focusOrder()) }
+
+// InputTabText returns the lines of text the Input tab wrote, as the last
+// Update laid them out.
+func InputTabText(d *Debugger) []string {
+	var lines []string
+	for _, t := range d.bottom.layout.input.text {
+		lines = append(lines, t.text)
+	}
+	return lines
+}

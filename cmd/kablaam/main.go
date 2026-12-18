@@ -77,6 +77,7 @@
 //
 // -grid turns on the grid over the picture, as # does: off, tiles, pixels or
 // both. It needs -debugger, since the grid shows only with the trays open.
+// -input opens the bottom tray's Input tab; it needs -debugger.
 // -break sets a breakpoint at a hex address, with or without a $ or 0x, and
 // can be given more than once; a breakpoint that stops the run before Frame
 // -frames is what the screenshot shows. -crop keeps only the rectangle
@@ -106,7 +107,7 @@ import (
 )
 
 const usage = "usage: kablaam [-record out.replay | -play in.replay]\n" +
-	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-tab n]]\n" +
+	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-input] [-tab n]]\n" +
 	"                    [-break addr]... [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
 // options is what the command line asks for.
@@ -121,6 +122,7 @@ type options struct {
 	breakpoints []uint16        // the PCs to set breakpoints at before the screenshot's run
 	crop        image.Rectangle // the part of the window the screenshot keeps; empty keeps it all
 	scale       int             // how many times the screenshot is enlarged
+	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
 	tabs        int             // how many times to press Tab in the Debugger before the screenshot
 }
 
@@ -163,6 +165,7 @@ func parseArgs(args []string) (options, error) {
 		return err
 	})
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
+	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
 	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -187,6 +190,8 @@ func parseArgs(args []string) (options, error) {
 			err = fmt.Errorf("-%s needs -shot", f.Name)
 		case f.Name == "grid" && !o.debugger:
 			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
+		case f.Name == "input" && !o.debugger:
+			err = errors.New("-input needs -debugger: the Input tab is in the Debugger's bottom tray")
 		case f.Name == "tab" && !o.debugger:
 			err = errors.New("-tab needs -debugger: it focuses the Debugger's controls")
 		}
@@ -339,6 +344,7 @@ func run(o options, rom []byte) error {
 		Breakpoints: o.breakpoints,
 		Crop:        o.crop,
 		Scale:       o.scale,
+		InputTab:    o.inputTab,
 		Tabs:        o.tabs,
 		Out:         &buf,
 	}
