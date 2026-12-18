@@ -138,10 +138,10 @@ func (ebitenWindow) SetSize(width, height int) { ebiten.SetWindowSize(width, hei
 
 // ToggleDebugger opens the Debugger's trays if they are shut or shutting,
 // and shuts them if they are open or opening. ToggleKey calls it. While
-// recording it does nothing: the trays hold the controls that pause and step
-// the Console, which a Replay can't reproduce (see Record).
+// recording or playing a Replay it does nothing: the trays hold the controls
+// that pause and step the Console, which a Replay can't reproduce (see Record).
 func (g *Game) ToggleDebugger() {
-	if g.recorder != nil {
+	if g.recorder != nil || g.player != nil {
 		return
 	}
 	g.drawer.open = !g.drawer.open

@@ -47,6 +47,17 @@
 // and resets aren't recorded yet. Rename the labels in the file afterwards if
 // you like.
 //
+// With -play, it plays a Replay back from power-on instead:
+//
+//	go run ./cmd/kablaam -play testdata/replays/smb.replay path/to/game.nes
+//
+// It refuses, saying why, a Replay recorded on another ROM (its header pins
+// the ROM's headerless SHA-256). While the Replay plays, the keyboard and
+// gamepads are ignored, and the pause and step keys and F1 do nothing. When
+// the Replay's last event is reached, the controls work again and the game
+// carries on from there. Checkpoints are not judged here; the test harness
+// does that.
+//
 // With -shot, it saves a screenshot instead and exits:
 //
 //	go run ./cmd/kablaam -shot out.png -frames 90 -debugger path/to/game.nes
@@ -90,10 +101,11 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
+	"github.com/seanscott00/kablaam-emu/internal/replay"
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 )
 
-const usage = "usage: kablaam [-record out.replay]\n" +
+const usage = "usage: kablaam [-record out.replay | -play in.replay]\n" +
 	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-tab n]]\n" +
 	"                    [-break addr]... [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
@@ -101,6 +113,7 @@ const usage = "usage: kablaam [-record out.replay]\n" +
 type options struct {
 	rom         string
 	record      string          // the Replay file to record the run to, written when the window closes; "" doesn't record
+	play        string          // the Replay file to play back from power-on; "" plays live
 	shot        string          // the PNG to save the screenshot to; "" plays the ROM instead
 	frames      uint64          // the Frame the screenshot is taken at the start of
 	debugger    bool            // whether the screenshot shows the Debugger's trays
@@ -125,6 +138,7 @@ func parseArgs(args []string) (options, error) {
 	fs := flag.NewFlagSet("kablaam", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // main prints the error and usage itself
 	fs.StringVar(&o.record, "record", "", "record the run to this Replay file, written when the window closes")
+	fs.StringVar(&o.play, "play", "", "play back this Replay file from power-on")
 	fs.StringVar(&o.shot, "shot", "", "save a screenshot to this PNG and exit")
 	fs.Uint64Var(&o.frames, "frames", 60, "take the screenshot at the start of this Frame")
 	fs.BoolVar(&o.debugger, "debugger", false, "open the Debugger's trays for the screenshot")
@@ -161,11 +175,15 @@ func parseArgs(args []string) (options, error) {
 	fs.Visit(func(f *flag.Flag) {
 		switch {
 		case err != nil:
+		case f.Name == "play" && o.play == "":
+			err = errors.New("-play needs a Replay file to play")
+		case f.Name == "play" && (o.shot != "" || o.record != ""):
+			err = errors.New("-play can't go with -shot or -record: a screenshot exits before anyone watches, and a recording can't also play one")
 		case f.Name == "record" && o.shot != "":
 			err = errors.New("-record can't go with -shot: a screenshot exits before anyone plays")
 		case f.Name == "record" && o.record == "":
 			err = errors.New("-record needs a file to write the Replay to")
-		case o.shot == "" && f.Name != "shot" && f.Name != "record":
+		case o.shot == "" && f.Name != "shot" && f.Name != "record" && f.Name != "play":
 			err = fmt.Errorf("-%s needs -shot", f.Name)
 		case f.Name == "grid" && !o.debugger:
 			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
@@ -272,16 +290,42 @@ func recordRun(o options, rom []byte, game *frontend.Game) error {
 	return os.WriteFile(o.record, buf.Bytes(), 0o644)
 }
 
+// playRun plays the Replay in o.play on game, in the window. It refuses, and
+// says why, a Replay that doesn't parse or was recorded on another ROM, before
+// opening the window.
+func playRun(o options, rom []byte, game *frontend.Game) error {
+	hash, err := testroms.HeaderlessSHA256(rom)
+	if err != nil {
+		return fmt.Errorf("play: hash the ROM: %w", err)
+	}
+	f, err := os.Open(o.play)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r, err := replay.Parse(f)
+	if err != nil {
+		return fmt.Errorf("play: %s: %w", o.play, err)
+	}
+	if err := game.Play(hash, r); err != nil {
+		return err
+	}
+	return ebiten.RunGame(game)
+}
+
 // run opens the window and plays rom, or takes the screenshot o asks for.
 func run(o options, rom []byte) error {
 	ebiten.SetWindowSize(frontend.WindowWidth, frontend.WindowHeight)
 	ebiten.SetWindowTitle("kablaam - " + filepath.Base(o.rom))
 	game := frontend.NewGame(rom)
 	if o.shot == "" {
-		if o.record == "" {
-			return ebiten.RunGame(game)
+		switch {
+		case o.play != "":
+			return playRun(o, rom, game)
+		case o.record != "":
+			return recordRun(o, rom, game)
 		}
-		return recordRun(o, rom, game)
+		return ebiten.RunGame(game)
 	}
 
 	// The PNG goes to memory first, so the file is only written, or an old
