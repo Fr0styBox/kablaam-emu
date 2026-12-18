@@ -8,6 +8,10 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Runs take under 5 minutes, even with a cold test-data cache. Without a
+    # cap, a hung step (setup-go once stalled for 12 minutes) holds the run
+    # for GitHub's default of 6 hours.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
