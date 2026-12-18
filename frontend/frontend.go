@@ -58,6 +58,9 @@ type Game struct {
 	window    window             // the OS window, which the trays move and resize
 	shifted   int                // how far left the window has moved to make room for the left tray
 	rulerFade int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
+
+	recorder    *Recorder // the recording of this run; nil when not recording (record.go)
+	recordStart uint64    // the PPU Frame the recording counts from
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -114,7 +117,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error is shown.
 func (g *Game) Update() error {
 	if g.Console != nil {
-		g.Console.Controllers[0].Buttons = g.pollButtons()
+		buttons := g.pollButtons()
+		g.Console.Controllers[0].Buttons = buttons
+		g.record(buttons)
 		g.runKeys()
 		g.debugger.Run.RunFrame(g.Console)
 	}

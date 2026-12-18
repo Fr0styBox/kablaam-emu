@@ -1,0 +1,94 @@
+package frontend
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	"github.com/seanscott00/kablaam-emu/internal/replay"
+	"github.com/seanscott00/kablaam-emu/nes"
+)
+
+// CheckpointKey marks a checklist item while recording: it writes the next
+// `checkpoint cpN` line (docs/agents/game-acceptance-checks.md).
+const CheckpointKey = ebiten.KeyF6
+
+// finalLabel names the checkpoint that ends every recording.
+const finalLabel = "final"
+
+// Recorder builds a Replay from the ticks of a run that started at
+// deterministic power-on. It does no I/O: the Game feeds it each tick and
+// the caller writes the result.
+type Recorder struct {
+	replay      replay.Replay
+	held        nes.Buttons // port 1's buttons as of the last tick
+	checkpoints int         // how many checkpoints the player has marked
+}
+
+// NewRecorder starts a recording of a ROM with the headerless SHA-256
+// romHash, which the Replay's header pins.
+func NewRecorder(romHash string) *Recorder {
+	return &Recorder{replay: replay.Replay{ROMHash: romHash}}
+}
+
+// Tick records the start of Frame, counted from 0 at power-on: buttons are
+// what port 1 holds for that Frame, and checkpoint says the player marked a
+// checklist item, which hashes the picture of the Frame before. A change of
+// buttons is written before a checkpoint of the same Frame.
+func (r *Recorder) Tick(frame uint64, buttons nes.Buttons, checkpoint bool) {
+	if buttons != r.held {
+		r.held = buttons
+		r.replay.Presses = append(r.replay.Presses, replay.Press{Frame: int(frame), Kind: replay.Buttons, Buttons: buttons})
+	}
+	if checkpoint {
+		r.checkpoints++
+		r.replay.Presses = append(r.replay.Presses, replay.Press{
+			Frame: int(frame), Kind: replay.Checkpoint, Label: fmt.Sprintf("cp%d", r.checkpoints),
+		})
+	}
+}
+
+// Finish ends the recording at the start of Frame, with the checkpoint every
+// recording ends on, and returns the Replay. Tick must not be called after.
+func (r *Recorder) Finish(frame uint64) *replay.Replay {
+	r.replay.Presses = append(r.replay.Presses, replay.Press{Frame: int(frame), Kind: replay.Checkpoint, Label: finalLabel})
+	return &r.replay
+}
+
+// Record starts recording the Game's run as a Replay of a ROM with the
+// headerless SHA-256 romHash. Call it before the first Update: it counts
+// Frames from the Console's power-on. A recording needs no Save states or
+// Battery save files, and none exist yet to refuse. It returns an error when
+// the ROM didn't load.
+func (g *Game) Record(romHash string) error {
+	if g.Console == nil {
+		return errors.New("record: no ROM is loaded")
+	}
+	g.recorder = NewRecorder(romHash)
+	g.recordStart = g.Console.PPU.Frame
+	return nil
+}
+
+// FinishRecording ends the recording at the Frame the Game has reached and
+// returns the Replay, ready to Write. It returns an error if Record wasn't
+// called.
+func (g *Game) FinishRecording() (*replay.Replay, error) {
+	if g.recorder == nil {
+		return nil, errors.New("finish recording: Record wasn't called")
+	}
+	r := g.recorder.Finish(g.recordFrame())
+	g.recorder = nil
+	return r, nil
+}
+
+// recordFrame is the Frame the Console is at, counted from power-on.
+func (g *Game) recordFrame() uint64 { return g.Console.PPU.Frame - g.recordStart }
+
+// record feeds the tick's input to the Recorder, if recording.
+func (g *Game) record(buttons nes.Buttons) {
+	if g.recorder != nil {
+		g.recorder.Tick(g.recordFrame(), buttons, inpututil.IsKeyJustPressed(CheckpointKey))
+	}
+}
