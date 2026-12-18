@@ -135,6 +135,7 @@ func (g *Game) Update() error {
 	}
 	g.fadeRuler()
 	g.slideTrays()
+	g.debugger.Replay = g.replayStatus()
 	if g.drawer.showing() {
 		g.debugger.Update(g.Console, trays, g.input())
 	}
@@ -146,9 +147,10 @@ func (g *Game) Update() error {
 
 // runKeys pauses, resumes and steps on the run control's keys, one action
 // per key press. While recording it ignores them: pausing and stepping
-// can't be replayed (see Record).
+// can't be replayed (see Record). A Replay playing takes them, since its
+// presses apply as Frames begin whatever the pace.
 func (g *Game) runKeys() {
-	if g.recorder != nil || g.player != nil {
+	if g.recorder != nil {
 		return
 	}
 	run := &g.debugger.Run

@@ -53,8 +53,10 @@
 //
 // It refuses, saying why, a Replay recorded on another ROM (its header pins
 // the ROM's headerless SHA-256). While the Replay plays, the keyboard and
-// gamepads are ignored, and the pause and step keys and F1 do nothing. When
-// the Replay's last event is reached, the controls work again and the game
+// gamepads are ignored, but F1 opens the Debugger and the pause and step keys
+// work, so the Replay can be watched step by step: its presses still apply
+// once per Frame, as each Frame begins. The Debugger's Reset is dimmed, since
+// a Replay can't reproduce it. When the Replay's last event is reached, the controls work again and the game
 // carries on from there. Checkpoints are not judged here; the test harness
 // does that.
 //
@@ -312,7 +314,7 @@ func playRun(o options, rom []byte, game *frontend.Game) error {
 	if err != nil {
 		return fmt.Errorf("play: %s: %w", o.play, err)
 	}
-	if err := game.Play(hash, r); err != nil {
+	if err := game.Play(filepath.Base(o.play), hash, r); err != nil {
 		return err
 	}
 	return ebiten.RunGame(game)

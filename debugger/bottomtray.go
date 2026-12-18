@@ -375,6 +375,10 @@ func (b *bottomTray) layoutColumn(l *bottomLayout, console *nes.Console, run *Ru
 		w := widget.ButtonWidth(widget.NoIcon, "Reset")
 		y += messageGap
 		l.reset = &button{image.Rect(x, y, x+w, y+lineHeight), widget.NoIcon, "Reset", explainReset, func() { run.Reset(console) }}
+		if b.replay.Mode == ReplayPlaying {
+			// A Replay can't reproduce a reset, so it would desync.
+			l.reset.explain, l.reset.click = unavailable("Reset", block{why: "a Replay is playing, and a reset would desync it"}), nil
+		}
 	}
 
 	caption := PictureCaption(scale, *grid)
@@ -447,7 +451,7 @@ func (b *bottomTray) regions() {
 	}
 
 	if r := l.reset; r != nil {
-		add(&run, r.rect, r.explain, r.click)
+		addControl(&run, r.rect, r.explain, r.click)
 	}
 	add(&video, l.captionRegion, explainCaption, nil)
 	add(&video, l.grid.rect, l.grid.explain, l.grid.click)
