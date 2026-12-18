@@ -190,9 +190,9 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case DMCControlRegister:
 		a.DMC.writeControl(v)
 	case DMCAddressRegister:
-		a.DMC.writeSampleAddress(v)
+		a.DMC.SampleAddress = v
 	case DMCLengthRegister:
-		a.DMC.writeSampleLength(v)
+		a.DMC.SampleLength = v
 	case StatusRegister:
 		a.Pulse1Length.setEnable(v&statusPulse1Flag != 0)
 		a.Pulse2Length.setEnable(v&statusPulse2Flag != 0)

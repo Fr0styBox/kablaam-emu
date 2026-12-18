@@ -34,11 +34,3 @@ func (d *DMC) writeControl(v byte) {
 		d.IRQ = false
 	}
 }
-
-func (d *DMC) writeSampleAddress(v byte) {
-	d.SampleAddress = v
-}
-
-func (d *DMC) writeSampleLength(v byte) {
-	d.SampleLength = v
-}
