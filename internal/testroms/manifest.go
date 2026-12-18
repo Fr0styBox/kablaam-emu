@@ -1,5 +1,10 @@
 package testroms
 
+import (
+	"github.com/seanscott00/kablaam-emu/internal/replay"
+	"github.com/seanscott00/kablaam-emu/nes"
+)
+
 // Kind says whether an entry can fail the run. See "Gates and Landmarks" in
 // docs/agents/test-rom-harness.md.
 type Kind int
@@ -30,6 +35,10 @@ const (
 	// compares a hash of the frame buffer with the entry's Hash, which a
 	// human approved; see FrameHash.
 	JudgeFrameHash
+	// JudgeReportOnly plays the entry's Input, runs the frame budget and
+	// writes the picture for a human to read; it judges nothing. See
+	// ReportOnly.
+	JudgeReportOnly
 )
 
 // DefaultFrames is the frame budget of an entry that sets none: about 10 s
@@ -56,6 +65,10 @@ type Entry struct {
 	// hex. A human pastes it in after looking at the PNG the harness
 	// writes; "" means none is approved yet, and the entry fails.
 	Hash string
+
+	// Input is the script of port 1 presses that JudgeReportOnly plays
+	// while it runs; see ReportOnly.
+	Input []replay.Press
 }
 
 // FrameBudget returns e's frame budget: Frames, or DefaultFrames when it is 0.
@@ -90,7 +103,7 @@ func ManifestAssets() []Asset {
 // pinnedAssets are committed ROMs with no Manifest entry yet, so that
 // TestCommittedAssetsMatchPins still checks them. The issue that adds a
 // ROM's judge gives it an entry and removes it from here.
-var pinnedAssets = []Asset{accuracyCoinROM}
+var pinnedAssets = []Asset{}
 
 // accuracyCoinROM is AccuracyCoin (github.com/100thCoin/AccuracyCoin, MIT),
 // from commit df7b38b3cdd68c6af34c898960e18c58094d6a39 of its main branch
@@ -100,6 +113,14 @@ var accuracyCoinROM = Asset{
 	Path:   "accuracycoin/AccuracyCoin.nes",
 	SHA256: "305fb9f55abd66c819ec1a81d2fc2c883d719c8bbeeb3cee50363ad41ec1e6ad",
 }
+
+// AccuracyCoin's input script and budget, in frames: it waits for its menu to
+// draw, holds Start for a few frames, then runs its tests.
+const (
+	accuracyCoinStartFrame = 60
+	accuracyCoinHoldFrames = 3
+	accuracyCoinFrames     = 3600 // 60 s emulated
+)
 
 // nestest's ROM and golden log, from its author's site. The hashes were
 // computed once, when they were added here.
@@ -252,6 +273,21 @@ var Manifest = []Entry{
 		blargg("instr_test-v5/rom_singles/10-branches.nes", "63ab768e88931db6f7dfcfafe43d5e29ebc3dcb80da8fc7fcda8c930f34aef54")),
 	blargg6000("blargg/instr_test/11-stack", Gate,
 		blargg("instr_test-v5/rom_singles/11-stack.nes", "c534191fe3ea4c8940944fda98dd58eb42710268d453f97e8e2c4ae7f15f9cdb")),
+
+	// AccuracyCoin has no result the harness can read, so its entry only
+	// writes the scorecard's picture. Start runs all its tests; the budget
+	// is generous, as a long run costs only time.
+	{
+		Name:   "accuracycoin/scorecard",
+		ROM:    accuracyCoinROM,
+		Kind:   Landmark,
+		Judge:  JudgeReportOnly,
+		Frames: accuracyCoinFrames,
+		Input: []replay.Press{
+			{Frame: accuracyCoinStartFrame, Kind: replay.Buttons, Buttons: nes.ButtonStart},
+			{Frame: accuracyCoinStartFrame + accuracyCoinHoldFrames, Kind: replay.Buttons},
+		},
+	},
 
 	// Milestone 3's Gates.
 	ppu2005("blargg/ppu_tests_2005/palette_ram", Gate,
