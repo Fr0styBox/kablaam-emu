@@ -77,13 +77,28 @@ func (e Entry) Assets() []Asset {
 }
 
 // ManifestAssets returns every file the Manifest reads, for FetchAssets.
-// Files shared by several entries appear once per entry.
+// Files shared by several entries appear once per entry. It also lists
+// pinnedAssets, committed ROMs that have no entry yet.
 func ManifestAssets() []Asset {
-	var assets []Asset
+	assets := append([]Asset(nil), pinnedAssets...)
 	for _, e := range Manifest {
 		assets = append(assets, e.Assets()...)
 	}
 	return assets
+}
+
+// pinnedAssets are committed ROMs with no Manifest entry yet, so that
+// TestCommittedAssetsMatchPins still checks them. The issue that adds a
+// ROM's judge gives it an entry and removes it from here.
+var pinnedAssets = []Asset{accuracyCoinROM}
+
+// accuracyCoinROM is AccuracyCoin (github.com/100thCoin/AccuracyCoin, MIT),
+// from commit df7b38b3cdd68c6af34c898960e18c58094d6a39 of its main branch
+// (it has no releases). It is committed under testdata/roms/accuracycoin/
+// with its LICENSE. The hash was computed once, when the ROM was added.
+var accuracyCoinROM = Asset{
+	Path:   "accuracycoin/AccuracyCoin.nes",
+	SHA256: "305fb9f55abd66c819ec1a81d2fc2c883d719c8bbeeb3cee50363ad41ec1e6ad",
 }
 
 // nestest's ROM and golden log, from its author's site. The hashes were
