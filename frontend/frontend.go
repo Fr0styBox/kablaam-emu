@@ -61,6 +61,9 @@ type Game struct {
 
 	recorder    *Recorder // the recording of this run; nil when not recording (record.go)
 	recordStart uint64    // the PPU Frame the recording counts from
+
+	player *player // the Replay being played; nil when not playing (playback.go)
+	cart   cartridge.Mapper
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -75,6 +78,7 @@ func NewGame(rom []byte) *Game {
 		g.loadErr = fmt.Errorf("load ROM: %w", err)
 		return g
 	}
+	g.cart = cart
 	g.Console = nes.New(cart)
 	return g
 }
@@ -118,6 +122,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 func (g *Game) Update() error {
 	if g.Console != nil {
 		buttons := g.pollButtons()
+		if g.player != nil {
+			buttons = g.play()
+		}
 		g.Console.Controllers[0].Buttons = buttons
 		g.record(buttons)
 		g.runKeys()
@@ -141,7 +148,7 @@ func (g *Game) Update() error {
 // per key press. While recording it ignores them: pausing and stepping
 // can't be replayed (see Record).
 func (g *Game) runKeys() {
-	if g.recorder != nil {
+	if g.recorder != nil || g.player != nil {
 		return
 	}
 	run := &g.debugger.Run
