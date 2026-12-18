@@ -80,13 +80,11 @@ func CombineButtons(keys, pad nes.Buttons) nes.Buttons {
 }
 
 // pollButtons reads port 1's buttons from the keyboard and every gamepad
-// with a standard layout. Keys are ignored on a tick the Debugger is taking
-// typed characters, so typing in one of its fields doesn't also play.
+// with a standard layout. The keys play even while the Debugger has a text
+// field focused: its only field takes digits, and no game key is one. A
+// field that takes letters would need the keys muted while it is focused.
 func (g *Game) pollButtons() nes.Buttons {
-	var keys nes.Buttons
-	if len(g.chars) == 0 {
-		keys = KeyButtons(ebiten.IsKeyPressed)
-	}
+	keys := KeyButtons(ebiten.IsKeyPressed)
 	var pad nes.Buttons
 	g.padIDs = ebiten.AppendGamepadIDs(g.padIDs[:0])
 	for _, id := range g.padIDs {

@@ -113,7 +113,6 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error makes Ebitengine close the window, and the window is where the
 // error is shown.
 func (g *Game) Update() error {
-	g.chars = ebiten.AppendInputChars(g.chars[:0])
 	if g.Console != nil {
 		g.Console.Controllers[0].Buttons = g.pollButtons()
 		g.runKeys()
@@ -152,6 +151,7 @@ func (g *Game) runKeys() {
 // input is the tick's mouse and keys for the Debugger's widgets, with the
 // cursor in the canvas's coordinates, where the trays are drawn.
 func (g *Game) input() widget.Input {
+	g.chars = ebiten.AppendInputChars(g.chars[:0])
 	in := widget.Input{
 		Cursor:     g.canvasPoint(image.Pt(ebiten.CursorPosition())),
 		Click:      inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),

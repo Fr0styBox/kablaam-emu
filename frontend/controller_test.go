@@ -5,9 +5,13 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
 	"github.com/seanscott00/kablaam-emu/nes"
 )
+
+// margin is how far past or inside the deadzone a stick test leans.
+const margin = 0.1
 
 func heldKeys(keys ...ebiten.Key) func(ebiten.Key) bool {
 	return func(k ebiten.Key) bool {
@@ -36,7 +40,7 @@ func TestKeyButtons(t *testing.T) {
 		{"E is Start", []ebiten.Key{ebiten.KeyE}, nes.ButtonStart},
 		{"Q is Select", []ebiten.Key{ebiten.KeyQ}, nes.ButtonSelect},
 		{"several at once", []ebiten.Key{ebiten.KeyD, ebiten.KeyK, ebiten.KeyJ}, nes.ButtonRight | nes.ButtonA | nes.ButtonB},
-		{"Debugger keys press nothing", []ebiten.Key{ebiten.KeyF1, ebiten.KeyF5, ebiten.KeyF10, ebiten.KeyF11, ebiten.KeyF12, ebiten.KeyEnter, ebiten.KeySpace, ebiten.KeyTab, ebiten.KeyEscape}, 0},
+		{"Debugger keys press nothing", []ebiten.Key{debugger.ToggleKey, debugger.PauseKey, debugger.StepInstructionKey, debugger.StepScanlineKey, debugger.StepFrameKey, ebiten.KeyEnter, ebiten.KeySpace, ebiten.KeyTab, ebiten.KeyEscape}, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -62,11 +66,11 @@ func TestPadButtons(t *testing.T) {
 		{"west is B", frontend.Pad{West: true}, nes.ButtonB},
 		{"start", frontend.Pad{Start: true}, nes.ButtonStart},
 		{"back is Select", frontend.Pad{Back: true}, nes.ButtonSelect},
-		{"stick past the deadzone, right", frontend.Pad{StickX: frontend.StickDeadzone + 0.1}, nes.ButtonRight},
-		{"stick past the deadzone, left", frontend.Pad{StickX: -frontend.StickDeadzone - 0.1}, nes.ButtonLeft},
-		{"stick past the deadzone, up is negative Y", frontend.Pad{StickY: -frontend.StickDeadzone - 0.1}, nes.ButtonUp},
-		{"stick past the deadzone, down", frontend.Pad{StickY: frontend.StickDeadzone + 0.1}, nes.ButtonDown},
-		{"stick inside the deadzone", frontend.Pad{StickX: frontend.StickDeadzone - 0.1, StickY: -frontend.StickDeadzone + 0.1}, 0},
+		{"stick past the deadzone, right", frontend.Pad{StickX: frontend.StickDeadzone + margin}, nes.ButtonRight},
+		{"stick past the deadzone, left", frontend.Pad{StickX: -frontend.StickDeadzone - margin}, nes.ButtonLeft},
+		{"stick past the deadzone, up is negative Y", frontend.Pad{StickY: -frontend.StickDeadzone - margin}, nes.ButtonUp},
+		{"stick past the deadzone, down", frontend.Pad{StickY: frontend.StickDeadzone + margin}, nes.ButtonDown},
+		{"stick inside the deadzone", frontend.Pad{StickX: frontend.StickDeadzone - margin, StickY: -frontend.StickDeadzone + margin}, 0},
 		{"stick diagonal", frontend.Pad{StickX: 1, StickY: 1}, nes.ButtonRight | nes.ButtonDown},
 	}
 	for _, tt := range tests {
