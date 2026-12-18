@@ -36,18 +36,20 @@ func NewRecorder(romHash string) *Recorder {
 // Tick records the start of Frame, counted from 0 at power-on: buttons are
 // what port 1 holds for that Frame, and checkpoint says the player marked a
 // checklist item, which hashes the picture of the Frame before. A change of
-// buttons is written before a checkpoint of the same Frame.
-func (r *Recorder) Tick(frame uint64, buttons nes.Buttons, checkpoint bool) {
+// buttons is written before a checkpoint of the same Frame. It returns the
+// label of the checkpoint it wrote, or "" for none.
+func (r *Recorder) Tick(frame uint64, buttons nes.Buttons, checkpoint bool) string {
 	if buttons != r.held {
 		r.held = buttons
 		r.replay.Presses = append(r.replay.Presses, replay.Press{Frame: int(frame), Kind: replay.Buttons, Buttons: buttons})
 	}
 	if checkpoint {
 		r.checkpoints++
-		r.replay.Presses = append(r.replay.Presses, replay.Press{
-			Frame: int(frame), Kind: replay.Checkpoint, Label: fmt.Sprintf("cp%d", r.checkpoints),
-		})
+		label := fmt.Sprintf("cp%d", r.checkpoints)
+		r.replay.Presses = append(r.replay.Presses, replay.Press{Frame: int(frame), Kind: replay.Checkpoint, Label: label})
+		return label
 	}
+	return ""
 }
 
 // Checkpoints returns the Frames the player has marked checkpoints at so
@@ -94,17 +96,65 @@ func (g *Game) FinishRecording() (*replay.Replay, error) {
 	if g.recorder == nil {
 		return nil, errors.New("finish recording: Record wasn't called")
 	}
-	r := g.recorder.Finish(g.recordFrame())
+	frame := g.recordFrame()
+	r := g.recorder.Finish(frame)
 	g.recorder = nil
+	g.logCheckpoint(finalLabel, frame)
 	return r, nil
 }
 
 // recordFrame is the Frame the Console is at, counted from power-on.
 func (g *Game) recordFrame() uint64 { return g.Console.PPU.Frame - g.recordStart }
 
-// record feeds the tick's input to the Recorder, if recording.
+// record feeds the tick's input to the Recorder, if recording, with
+// CheckpointKey marking a checkpoint.
 func (g *Game) record(buttons nes.Buttons) {
 	if g.recorder != nil {
-		g.recorder.Tick(g.recordFrame(), buttons, inpututil.IsKeyJustPressed(CheckpointKey))
+		g.tickRecorder(buttons, inpututil.IsKeyJustPressed(CheckpointKey))
+	}
+}
+
+// markCheckpoint marks a checkpoint at the Frame the recording has reached,
+// with port 1's buttons as they were.
+func (g *Game) markCheckpoint() { g.tickRecorder(g.recorder.held, true) }
+
+// tickRecorder feeds the Recorder a tick at the Frame the recording has
+// reached, and logs the checkpoint it marks, if any.
+func (g *Game) tickRecorder(buttons nes.Buttons, checkpoint bool) {
+	frame := g.recordFrame()
+	if label := g.recorder.Tick(frame, buttons, checkpoint); label != "" {
+		g.logCheckpoint(label, frame)
+	}
+}
+
+// logCheckpoint prints that a checkpoint was written, so the player sees
+// each F6 land, and the final one when the recording stops.
+func (g *Game) logCheckpoint(label string, frame uint64) {
+	fmt.Fprintf(g.log, "checkpoint %s at Frame %d\n", label, frame)
+}
+
+// SetTitle sets the window's title. While recording, the Game adds REC and
+// the number of checkpoints marked so far to it.
+func (g *Game) SetTitle(title string) { g.title = title }
+
+// windowTitle is the title the window should show: the one SetTitle set,
+// with REC and the checkpoint count while recording.
+func (g *Game) windowTitle() string {
+	if g.recorder == nil {
+		return g.title
+	}
+	n := g.recorder.checkpoints
+	unit := "checkpoints"
+	if n == 1 {
+		unit = "checkpoint"
+	}
+	return fmt.Sprintf("%s · REC · %d %s", g.title, n, unit)
+}
+
+// showTitle gives the window windowTitle, if that has changed.
+func (g *Game) showTitle() {
+	if t := g.windowTitle(); t != g.shownTitle {
+		g.window.SetTitle(t)
+		g.shownTitle = t
 	}
 }

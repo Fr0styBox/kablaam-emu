@@ -16,6 +16,8 @@ package frontend
 import (
 	"fmt"
 	"image"
+	"io"
+	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -70,6 +72,10 @@ type Game struct {
 	recordFile    string    // where StopRecording writes the recording (transport.go)
 	replayMessage string    // how the last Record, Play or Stop went, for the Input tab's row
 	playCheck     playCheck // what the Input tab's Play button last found out about its file
+
+	title      string    // the window's title, which windowTitle adds to while recording
+	shownTitle string    // the title the window was last given
+	log        io.Writer // where the Game prints a recording's checkpoints; stderr
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -78,7 +84,7 @@ var _ ebiten.Game = (*Game)(nil)
 // NewGame powers on a Console with the iNES file rom plugged in. A ROM that
 // doesn't load leaves Console nil, and Err returns why, for the window to show.
 func NewGame(rom []byte) *Game {
-	g := &Game{window: ebitenWindow{}}
+	g := &Game{window: ebitenWindow{}, log: os.Stderr}
 	cart, err := cartridge.Load(rom)
 	if err != nil {
 		g.loadErr = fmt.Errorf("load ROM: %w", err)
@@ -145,6 +151,7 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
 		g.ToggleDebugger()
 	}
+	g.showTitle()
 	g.fadeRuler()
 	g.slideTrays()
 	g.debugger.Replay = g.replayStatus()

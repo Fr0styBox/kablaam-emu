@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"image"
+	"io"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 )
@@ -54,3 +55,11 @@ func (g *Game) ReplayStatus() debugger.ReplayStatus { return g.debugger.Replay }
 
 // ReplayActions returns what the Debugger's Input tab's transport calls.
 func (g *Game) ReplayActions() debugger.ReplayActions { return g.debugger.ReplayActions }
+
+// SetLog sends the lines the Game prints, a recording's checkpoints, to w
+// instead of stderr.
+func (g *Game) SetLog(w io.Writer) { g.log = w }
+
+// MarkCheckpoint marks a checkpoint at the Frame the recording has reached,
+// as F6 does.
+func (g *Game) MarkCheckpoint() { g.markCheckpoint() }
