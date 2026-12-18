@@ -22,7 +22,9 @@ import (
 // counts. Buttons are held until the next Buttons press, across power cycles
 // and resets as a player's hand is. A Power press builds a new Console on the
 // same cartridge, so the cartridge's PRG-RAM, a Battery save, survives it; a
-// Reset press is Console.Reset. A checkpoint hashes the picture of the last
+// Reset press is Console.Reset. (Only NROM exists so far; a mapper with
+// registers or IRQ state will need a fresh cartridge here, with its PRG-RAM
+// carried over.) A checkpoint hashes the picture of the last
 // Frame completed, as the frame-hash judge does, and a checkpoint that fails
 // doesn't stop the run: every failure comes back, joined, each a
 // *FrameHashError. The run ends at the last press.
@@ -60,13 +62,15 @@ func PlayGame(rom []byte, r *replay.Replay, dir, name string) error {
 			case replay.Reset:
 				c.Reset()
 			case replay.Checkpoint:
-				err := CheckFrame(&c.PPU.FrameBuffer, press.Hash, dir, name+"-"+press.Label)
-				if err != nil {
-					failures = append(failures, fmt.Errorf("checkpoint %s, frame %d: %w", press.Label, press.Frame, err))
+				checkErr := CheckFrame(&c.PPU.FrameBuffer, press.Hash, dir, name+"-"+press.Label)
+				if checkErr != nil {
+					failures = append(failures, fmt.Errorf("checkpoint %s, frame %d: %w", press.Label, press.Frame, checkErr))
 				}
 			default:
 				return fmt.Errorf("frame %d: unknown press kind %d", press.Frame, press.Kind)
 			}
+			// A new Console starts with no buttons held; the player's hand
+			// doesn't let go at a power cycle.
 			c.Controllers[0].Buttons = held
 		}
 		if next == len(r.Presses) {
