@@ -36,7 +36,7 @@
 // With -record, it plays as usual and records the run as a Replay
 // (docs/agents/game-acceptance-checks.md):
 //
-//	go run ./cmd/kablaam -record testdata/replays/smb.replay path/to/game.nes
+//	go run ./cmd/kablaam -record testdata/replays/SuperMarioBros.replay $KABLAAM_GAMES/SuperMarioBros.nes
 //
 // The run starts from power-on, and the file is written when the recording
 // stops, with the ROM's headerless SHA-256 in its header: F7 stops it, or
@@ -61,7 +61,7 @@
 //
 // With -play, it plays a Replay back from power-on instead:
 //
-//	go run ./cmd/kablaam -play testdata/replays/smb.replay path/to/game.nes
+//	go run ./cmd/kablaam -play testdata/replays/SuperMarioBros.replay $KABLAAM_GAMES/SuperMarioBros.nes
 //
 // It refuses, saying why, a Replay recorded on another ROM (its header pins
 // the ROM's headerless SHA-256). While the Replay plays, the keyboard and
