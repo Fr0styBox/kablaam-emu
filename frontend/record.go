@@ -50,6 +50,18 @@ func (r *Recorder) Tick(frame uint64, buttons nes.Buttons, checkpoint bool) {
 	}
 }
 
+// Checkpoints returns the Frames the player has marked checkpoints at so
+// far.
+func (r *Recorder) Checkpoints() []int {
+	var frames []int
+	for _, p := range r.replay.Presses {
+		if p.Kind == replay.Checkpoint {
+			frames = append(frames, p.Frame)
+		}
+	}
+	return frames
+}
+
 // Finish ends the recording at the start of Frame, with the checkpoint every
 // recording ends on, and returns the Replay. Tick must not be called after.
 func (r *Recorder) Finish(frame uint64) *replay.Replay {

@@ -51,3 +51,6 @@ func (g *Game) TabsPending() int { return g.tabs }
 
 // ReplayStatus returns what the Debugger's Input tab shows of a Replay.
 func (g *Game) ReplayStatus() debugger.ReplayStatus { return g.debugger.Replay }
+
+// ReplayActions returns what the Debugger's Input tab's transport calls.
+func (g *Game) ReplayActions() debugger.ReplayActions { return g.debugger.ReplayActions }
