@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
 	"github.com/seanscott00/kablaam-emu/nes"
 )
@@ -11,10 +12,13 @@ import (
 // player steps through a Replay's presses as the Frames begin.
 type player struct {
 	replay *replay.Replay
+	name   string      // the Replay's file name, for the Debugger's Input tab
 	next   int         // the first press not yet applied
 	held   nes.Buttons // port 1's buttons as of the last Buttons press
 	base   int         // the replay Frame the Console's current power-on is
 	start  uint64      // the PPU Frame the Console was in at base
+	total  int         // the Frame of the Replay's last press
+	checks []int       // the Frames of its checkpoints
 }
 
 // Play plays r on the Game's Console, from its power-on: Frames count from
@@ -24,15 +28,19 @@ type player struct {
 // Power press builds a new Console on the same cartridge, and Reset resets
 // it. Checkpoints are ignored; judging them is the test harness's job.
 //
-// While it plays, live input is ignored, and the pause and step keys and the
-// Debugger's trays are shut, since a Replay can't reproduce them. When the
-// last press's Frame begins, Playing turns false and the keyboard and
-// gamepads work again: the Console carries on from where the Replay left it.
+// While it plays, live input is ignored, but the Debugger's trays and the
+// pause and step keys work, so a Replay can be watched step by step: the
+// presses still apply once per Frame, as each Frame begins, however the
+// Console was paused or stepped. The Debugger's Reset is dimmed, since a
+// Replay can't reproduce it. When the last press's Frame begins, Playing
+// turns false and the keyboard and gamepads work again: the Console carries
+// on from where the Replay left it.
 //
+// name is the Replay's file name, which the Debugger's Input tab shows.
 // romHash is the headerless SHA-256 of the ROM the Game was made with. Play
 // refuses, and says why, a Replay that pins another, or a Game with no
 // Console, or one that is recording.
-func (g *Game) Play(romHash string, r *replay.Replay) error {
+func (g *Game) Play(name, romHash string, r *replay.Replay) error {
 	switch {
 	case g.Console == nil:
 		return errors.New("play: no ROM is loaded")
@@ -41,7 +49,14 @@ func (g *Game) Play(romHash string, r *replay.Replay) error {
 	case r.ROMHash != romHash:
 		return fmt.Errorf("play: the ROM's headerless SHA-256 is %s, but the Replay pins %s: it was recorded on another ROM", romHash, r.ROMHash)
 	}
-	g.player = &player{replay: r, start: g.Console.PPU.Frame}
+	p := &player{replay: r, name: name, start: g.Console.PPU.Frame}
+	for _, press := range r.Presses {
+		p.total = max(p.total, press.Frame)
+		if press.Kind == replay.Checkpoint {
+			p.checks = append(p.checks, press.Frame)
+		}
+	}
+	g.player = p
 	return nil
 }
 
@@ -70,4 +85,21 @@ func (g *Game) play() nes.Buttons {
 		g.player = nil
 	}
 	return p.held
+}
+
+// replayStatus is what the Debugger's Input tab shows of the Replay being
+// played: where it is, how long it runs, and its checkpoints. With no Replay
+// playing it is the zero value, idle.
+func (g *Game) replayStatus() debugger.ReplayStatus {
+	p := g.player
+	if p == nil {
+		return debugger.ReplayStatus{}
+	}
+	return debugger.ReplayStatus{
+		Mode:        debugger.ReplayPlaying,
+		Name:        p.name,
+		Frame:       p.base + int(g.Console.PPU.Frame-p.start),
+		Total:       p.total,
+		Checkpoints: p.checks,
+	}
 }

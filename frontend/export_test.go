@@ -48,3 +48,6 @@ func (g *Game) InputTabOpen() bool { return g.debugger.InputOpen() }
 // TabsPending returns how many Tab presses the Game has still to make for
 // a Shot.
 func (g *Game) TabsPending() int { return g.tabs }
+
+// ReplayStatus returns what the Debugger's Input tab shows of a Replay.
+func (g *Game) ReplayStatus() debugger.ReplayStatus { return g.debugger.Replay }

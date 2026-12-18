@@ -1,8 +1,10 @@
 package frontend_test
 
 import (
+	"reflect"
 	"testing"
 
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
@@ -28,6 +30,9 @@ func playbackHash(t *testing.T) string {
 	return hash
 }
 
+// replayName is the file name the playback tests give their Replays.
+const replayName = "smb.replay"
+
 func updateOnce(t *testing.T, g *frontend.Game) {
 	t.Helper()
 	if err := g.Update(); err != nil {
@@ -40,7 +45,7 @@ func TestGamePlayRefusesAMismatchedROM(t *testing.T) {
 	r := playbackReplay(t)
 	r.ROMHash = recordHash // some other ROM's pin
 
-	err := g.Play(playbackHash(t), r)
+	err := g.Play(replayName, playbackHash(t), r)
 
 	if err == nil {
 		t.Fatal("Play = nil, want an error: the ROM isn't the one the Replay pins")
@@ -54,7 +59,7 @@ func TestGamePlayRefusesAROMThatDidNotLoad(t *testing.T) {
 	g := frontend.NewGame([]byte("not an iNES file, but longer than its header"))
 	r := playbackReplay(t)
 
-	if err := g.Play(r.ROMHash, r); err == nil {
+	if err := g.Play(replayName, r.ROMHash, r); err == nil {
 		t.Error("Play = nil, want an error: there is no Console to play on")
 	}
 }
@@ -65,7 +70,7 @@ func TestGamePlayRefusesWhileRecording(t *testing.T) {
 		t.Fatalf("Record: %v", err)
 	}
 
-	if err := g.Play(recordHash, playbackReplay(t)); err == nil {
+	if err := g.Play(replayName, recordHash, playbackReplay(t)); err == nil {
 		t.Error("Play = nil, want an error: a run can't record and play at once")
 	}
 }
@@ -77,7 +82,7 @@ func TestGamePlayAppliesButtonsAtTheirFrames(t *testing.T) {
 		replay.Press{Frame: 3, Kind: replay.Buttons},
 		replay.Press{Frame: 5, Kind: replay.Checkpoint, Label: "final"},
 	)
-	if err := g.Play(r.ROMHash, r); err != nil {
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
 		t.Fatalf("Play: %v", err)
 	}
 
@@ -93,7 +98,7 @@ func TestGamePlayAppliesButtonsAtTheirFrames(t *testing.T) {
 func TestGamePlayEndsAtTheLastPress(t *testing.T) {
 	g := frontend.NewGame(playbackROM)
 	r := playbackReplay(t, replay.Press{Frame: 2, Kind: replay.Checkpoint, Label: "final"})
-	if err := g.Play(r.ROMHash, r); err != nil {
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
 		t.Fatalf("Play: %v", err)
 	}
 	if !g.Playing() {
@@ -118,7 +123,7 @@ func TestGamePlayAPowerPressStartsTheConsoleAgain(t *testing.T) {
 		replay.Press{Frame: 3, Kind: replay.Power},
 		replay.Press{Frame: 5, Kind: replay.Checkpoint, Label: "final"},
 	)
-	if err := g.Play(r.ROMHash, r); err != nil {
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
 		t.Fatalf("Play: %v", err)
 	}
 	first := g.Console
@@ -146,7 +151,7 @@ func TestGamePlayHoldsButtonsAcrossAPowerPress(t *testing.T) {
 		replay.Press{Frame: 2, Kind: replay.Power},
 		replay.Press{Frame: 4, Kind: replay.Checkpoint, Label: "final"},
 	)
-	if err := g.Play(r.ROMHash, r); err != nil {
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
 		t.Fatalf("Play: %v", err)
 	}
 
@@ -159,17 +164,81 @@ func TestGamePlayHoldsButtonsAcrossAPowerPress(t *testing.T) {
 	}
 }
 
-func TestGamePlayRefusesTheDebugger(t *testing.T) {
+func TestGamePlayLetsTheDebuggerOpen(t *testing.T) {
 	g := frontend.NewGame(playbackROM)
 	r := playbackReplay(t, replay.Press{Frame: 1000, Kind: replay.Checkpoint, Label: "final"})
-	if err := g.Play(r.ROMHash, r); err != nil {
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
 		t.Fatalf("Play: %v", err)
 	}
 
 	g.ToggleDebugger()
 	tick(t, g, traySlideTicks+1)
 
-	if w, h := layout(g); w != closedWidth || h != closedHeight {
-		t.Errorf("Layout() = %d, %d, want %d, %d: the trays stay shut while a Replay plays", w, h, closedWidth, closedHeight)
+	if w, h := layout(g); w == closedWidth || h == closedHeight {
+		t.Errorf("Layout() = %d, %d, want trays open: a Replay can be watched from the Debugger", w, h)
+	}
+}
+
+// A press applies once per Frame, as the Frame begins, however the user
+// paused or stepped: stepping inside a Frame neither applies the next
+// Frame's press early nor drops it.
+func TestGamePlayAPausedStepInsideAFrameLeavesPressesAlone(t *testing.T) {
+	g := frontend.NewGame(playbackROM)
+	r := playbackReplay(t,
+		replay.Press{Frame: 2, Kind: replay.Buttons, Buttons: nes.ButtonA},
+		replay.Press{Frame: 9, Kind: replay.Checkpoint, Label: "final"},
+	)
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
+		t.Fatalf("Play: %v", err)
+	}
+	updateOnce(t, g) // Frame 1 has begun
+	run := g.RunControl()
+	run.Pause()
+
+	for i := range 5 {
+		run.StepInstruction(g.Console)
+		updateOnce(t, g)
+		if got := g.Console.Controllers[0].Buttons; got != 0 {
+			t.Fatalf("step %d inside Frame 1: buttons = %08b, want 0: Frame 2's press isn't due yet", i+1, got)
+		}
+	}
+
+	run.StepFrame(g.Console) // Frame 2 begins
+	updateOnce(t, g)
+
+	if got := g.Console.Controllers[0].Buttons; got != nes.ButtonA {
+		t.Errorf("after Frame 2 began: buttons = %08b, want %08b", got, nes.ButtonA)
+	}
+}
+
+func TestGamePlayReportsItselfToTheInputTab(t *testing.T) {
+	g := frontend.NewGame(playbackROM)
+	r := playbackReplay(t,
+		replay.Press{Frame: 2, Kind: replay.Checkpoint, Label: "a"},
+		replay.Press{Frame: 7, Kind: replay.Checkpoint, Label: "final"},
+	)
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
+		t.Fatalf("Play: %v", err)
+	}
+
+	tick(t, g, 3)
+
+	want := debugger.ReplayStatus{Mode: debugger.ReplayPlaying, Name: replayName, Frame: 3, Total: 7, Checkpoints: []int{2, 7}}
+	if got := g.ReplayStatus(); !reflect.DeepEqual(got, want) {
+		t.Errorf("ReplayStatus() = %+v, want %+v", got, want)
+	}
+}
+
+func TestGamePlayStopsReportingWhenTheReplayEnds(t *testing.T) {
+	g := frontend.NewGame(playbackROM)
+	r := playbackReplay(t, replay.Press{Frame: 1, Kind: replay.Checkpoint, Label: "final"})
+	if err := g.Play(replayName, r.ROMHash, r); err != nil {
+		t.Fatalf("Play: %v", err)
+	}
+
+	tick(t, g, 3)
+
+	if got := g.ReplayStatus().Mode; got != debugger.ReplayIdle {
+		t.Errorf("Mode = %v, want ReplayIdle: the Replay is over", got)
 	}
 }

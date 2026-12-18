@@ -421,3 +421,22 @@ func TestFocusStaysOnRunOnceItRuns(t *testing.T) {
 		t.Errorf("Focused() = %q, %t, want Run", r.Explain.First, ok)
 	}
 }
+
+// A Replay can't reproduce a reset, so the Reset button stays, dimmed, and
+// says why while one plays.
+func TestResetIsDisabledWhileAReplayPlays(t *testing.T) {
+	console := newConsole(t, unknownOpcode)
+	var d debugger.Debugger
+	d.Run.RunFrame(console)
+	d.Replay = debugger.ReplayStatus{Mode: debugger.ReplayPlaying, Name: "smb.replay", Total: 100}
+
+	updateDebugger(&d, console, widget.Input{})
+
+	reset := bottomRegion(t, &d, controlReset)
+	if reset.Click != nil {
+		t.Error("Reset is clickable while a Replay plays, want it dimmed: a reset would desync the Replay")
+	}
+	if !strings.Contains(reset.Explain.First+reset.Explain.Second, "Replay") {
+		t.Errorf("Reset explains %q %q, want the reason: a Replay is playing", reset.Explain.First, reset.Explain.Second)
+	}
+}
