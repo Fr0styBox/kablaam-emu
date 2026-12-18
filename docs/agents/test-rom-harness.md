@@ -71,7 +71,8 @@ How the **Test-ROM harness** runs community test ROMs against the Core. Decided 
 
 ### Report-only (AccuracyCoin)
 
-- Run the input script (press Start), run N frames, write `testdata/out/<name>.png`, and always `t.Skip("Landmark scorecard: see testdata/out/<name>.png")`.
+- `testroms.ReportOnly` (`JudgeReportOnly`): run the input script (press Start), run N frames, write `testdata/out/<name>.png`, and always `t.Skip("Landmark scorecard: see testdata/out/<name>.png")`. It plays only `Buttons` presses, and refuses power cycles, resets and checkpoints.
+- If the run stops early (today AccuracyCoin hits an unofficial opcode in Frame 93), the picture it reached is still written and the skip message gives the reason and the PNG's path.
 - If AccuracyCoin's RAM result layout is ever found, a pass-count judge can replace this one.
 
 ## Input scripts

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -59,6 +60,15 @@ func runEntry(t *testing.T, e testroms.Entry) error {
 		return testroms.ZeroPage(c, e.Result, e.FrameBudget())
 	case testroms.JudgeFrameHash:
 		return testroms.FrameHash(c, e.FrameBudget(), e.Hash, outDir, e.Name)
+	case testroms.JudgeReportOnly:
+		path, err := testroms.ReportOnly(c, e.FrameBudget(), e.Input, outDir, e.Name)
+		if err != nil {
+			// The run stopped early: the harness skips with the reason,
+			// and the picture it reached is at path.
+			return fmt.Errorf("%w (picture: %s)", err, path)
+		}
+		t.Skip("Landmark scorecard: see " + path)
+		return nil
 	default:
 		t.Fatalf("unknown judge %d", e.Judge)
 		return nil
