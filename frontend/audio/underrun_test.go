@@ -21,8 +21,8 @@ func audioRingOf(n int, level float32) *audio.Ring {
 func TestUnderrunPassesSamplesThroughWhenFull(t *testing.T) {
 	r := audioRingOf(audio.TargetFill, 0.5)
 	u := audio.NewUnderrun(audio.TargetFill)
-	// First pull starts silent until the target fill is reached, which it
-	// has been.
+	// The target fill is reached, so it plays, fading in over the first
+	// samples.
 	dst := make([]float32, 480)
 	u.Pull(dst, r)
 	// The fade-in ramps up from silence, then holds the level.

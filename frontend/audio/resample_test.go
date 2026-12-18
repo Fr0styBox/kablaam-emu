@@ -1,6 +1,7 @@
 package audio_test
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestResamplerKeepsFrequency(t *testing.T) {
 		secs   = 1
 	)
 	for _, freq := range []float64{440, 1000, 5000, 15000} {
-		t.Run("", func(t *testing.T) {
+		t.Run(fmt.Sprintf("%v Hz", freq), func(t *testing.T) {
 			x := sine(freq, 1, audio.CPURate, audio.CPURate*secs)
 			out := resampleAll(x)[settle:]
 			// The tone is at freq in the output, and nowhere else matters:
@@ -72,7 +73,7 @@ func TestResamplerAliasingStaysBelowThreshold(t *testing.T) {
 		{500_000, 20_000}, // 500000 mod 48000 = 20000
 	}
 	for _, tc := range cases {
-		t.Run("", func(t *testing.T) {
+		t.Run(fmt.Sprintf("%v Hz folding to %v Hz", tc.freq, tc.alias), func(t *testing.T) {
 			x := sine(tc.freq, 1, audio.CPURate, audio.CPURate)
 			out := resampleAll(x)[settle:]
 			got := amplitudeAt(out, tc.alias, audio.SampleRate)
