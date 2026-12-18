@@ -1,9 +1,9 @@
 package apu
 
 const (
-	dmcControlIRQBit        = 0x80
-	dmcControlLoopEnableBit = 0x40
-	dmcControlRateBits      = 0xF
+	dmcControlIRQEnableBit = 0x80
+	dmcControlLoopBit      = 0x40
+	dmcControlRateBits     = 0x0F
 )
 
 type DMC struct {
@@ -24,4 +24,13 @@ type DMC struct {
 	// BitsRemaining int
 
 	IRQ bool
+}
+
+func (d *DMC) writeControl(v byte) {
+	d.IRQEnabled = v&dmcControlIRQEnableBit != 0
+	d.Loop = v&dmcControlLoopBit != 0
+	d.Rate = v & dmcControlRateBits
+	if !d.IRQEnabled {
+		d.IRQ = false
+	}
 }

@@ -20,10 +20,10 @@ const (
 	Pulse2ControlRegister   Register = 0x04 // $4004: as $4000, for pulse 2
 	Pulse2LengthRegister    Register = 0x07 // $4007: as $4003, for pulse 2
 	TriangleControlRegister Register = 0x08 // $4008: write, the length counter's halt bit (bit 7)
-	DMCControlRegister      Register = 0x10
 	TriangleLengthRegister  Register = 0x0B // $400B: as $4003, for the triangle
 	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise
 	NoiseLengthRegister     Register = 0x0F // $400F: as $4003, for noise
+	DMCControlRegister      Register = 0x10
 	StatusRegister          Register = 0x15 // $4015: write, the channel enables; read, which counters are non-zero and the frame IRQ flag
 	FrameCounterRegister    Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
 )
@@ -179,19 +179,14 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.Pulse2Length.load(v)
 	case TriangleControlRegister:
 		a.TriangleLength.setHalt(v, triangleHaltBit)
-	case DMCControlRegister:
-		a.DMC.IRQEnabled = v&dmcControlIRQBit != 0
-		a.DMC.Loop = v&dmcControlLoopEnableBit != 0
-		a.DMC.Rate = v & dmcControlRateBits
-		if !a.DMC.IRQEnabled {
-			a.DMC.IRQ = false
-		}
 	case TriangleLengthRegister:
 		a.TriangleLength.load(v)
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
+	case DMCControlRegister:
+		a.DMC.writeControl(v)
 	case StatusRegister:
 		a.Pulse1Length.setEnable(v&statusPulse1Flag != 0)
 		a.Pulse2Length.setEnable(v&statusPulse2Flag != 0)
