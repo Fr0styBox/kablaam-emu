@@ -56,9 +56,9 @@
 // gamepads are ignored, but F1 opens the Debugger and the pause and step keys
 // work, so the Replay can be watched step by step: its presses still apply
 // once per Frame, as each Frame begins. The Debugger's Reset is dimmed, since
-// a Replay can't reproduce it. When the Replay's last event is reached, the controls work again and the game
-// carries on from there. Checkpoints are not judged here; the test harness
-// does that.
+// a Replay can't reproduce it. When the Replay's last event is reached, the
+// controls work again and the game carries on from there. Checkpoints are not
+// judged here; the test harness does that.
 //
 // With -shot, it saves a screenshot instead and exits:
 //
