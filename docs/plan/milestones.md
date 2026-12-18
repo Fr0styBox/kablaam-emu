@@ -81,7 +81,7 @@ Controller ports ($4016/$4017), with an unconnected port and the unused D1 line 
 Pulse, triangle, noise and DMC channels, DMC DMA (ADR 0002), mixing, sample output.
 
 - **Gates**: apu_test 7-dmc_basics, 8-dmc_rates; apu_reset works_immediately (moved from milestone 6: it expects `$4015` to read `$1F` then `$8F`, and bits 4 and 7 come from the DMC); the Super Mario Bros. Replay played back in the Frontend and judged by ear.
-- **Tooling**: Frontend audio: output filters, resampling, ring buffer and rate control (ADR 0006). The Core's side is its per-Frame batch of raw mixer levels.
+- **Tooling**: Frontend audio: output filters, resampling, ring buffer and rate control (ADR 0006), built against a test tone first, then fed the Core's per-Frame batch: each CPU cycle's five raw channel outputs, mixed by the `apu` package's exported mixer. The apu_test 7 and 8 manifest entries. Added at the milestone 8 kickoff: the Debugger's Audio tab (`docs/design/ui.md`, 4.8), with a scope trace and register summary per channel, and click-to-mute, which only changes which channels the Frontend passes to the mixer.
 
 From here on, every game route is recorded with sound.
 
@@ -151,3 +151,7 @@ Behaviour no milestone builds, because no Gate or Target game needs it and no te
 - **Controller open bus**: reads of `$4016` and `$4017` return 0 in bits 1-7; on hardware the upper bits come from open bus (usually `$40`). The AccuracyCoin scorecard may count it, but it is a Landmark, and no Target game relies on it. Bring it in when a Gate ROM or Target game needs it. Left out at the milestone 7 kickoff.
 - **Controller reads during DMC DMA**: on hardware a DMC fetch that lands on a `$4016` read clocks the shift register an extra time and drops a bit. DMC DMA arrives in milestone 8, and no Gate checks this. Bring it in when a Target game is seen to misread its input. Left out at the milestone 7 kickoff.
 - **Other port devices**: a second controller, the Zapper, the Four Score and Famicom expansion devices. The routes are one-player, so port 2 reads as unconnected. NES Radar (*After the Destination*) brings the first port device. Left out at the milestone 7 kickoff.
+- **DMC DMA's exact stall**: on hardware a DMC fetch stalls the CPU 1-4 cycles, by alignment and by whether the CPU is reading or writing. ADR 0002 fixes it at 4. No Gate checks it (dmc_dma_during_read4 is not in the manifest). Bring it in with a cycle-exact CPU, or when a Target game is seen to need it. Left out at the milestone 8 kickoff.
+- **Reads repeated by DMC DMA**: a fetch that lands on a `$2007` read repeats it, so the VRAM address moves twice (the `$4016`/`$4017` case is the entry above). No Target game relies on it and no Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 8 kickoff.
+- **The cycle a `$4015` write's first DMC fetch lands**: 2-3 cycles after the write on hardware (dmc_tests latency). Under ADR 0002 it lands in the write's catch-up. No Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 8 kickoff.
+- **Expansion audio** (VRC6, MMC5, FDS and the like): none of the in-scope Mappers has it. Left out at the milestone 8 kickoff.

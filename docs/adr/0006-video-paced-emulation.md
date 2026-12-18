@@ -4,7 +4,7 @@ The Frontend paces emulation by video. A fixed 60 Hz logical tick runs one Frame
 
 The Core knows nothing of real-world time. It counts only CPU cycles, Dots and Frames. Pacing lives entirely in the Frontend, so the Test-ROM harness, `TestGames` and Replays run the Core headless and as fast as they can.
 
-Audio leaves the Core as its raw mixer output: one mono `float32` level per CPU cycle, about 29,780 per Frame. The Console collects each Frame's levels during `RunFrame`, and the Frontend pulls that batch once `RunFrame` returns. Everything runs in one goroutine, and the Core never calls into Tooling. The exact Go shape is decided in the milestone 8 Test list.
+Audio leaves the Core as its five raw channel outputs per CPU cycle (pulse 1, pulse 2, triangle, noise, DMC), about 29,780 cycles per Frame. The Console collects each Frame's outputs during `RunFrame`, and the Frontend pulls that batch once `RunFrame` returns. The `apu` package exports the NES's mixer as a pure function, and the Frontend calls it on each cycle's outputs to get one mono level. A channel the Debugger mutes is passed to the mixer as silent; the Core still emits it, and nothing the Frontend does changes the APU's state. (Amended at the milestone 8 kickoff: the batch was one mixed mono `float32` per cycle, which can't be muted per channel or drawn as per-channel traces.) Everything runs in one goroutine, and the Core never calls into Tooling. The exact Go shape is decided in the milestone 8 Test list.
 
 Everything after the mixer is Tooling, in the Frontend:
 
@@ -24,6 +24,6 @@ Everything after the mixer is Tooling, in the Frontend:
 
 - From milestone 4 to milestone 7 the Frontend is video-only: one `RunFrame` per tick, and pausing or stepping is just not calling it.
 - The catch-up is Ebitengine's own, not a loop of ours: when frames come late, it calls `Update` once per tick due before one `Draw`, and each `Update` runs a Frame. It catches up at most 5 ticks (about 83 ms) per frame and drops any lag beyond that, so a longer stall, such as a slow load, loses that time rather than racing through it (#118).
-- Milestone 8 adds the Core's per-Frame batch of levels (Core), and the filters, resampler, ring buffer and rate control (Tooling, agent-written).
+- Milestone 8 adds the Core's per-Frame batch of channel outputs and its exported mixer (Core), and the filters, resampler, ring buffer and rate control (Tooling, agent-written).
 - Ebitengine's fixed tick and pull audio fit this model. The pull happens on another goroutine, so the ring buffer is the one place where goroutines meet.
 - Fast-forward isn't planned. If it is ever wanted, the Frontend calls `RunFrame` several times per tick and discards the audio, with no change to the Core.
