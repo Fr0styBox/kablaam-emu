@@ -44,7 +44,9 @@ type Debugger struct {
 	// caption's [#] cycles it.
 	Grid Grid
 
-	// Replay is the Replay the Input tab's row shows. The Frontend sets it.
+	// Replay is the Replay the Input tab's row shows. Nothing sets it yet:
+	// the trays stay shut while a Replay records or plays, so the Frontend
+	// fills it in once playback lets them open (#228).
 	Replay ReplayStatus
 
 	cpu    cpuTray      // the CPU tray

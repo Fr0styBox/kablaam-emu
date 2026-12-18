@@ -1,6 +1,7 @@
 package debugger_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,7 +103,7 @@ func TestInputTabShowsHeldButtons(t *testing.T) {
 
 			for _, b := range buttons {
 				want := "Port 1 " + b + ": not held."
-				if slicesContains(tc.held, b) {
+				if slices.Contains(tc.held, b) {
 					want = "Port 1 " + b + ": held."
 				}
 				if got := bottomRegion(t, &d, "Port 1 "+b).Explain.First; got != want {
@@ -111,16 +112,6 @@ func TestInputTabShowsHeldButtons(t *testing.T) {
 			}
 		})
 	}
-}
-
-// slicesContains reports whether s has v.
-func slicesContains(s []string, v string) bool {
-	for _, e := range s {
-		if e == v {
-			return true
-		}
-	}
-	return false
 }
 
 func TestInputTabNamesWhatIsInEachPort(t *testing.T) {
