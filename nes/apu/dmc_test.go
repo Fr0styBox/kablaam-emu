@@ -63,3 +63,39 @@ func TestDMCControlWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestDMCSampleRegisters(t *testing.T) {
+	tests := []stateTest{
+		{
+			// $4012 holds where the next sample starts; the playing one reads
+			// on from Address.
+			name:  "writing $FF to $4012 stores SampleAddress $FF, leaving Address",
+			start: apu.APU{DMC: apu.DMC{Address: 0xC123}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.DMCAddressRegister, 0xFF) },
+			want:  func(a *apu.APU) { a.DMC.SampleAddress = 0xFF },
+		},
+		{
+			name:  "writing $00 to $4012 over $FF stores $00",
+			start: apu.APU{DMC: apu.DMC{SampleAddress: 0xFF}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.DMCAddressRegister, 0x00) },
+			want:  func(a *apu.APU) { a.DMC.SampleAddress = 0x00 },
+		},
+		{
+			// Changing $4013 doesn't touch the sample already playing
+			// (apu_test 7-dmc_basics).
+			name:  "writing $FF to $4013 stores SampleLength $FF, leaving BytesRemaining",
+			start: apu.APU{DMC: apu.DMC{BytesRemaining: 5}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.DMCLengthRegister, 0xFF) },
+			want:  func(a *apu.APU) { a.DMC.SampleLength = 0xFF },
+		},
+		{
+			name:  "writing $00 to $4013 over $FF stores $00",
+			start: apu.APU{DMC: apu.DMC{SampleLength: 0xFF}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.DMCLengthRegister, 0x00) },
+			want:  func(a *apu.APU) { a.DMC.SampleLength = 0x00 },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}

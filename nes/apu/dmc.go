@@ -11,11 +11,11 @@ type DMC struct {
 	Loop       bool
 	Rate       byte
 
-	// SampleAddress byte
-	// SampleLength  byte
+	SampleAddress byte
+	SampleLength  byte
 
-	// Address        uint16
-	// BytesRemaining int
+	Address        uint16
+	BytesRemaining int
 
 	// Buffer     byte
 	// BufferFull bool
@@ -33,4 +33,12 @@ func (d *DMC) writeControl(v byte) {
 	if !d.IRQEnabled {
 		d.IRQ = false
 	}
+}
+
+func (d *DMC) writeSampleAddress(v byte) {
+	d.SampleAddress = v
+}
+
+func (d *DMC) writeSampleLength(v byte) {
+	d.SampleLength = v
 }

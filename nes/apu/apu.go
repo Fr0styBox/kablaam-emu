@@ -24,6 +24,8 @@ const (
 	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise
 	NoiseLengthRegister     Register = 0x0F // $400F: as $4003, for noise
 	DMCControlRegister      Register = 0x10
+	DMCAddressRegister      Register = 0x12
+	DMCLengthRegister       Register = 0x13
 	StatusRegister          Register = 0x15 // $4015: write, the channel enables; read, which counters are non-zero and the frame IRQ flag
 	FrameCounterRegister    Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
 )
@@ -187,6 +189,10 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.NoiseLength.load(v)
 	case DMCControlRegister:
 		a.DMC.writeControl(v)
+	case DMCAddressRegister:
+		a.DMC.writeSampleAddress(v)
+	case DMCLengthRegister:
+		a.DMC.writeSampleLength(v)
 	case StatusRegister:
 		a.Pulse1Length.setEnable(v&statusPulse1Flag != 0)
 		a.Pulse2Length.setEnable(v&statusPulse2Flag != 0)
