@@ -49,6 +49,10 @@ type Debugger struct {
 	// plays, Reset is dimmed.
 	Replay ReplayStatus
 
+	// ReplayActions is what the Input tab's Record, Play and Stop do. The
+	// Frontend fills it in; without it they are dim.
+	ReplayActions ReplayActions
+
 	cpu    cpuTray      // the CPU tray
 	ppu    ppuTray      // the PPU tray
 	bottom bottomTray   // the control row and video memory
@@ -119,6 +123,9 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 			in.Enter = false // it was Go; the field has no press of its own
 		}
 		in.Space = false
+	} else if d.replayFileFocused(order) {
+		d.bottom.editFile(in)
+		in.Space = false
 	}
 	if !d.focus.Handle(order, in) && in.Enter && console != nil {
 		d.Run.Resume()
@@ -126,9 +133,11 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 
 	d.cpu.update(console, &d.Run, trays.Left, in, d.bottom.runRegions)
 	d.ppu.update(console, &d.Run, trays.Right, in, d.bottom.videoRegions)
-	d.bottom.replay = d.Replay
+	d.bottom.replay, d.bottom.actions = d.Replay, d.ReplayActions
 	d.bottom.update(console, &d.Run, &d.Grid, trays.Bottom, trays.Scale)
-	d.bottom.layout.field.focused = d.fieldFocused(d.focusOrder())
+	order = d.focusOrder()
+	d.bottom.layout.field.focused = d.fieldFocused(order)
+	d.bottom.layout.input.file.focused = d.replayFileFocused(order)
 }
 
 // focusOrder is every control keyboard focus moves through, in reading
@@ -142,6 +151,13 @@ func (d *Debugger) focusOrder() widget.Regions {
 func (d *Debugger) fieldFocused(order widget.Regions) bool {
 	r, ok := d.focus.Focused(order)
 	return ok && r.Rect == d.bottom.layout.field.rect && !r.Rect.Empty()
+}
+
+// replayFileFocused reports whether the Input tab's Replay file field has
+// focus among order.
+func (d *Debugger) replayFileFocused(order widget.Regions) bool {
+	r, ok := d.focus.Focused(order)
+	return ok && r.Rect == d.bottom.layout.input.file.rect && !r.Rect.Empty()
 }
 
 // Draw draws what the last Update laid out, with the focus outline round

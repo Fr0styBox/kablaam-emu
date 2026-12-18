@@ -7,7 +7,9 @@ package debugger
 // The tab only reads the Console: the controllers' Buttons and Shift and
 // the Console's ControllerStrobe (ADR 0003). The Replay row shows what the
 // Frontend puts in Debugger.Replay. The transport's Record, Play and Stop
-// are drawn but can't act yet, so each says why.
+// act through Debugger.ReplayActions, which the Frontend fills in: the tab
+// never starts or stops a run itself. A button that can't act now is dim
+// and says why.
 
 import (
 	"fmt"
@@ -40,7 +42,32 @@ type ReplayStatus struct {
 	// isn't known.
 	Frame, Total int
 	Checkpoints  []int // the Frames the Replay's checkpoints are at
+	// Message is what the last Record, Play or Stop came to, such as the
+	// file written or why it couldn't be; empty says nothing.
+	Message string
 }
+
+// StopRecordingKey ends a recording: the trays are shut while one runs, so
+// the Stop button can't be pressed.
+const StopRecordingKey = ebiten.KeyF7
+
+// ReplayActions is what the Input tab's transport asks of the Frontend. The
+// zero value does nothing, and each button then says it can't.
+type ReplayActions struct {
+	// CheckRecord and CheckPlay say why file can't be recorded to or played
+	// now, or return "" if it can. The tab asks every tick, so they should be
+	// cheap.
+	CheckRecord, CheckPlay func(file string) string
+	// Record and Play restart the Console from power-on and start the run;
+	// Stop ends the one that is running. The tab calls them only when the
+	// matching check passed, and the Frontend reports how they went through
+	// ReplayStatus.Message.
+	Record, Play func(file string)
+	Stop         func()
+}
+
+// replayFileChars is the most the Replay file field takes.
+const replayFileChars = 32
 
 // The Input tab's sizes, in window pixels.
 const (
@@ -93,16 +120,8 @@ type inputLayout struct {
 	buttons   []inputButton
 	rule      image.Rectangle // the line above the Replay row
 	transport []button
-}
-
-// replayTransport names the transport's buttons, with why each can't act
-// and what to do instead.
-var replayTransport = [...]struct {
-	label, fix string
-}{
-	{"Record", "Run kablaam with -record <file> to record."},
-	{"Play", "Run kablaam with -play <file> to play a Replay."},
-	{"Stop", "Close the window to end it."},
+	fileLabel textAt
+	file      textField // the Replay file's name
 }
 
 // layoutInput lays out the Input tab in the area the video views fill.
@@ -188,26 +207,91 @@ func bits(v uint8) string {
 	return fmt.Sprintf("%04b %04b", v>>4, v&0xF)
 }
 
-// layoutReplay lays out the Replay row at (x, y): the transport's buttons,
-// then the Replay's name and position, then its checkpoints.
+// transportButton is one of the transport's buttons: why it can't act now,
+// or "" if it can, then what it explains and does.
+type transportButton struct {
+	label, why string
+	explain    widget.Explanation
+	act        func()
+}
+
+// layoutReplay lays out the Replay row at (x, y): the transport's buttons
+// and the file field, then the Replay's name and position, then its
+// checkpoints.
 func (b *bottomTray) layoutReplay(l *bottomLayout, x, y int) {
 	in := &l.input
 	r := b.replay
-	bx := x
-	for _, t := range replayTransport {
-		why := "the tab can't start one yet"
-		if t.label == "Stop" {
-			why = "the tab can't stop one yet"
-			if r.Mode == ReplayIdle {
-				why = "nothing is recording or playing"
-			}
+	a := b.actions
+	busy := ""
+	switch r.Mode {
+	case ReplayRecording:
+		busy = "a Replay is recording"
+	case ReplayPlaying:
+		busy = "a Replay is playing"
+	}
+
+	// why a start button can't act: the run in the way, no file, then what
+	// the Frontend's check finds wrong with the file.
+	startWhy := func(check func(string) string) string {
+		switch {
+		case check == nil:
+			return "the Frontend can't do it"
+		case busy != "":
+			return busy
+		case b.file == "":
+			return "type a file name first"
 		}
+		return check(b.file)
+	}
+	transport := []transportButton{
+		{"Record", startWhy(a.CheckRecord),
+			widget.Explanation{
+				First:  "Record: play from power-on, recording the run to the file.",
+				Second: "The trays shut; " + StopRecordingKey.String() + " stops it.",
+			}, func() { a.Record(b.file) }},
+		{"Play", startWhy(a.CheckPlay),
+			widget.Explanation{
+				First:  "Play: play the file's Replay back from power-on.",
+				Second: "Pause and step work; Stop ends it.",
+			}, func() { a.Play(b.file) }},
+	}
+	stopWhy := "nothing is recording or playing"
+	stopExplain := widget.Explanation{}
+	switch {
+	case a.Stop == nil:
+		stopWhy = "the Frontend can't do it"
+	case r.Mode == ReplayRecording:
+		stopWhy = ""
+		stopExplain = widget.Explanation{First: "Stop, " + StopRecordingKey.String() + ": end the recording and write the file."}
+	case r.Mode == ReplayPlaying:
+		stopWhy = ""
+		stopExplain = widget.Explanation{First: "Stop: end the Replay.", Second: "The game carries on from where it is."}
+	}
+	transport = append(transport, transportButton{"Stop", stopWhy, stopExplain, a.Stop})
+
+	bx := x
+	for _, t := range transport {
 		w := widget.ButtonWidth(widget.NoIcon, t.label)
-		in.transport = append(in.transport, button{
-			rect: image.Rect(bx, y, bx+w, y+lineHeight), label: t.label,
-			explain: unavailable(t.label, block{why: why, fix: t.fix}),
-		})
+		btn := button{rect: image.Rect(bx, y, bx+w, y+lineHeight), label: t.label}
+		if t.why == "" {
+			btn.explain, btn.click = t.explain, t.act
+		} else {
+			btn.explain = unavailable(t.label, block{why: t.why})
+		}
+		in.transport = append(in.transport, btn)
 		bx += w + controlGap
+	}
+	bx += groupGap - controlGap
+	in.fileLabel = textAt{image.Pt(bx, y), "File"}
+	bx += int(widget.Width("File", widget.Label)+0.5) + controlGap
+	w := widget.FieldWidth(strings.Repeat("0", replayFileChars))
+	in.file = textField{
+		rect: image.Rect(bx, y, bx+w, y+lineHeight), text: b.file,
+		explain: widget.Explanation{
+			First:  "Replay file: the file Record writes to and Play reads from.",
+			Second: "Type its name, from where kablaam was run. Record won't overwrite one.",
+		},
+		click: func() {}, // a click gives it focus, which is what it is for
 	}
 	y += lineHeight
 
@@ -217,6 +301,9 @@ func (b *bottomTray) layoutReplay(l *bottomLayout, x, y int) {
 		status = "Recording  " + r.Name + "  Frame " + groupDigits(uint64(r.Frame))
 	case ReplayPlaying:
 		status = "Playing  " + r.Name + "  Frame " + groupDigits(uint64(r.Frame)) + "/" + groupDigits(uint64(r.Total))
+	}
+	if r.Message != "" {
+		status += "  " + r.Message
 	}
 	in.text = append(in.text, textAt{image.Pt(x, y), status})
 	if r.Mode == ReplayIdle {
@@ -232,6 +319,20 @@ func (b *bottomTray) layoutReplay(l *bottomLayout, x, y int) {
 		checkpoints = "checkpoints at " + strings.Join(frames, ", ")
 	}
 	in.text = append(in.text, textAt{image.Pt(x, y), checkpoints})
+}
+
+// editFile runs a tick of typing into the Replay file field, which has
+// focus: printable characters add to it and Backspace takes one away.
+func (b *bottomTray) editFile(in widget.Input) {
+	for _, c := range in.Chars {
+		if c >= ' ' && c != 0x7F && len([]rune(b.file)) < replayFileChars {
+			b.file += string(c)
+		}
+	}
+	if in.Backspace && b.file != "" {
+		r := []rune(b.file)
+		b.file = string(r[:len(r)-1])
+	}
 }
 
 // drawInput paints the Input tab's layout.
@@ -262,5 +363,9 @@ func (b *bottomTray) drawInput(screen *ebiten.Image) {
 	}
 	for _, t := range in.transport {
 		widget.Button(screen, t.rect, t.icon, t.label, t.state())
+	}
+	if !in.file.rect.Empty() {
+		widget.Text(screen, in.fileLabel.text, widget.Label, float64(in.fileLabel.at.X), float64(in.fileLabel.at.Y), widget.Dim)
+		widget.TextField(screen, in.file.rect, in.file.text, in.file.focused)
 	}
 }

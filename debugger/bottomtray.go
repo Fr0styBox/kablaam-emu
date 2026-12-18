@@ -72,7 +72,9 @@ type bottomTray struct {
 	frame      string // the Run to Frame field's digits
 	tab        bottomTab
 	replay     ReplayStatus // what the Input tab's Replay row shows, from the Debugger
-	pal        int          // the pattern tables' palette, an index into patternPalettes
+	actions    ReplayActions
+	file       string // the Replay file field's text
+	pal        int    // the pattern tables' palette, an index into patternPalettes
 	nametables view
 	patterns   [2]view
 	scroll     image.Rectangle // ScrollWindow, from the last update
@@ -431,6 +433,9 @@ func (b *bottomTray) regions() {
 		}
 		for _, t := range l.input.transport {
 			addControl(&run, t.rect, t.explain, t.click)
+		}
+		if f := l.input.file; !f.rect.Empty() {
+			addControl(&run, f.rect, f.explain, f.click)
 		}
 	}
 	if b.tab == tabVideoMemory && !l.noROM {

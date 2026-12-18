@@ -23,6 +23,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
+	"github.com/seanscott00/kablaam-emu/internal/testroms"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
@@ -64,6 +65,11 @@ type Game struct {
 
 	player *player // the Replay being played; nil when not playing (playback.go)
 	cart   cartridge.Mapper
+
+	romHash       string    // the ROM's headerless SHA-256, which a Replay pins; empty if it didn't load
+	recordFile    string    // where StopRecording writes the recording (transport.go)
+	replayMessage string    // how the last Record, Play or Stop went, for the Input tab's row
+	playCheck     playCheck // what the Input tab's Play button last found out about its file
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -80,6 +86,8 @@ func NewGame(rom []byte) *Game {
 	}
 	g.cart = cart
 	g.Console = nes.New(cart)
+	g.romHash, _ = testroms.HeaderlessSHA256(rom) // a ROM that loaded hashes
+	g.debugger.ReplayActions = g.replayActions()
 	return g
 }
 
@@ -121,6 +129,10 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error is shown.
 func (g *Game) Update() error {
 	if g.Console != nil {
+		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
+			_ = g.StopRecording() // the Input tab's row says how it went,
+			g.drawer.open = true  // so show it
+		}
 		buttons := g.pollButtons()
 		if g.player != nil {
 			buttons = g.play()

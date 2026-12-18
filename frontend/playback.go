@@ -3,6 +3,7 @@ package frontend
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
@@ -92,8 +93,17 @@ func (g *Game) play() nes.Buttons {
 // playing it is the zero value, idle.
 func (g *Game) replayStatus() debugger.ReplayStatus {
 	p := g.player
-	if p == nil {
-		return debugger.ReplayStatus{}
+	switch {
+	case g.recorder != nil:
+		return debugger.ReplayStatus{
+			Mode:        debugger.ReplayRecording,
+			Name:        filepath.Base(g.recordFile),
+			Frame:       int(g.recordFrame()),
+			Checkpoints: g.recorder.Checkpoints(),
+			Message:     g.replayMessage,
+		}
+	case p == nil:
+		return debugger.ReplayStatus{Message: g.replayMessage}
 	}
 	return debugger.ReplayStatus{
 		Mode:        debugger.ReplayPlaying,
@@ -101,5 +111,6 @@ func (g *Game) replayStatus() debugger.ReplayStatus {
 		Frame:       p.base + int(g.Console.PPU.Frame-p.start),
 		Total:       p.total,
 		Checkpoints: p.checks,
+		Message:     g.replayMessage,
 	}
 }

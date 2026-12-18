@@ -1,6 +1,7 @@
 package debugger_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -218,26 +219,67 @@ func TestInputTabReplayRow(t *testing.T) {
 	}
 }
 
+// replayCalls records what the transport asked of its actions.
+type replayCalls struct {
+	record, play []string
+	stops        int
+}
+
+// fakeReplayActions returns actions that record their calls in c and refuse
+// the files in refuse, each with the reason it maps to.
+func fakeReplayActions(c *replayCalls, refuseRecord, refusePlay map[string]string) debugger.ReplayActions {
+	return debugger.ReplayActions{
+		CheckRecord: func(file string) string { return refuseRecord[file] },
+		CheckPlay:   func(file string) string { return refusePlay[file] },
+		Record:      func(file string) { c.record = append(c.record, file) },
+		Play:        func(file string) { c.play = append(c.play, file) },
+		Stop:        func() { c.stops++ },
+	}
+}
+
+// typeReplayFile clicks the Replay file field and types name into it.
+func typeReplayFile(t *testing.T, d *debugger.Debugger, c *nes.Console, name string) {
+	t.Helper()
+	clickBottom(t, d, c, "Replay file")
+	updateDebugger(d, c, widget.Input{Chars: []rune(name)})
+	updateDebugger(d, c, widget.Input{})
+}
+
 func TestInputTabTransportSaysWhyItCantAct(t *testing.T) {
-	// Starting and stopping a Replay from the tab is a later issue, so each
-	// button is dim and says what to do instead (no false affordances).
+	// A button that can't act is dim, reachable by the keyboard, and says why
+	// (no false affordances).
+	const file = "smb.replay"
+	var calls replayCalls
+	actions := fakeReplayActions(&calls,
+		map[string]string{"old.replay": "old.replay exists already"},
+		map[string]string{"other.replay": "it was recorded on another ROM"})
 	tests := []struct {
-		name   string
-		mode   debugger.ReplayMode
-		button string
-		why    string
+		name    string
+		actions debugger.ReplayActions
+		mode    debugger.ReplayMode
+		file    string // typed in the field first
+		button  string
+		why     string
 	}{
-		{"Record", debugger.ReplayIdle, "Record", "-record"},
-		{"Play", debugger.ReplayIdle, "Play", "-play"},
-		{"Stop, idle", debugger.ReplayIdle, "Stop", "nothing is recording or playing"},
-		{"Record, playing", debugger.ReplayPlaying, "Record", "-record"},
+		{"Record without a file", actions, debugger.ReplayIdle, "", "Record", "type a file name"},
+		{"Play without a file", actions, debugger.ReplayIdle, "", "Play", "type a file name"},
+		{"Record onto a file that exists", actions, debugger.ReplayIdle, "old.replay", "Record", "old.replay exists already"},
+		{"Play a Replay of another ROM", actions, debugger.ReplayIdle, "other.replay", "Play", "another ROM"},
+		{"Stop with nothing running", actions, debugger.ReplayIdle, file, "Stop", "nothing is recording or playing"},
+		{"Record while playing", actions, debugger.ReplayPlaying, file, "Record", "playing"},
+		{"Play while playing", actions, debugger.ReplayPlaying, file, "Play", "playing"},
+		{"Play while recording", actions, debugger.ReplayRecording, file, "Play", "recording"},
+		{"Record with no Frontend", debugger.ReplayActions{}, debugger.ReplayIdle, file, "Record", "Frontend"},
+		{"Stop with no Frontend", debugger.ReplayActions{}, debugger.ReplayPlaying, file, "Stop", "Frontend"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			console := newConsole(t, loop)
 			var d debugger.Debugger
+			d.ReplayActions = tc.actions
 			d.Replay.Mode = tc.mode
 			openInputTab(t, &d, console)
+			typeReplayFile(t, &d, console, tc.file)
 
 			r := bottomRegion(t, &d, tc.button)
 			if r.Click != nil {
@@ -250,6 +292,106 @@ func TestInputTabTransportSaysWhyItCantAct(t *testing.T) {
 				t.Errorf("%s explains %q / %q, want it to mention %q", tc.button, r.Explain.First, r.Explain.Second, tc.why)
 			}
 		})
+	}
+}
+
+func TestInputTabTransportActs(t *testing.T) {
+	const file = "run.replay"
+	tests := []struct {
+		name   string
+		mode   debugger.ReplayMode
+		button string
+		want   replayCalls
+	}{
+		{"Record", debugger.ReplayIdle, "Record", replayCalls{record: []string{file}}},
+		{"Play", debugger.ReplayIdle, "Play", replayCalls{play: []string{file}}},
+		{"Stop a playback", debugger.ReplayPlaying, "Stop", replayCalls{stops: 1}},
+		{"Stop a recording", debugger.ReplayRecording, "Stop", replayCalls{stops: 1}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			console := newConsole(t, loop)
+			var calls replayCalls
+			var d debugger.Debugger
+			d.ReplayActions = fakeReplayActions(&calls, nil, nil)
+			d.Replay.Mode = tc.mode
+			openInputTab(t, &d, console)
+			typeReplayFile(t, &d, console, file)
+
+			clickBottom(t, &d, console, tc.button)
+
+			if !reflect.DeepEqual(calls, tc.want) {
+				t.Errorf("after clicking %s the actions were called %+v, want %+v", tc.button, calls, tc.want)
+			}
+		})
+	}
+}
+
+func TestInputTabStopNamesItsKeyWhileRecording(t *testing.T) {
+	console := newConsole(t, loop)
+	var calls replayCalls
+	var d debugger.Debugger
+	d.ReplayActions = fakeReplayActions(&calls, nil, nil)
+	d.Replay.Mode = debugger.ReplayRecording
+	openInputTab(t, &d, console)
+
+	if got := bottomRegion(t, &d, "Stop").Explain.First; !strings.Contains(got, "F7") {
+		t.Errorf("Stop explains %q, want it to name F7", got)
+	}
+}
+
+func TestInputTabFileFieldTakesTyping(t *testing.T) {
+	tests := []struct {
+		name  string
+		input []widget.Input
+		want  string // the field's text, as the Play button's call shows it
+	}{
+		{"typed characters", []widget.Input{{Chars: []rune("a/b.replay")}}, "a/b.replay"},
+		{"backspace takes one away", []widget.Input{{Chars: []rune("abc")}, {Backspace: true}}, "ab"},
+		{"control characters are ignored", []widget.Input{{Chars: []rune("a\x7fb\n")}}, "ab"},
+		{"it stops taking characters when full", []widget.Input{{Chars: []rune(strings.Repeat("x", 40))}}, strings.Repeat("x", 32)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			console := newConsole(t, loop)
+			var calls replayCalls
+			var d debugger.Debugger
+			d.ReplayActions = fakeReplayActions(&calls, nil, nil)
+			openInputTab(t, &d, console)
+			clickBottom(t, &d, console, "Replay file")
+			for _, in := range tc.input {
+				updateDebugger(&d, console, in)
+			}
+			updateDebugger(&d, console, widget.Input{})
+
+			clickBottom(t, &d, console, "Play")
+
+			if want := []string{tc.want}; !reflect.DeepEqual(calls.play, want) {
+				t.Errorf("Play was called with %q, want %q", calls.play, want)
+			}
+		})
+	}
+}
+
+func TestInputTabFileFieldIsInTheFocusOrder(t *testing.T) {
+	console := newConsole(t, loop)
+	var d debugger.Debugger
+	openInputTab(t, &d, console)
+
+	field := bottomRegion(t, &d, "Replay file")
+	if !slices.ContainsFunc(debugger.FocusOrder(&d), func(r widget.Region) bool { return r.Rect == field.Rect }) {
+		t.Error("the keyboard can't reach the Replay file field")
+	}
+}
+
+func TestInputTabShowsTheReplayMessage(t *testing.T) {
+	console := newConsole(t, loop)
+	var d debugger.Debugger
+	d.Replay.Message = "Saved out.replay"
+	openInputTab(t, &d, console)
+
+	if got := inputText(&d); !strings.Contains(got, "Saved out.replay") {
+		t.Errorf("the tab says %q, want it to say the message", got)
 	}
 }
 

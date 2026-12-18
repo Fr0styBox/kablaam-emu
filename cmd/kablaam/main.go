@@ -38,14 +38,24 @@
 //
 //	go run ./cmd/kablaam -record testdata/replays/smb.replay path/to/game.nes
 //
-// The run starts from power-on, and the file is written when the window
-// closes, with the ROM's headerless SHA-256 in its header. Each change of
+// The run starts from power-on, and the file is written when the recording
+// stops, with the ROM's headerless SHA-256 in its header: F7 stops it, or
+// closing the window. A recording started from the Debugger's Input tab is
+// written on closing too. Each change of
 // port 1's buttons is recorded at its Frame. F6 marks a checklist item, as
 // checkpoints cp1, cp2 and so on, and the last Frame is always a checkpoint,
 // named final. While recording, the pause and step keys do nothing and F1
 // keeps the Debugger shut, since a Replay can't reproduce them. Power cycles
 // and resets aren't recorded yet. Rename the labels in the file afterwards if
 // you like.
+//
+// The Debugger's Input tab can do both without the flags. Its Replay row has
+// Record, Play and Stop and a field naming the Replay file, relative to where
+// kablaam was run. Record and Play restart the Console from power-on. Record
+// won't overwrite a file that exists, Play refuses one that doesn't read as a
+// Replay or pins another ROM, and a button that can't act is dim and says why.
+// Record shuts the trays, as -record does, so F7 stops it and writes the file;
+// during playback, Stop ends it.
 //
 // With -play, it plays a Replay back from power-on instead:
 //
@@ -270,31 +280,26 @@ func main() {
 }
 
 // recordRun plays game in the window, recording it, and writes the Replay to
-// o.record once the window closes. The file is only written, or an old one
-// replaced, when there is a whole Replay to put in it.
-func recordRun(o options, rom []byte, game *frontend.Game) error {
-	hash, err := testroms.HeaderlessSHA256(rom)
-	if err != nil {
-		return fmt.Errorf("record: hash the ROM: %w", err)
-	}
-	if err := game.Record(hash); err != nil {
+// o.record when the recording stops: with F7, the Input tab's Stop, or the
+// window closing. The file is only written, or an old one replaced, when there
+// is a whole Replay to put in it.
+func recordRun(o options, game *frontend.Game) error {
+	if err := game.StartRecording(o.record); err != nil {
 		return err
 	}
+	return runWindow(game)
+}
+
+// runWindow plays game in the window. A recording still going when the window
+// closes, one started from the Input tab too, is written then.
+func runWindow(game *frontend.Game) error {
 	if err := ebiten.RunGame(game); err != nil {
 		return err
 	}
-	r, err := game.FinishRecording()
-	if err != nil {
-		return err
+	if game.Recording() {
+		return game.StopRecording()
 	}
-	var buf bytes.Buffer
-	if err := r.Write(&buf); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(o.record), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(o.record, buf.Bytes(), 0o644)
+	return nil // F7 or Stop wrote it already
 }
 
 // playRun plays the Replay in o.play on game, in the window. It refuses, and
@@ -330,9 +335,9 @@ func run(o options, rom []byte) error {
 		case o.play != "":
 			return playRun(o, rom, game)
 		case o.record != "":
-			return recordRun(o, rom, game)
+			return recordRun(o, game)
 		}
-		return ebiten.RunGame(game)
+		return runWindow(game)
 	}
 
 	// The PNG goes to memory first, so the file is only written, or an old
