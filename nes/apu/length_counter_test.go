@@ -253,7 +253,8 @@ func TestStatusWrite(t *testing.T) {
 		},
 		{
 			// Bits 4-7 are the DMC's and unused: none of them enables a
-			// length counter.
+			// length counter. Bit 4 starts the DMC's sample, 1 byte at $C000
+			// from the zero SampleAddress and SampleLength.
 			name:  "writing $F0 disables all four and clears their counts",
 			start: counting,
 			run:   func(a *apu.APU) { a.WriteRegister(apu.StatusRegister, 0xF0) },
@@ -266,6 +267,8 @@ func TestStatusWrite(t *testing.T) {
 				a.TriangleLength.Count = 0
 				a.NoiseLength.Enabled = false
 				a.NoiseLength.Count = 0
+				a.DMC.Address = 0xC000
+				a.DMC.BytesRemaining = 1
 			},
 		},
 		{
