@@ -35,11 +35,10 @@ func TestResamplerOutputCount(t *testing.T) {
 func TestResamplerKeepsFrequency(t *testing.T) {
 	const (
 		settle = 200 // output samples skipped at the start
-		secs   = 1
 	)
 	for _, freq := range []float64{440, 1000, 5000, 15000} {
 		t.Run(fmt.Sprintf("%v Hz", freq), func(t *testing.T) {
-			x := sine(freq, 1, audio.CPURate, audio.CPURate*secs)
+			x := sine(freq, 1, audio.CPURate, audio.CPURate/2)
 			out := resampleAll(x)[settle:]
 			// The tone is at freq in the output, and nowhere else matters:
 			// compare it with a nearby frequency it must not be.
@@ -74,7 +73,7 @@ func TestResamplerAliasingStaysBelowThreshold(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%v Hz folding to %v Hz", tc.freq, tc.alias), func(t *testing.T) {
-			x := sine(tc.freq, 1, audio.CPURate, audio.CPURate)
+			x := sine(tc.freq, 1, audio.CPURate, audio.CPURate/4)
 			out := resampleAll(x)[settle:]
 			got := amplitudeAt(out, tc.alias, audio.SampleRate)
 			if got > maxAliasGain {

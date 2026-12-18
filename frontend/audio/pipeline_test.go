@@ -33,6 +33,9 @@ func simulate(p *audio.Pipeline, tone *audio.Tone, frames int, deviceRate float6
 }
 
 func TestPipelineRateControlHoldsTheTargetFill(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a multi-second simulation; the full run keeps it")
+	}
 	cases := []struct {
 		name       string
 		deviceRate float64
@@ -71,6 +74,9 @@ func TestPipelineRateControlHoldsTheTargetFill(t *testing.T) {
 // cycles than the CPU's rate, so the pitch comes out that much low (ADR 0006
 // accepts it); the test looks for the strongest frequency near 1 kHz.
 func TestPipelinePlaysTheTone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a multi-second simulation; the full run keeps it")
+	}
 	const (
 		toneHz   = 1000
 		toneAmp  = 0.5
@@ -98,6 +104,9 @@ func TestPipelinePlaysTheTone(t *testing.T) {
 }
 
 func TestPipelineRemovesDC(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a multi-second simulation; the full run keeps it")
+	}
 	p := audio.NewPipeline()
 	levels := make([]float32, audio.CyclesPerFrame)
 	for i := range levels {
