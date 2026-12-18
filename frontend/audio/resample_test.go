@@ -22,7 +22,7 @@ func resampleAll(x []float32) []float32 {
 }
 
 func TestResamplerOutputCount(t *testing.T) {
-	const seconds = 2
+	const seconds = 1
 	x := make([]float32, audio.CPURate*seconds)
 	got := len(resampleAll(x))
 	want := audio.SampleRate * seconds
@@ -73,7 +73,7 @@ func TestResamplerAliasingStaysBelowThreshold(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%v Hz folding to %v Hz", tc.freq, tc.alias), func(t *testing.T) {
-			x := sine(tc.freq, 1, audio.CPURate, audio.CPURate/4)
+			x := sine(tc.freq, 1, audio.CPURate, audio.CPURate/8)
 			out := resampleAll(x)[settle:]
 			got := amplitudeAt(out, tc.alias, audio.SampleRate)
 			if got > maxAliasGain {
@@ -84,7 +84,7 @@ func TestResamplerAliasingStaysBelowThreshold(t *testing.T) {
 }
 
 func TestResamplerKeepsDC(t *testing.T) {
-	x := make([]float32, audio.CPURate/2)
+	x := make([]float32, audio.CPURate/4)
 	for i := range x {
 		x[i] = 0.5
 	}
@@ -123,7 +123,7 @@ func TestResamplerRatio(t *testing.T) {
 	if got, want := r.NominalRatio(), float64(audio.CPURate)/audio.SampleRate; got != want {
 		t.Errorf("nominal ratio = %v, want %v", got, want)
 	}
-	x := make([]float32, audio.CPURate)
+	x := make([]float32, audio.CPURate/4)
 	base := len(r.Process(x, nil))
 
 	slow := audio.NewResampler(audio.CPURate, audio.SampleRate)

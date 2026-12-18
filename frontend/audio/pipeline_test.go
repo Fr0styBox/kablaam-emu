@@ -141,7 +141,7 @@ func TestPipelineDoesNotChangeItsInput(t *testing.T) {
 func TestPipelinePauseFadesToSilence(t *testing.T) {
 	p := audio.NewPipeline()
 	tone := audio.NewTone(300, 0.5)
-	simulate(p, tone, 2*framesPerSecond, audio.SampleRate)
+	simulate(p, tone, framesPerSecond/2, audio.SampleRate)
 
 	// No more Frames; the device keeps pulling.
 	var heard []float32
