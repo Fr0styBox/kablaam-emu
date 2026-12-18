@@ -42,6 +42,7 @@ A route covers the hardware demands of its game, not the whole game:
 ## Replay files
 
 - `testdata/replays/<game>.replay`, plain text, committed. It holds only the author's inputs and no game content.
+- `TestGames` pairs each Replay with the ROM of the same name: `<game>.replay` is played on `$KABLAAM_GAMES/<game>.nes` (`SuperMarioBros.replay` on `SuperMarioBros.nes`). Name the recording after the author's dump file. A mismatch shows only as a skip ("missing").
 - The header is two lines: `kablaam-replay 1`, then `rom <headerless SHA-256>`.
 - Buttons are eight characters, `RLDUTSBA` in that order, with `.` for a button not held (`....T...` is Start).
 - `checkpoint <label>` takes an optional approved frame hash after the label (`checkpoint <label> <hash>`); one without it fails until approved.

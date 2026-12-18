@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
+- **Create an issue**: `gh issue create --title "..." --body-file <file>`. Write multi-line bodies, PR bodies and comments to a file with a quoted heredoc (`<<'EOF'`), which keeps backticks and `$4016` literal, and pass it with `--body-file`.
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`, as its own command. Plain `--comments` output, chained with other commands, came back empty in past sessions.
 - **Tick a Test list item**: `go run ./cmd/tick -issue <n> -test <TestXxx> "<row prefix>"...`; it first runs those rows' subtests with `go test -short` and ticks nothing unless all pass (if several packages define the test, tick picks the one whose `_test.go` files differ from `origin/main`; `-pkg` names the package when that is not exactly one, and always wins; `-no-verify` skips the run, for a row ticked after the fact). With no prefix it lists open items and the ticked count.
 - **Edit a Test list**: `go run ./cmd/tick -issue <n> -test <TestXxx> -add-after "<row prefix>" "<new row>"...` inserts unticked rows right after the one row the prefix matches; `go run ./cmd/tick -issue <n> -test <TestXxx> -untick "<row prefix>"...` unticks rows (a row whose test was edited after ticking). Neither runs tests; both support `-n`, and change nothing, saying why, when a prefix matches no row or several, or a new row's text is already under the heading. Hand edits of the body (sed, `--body-file`) overwrite any change made on GitHub since the body was fetched.
