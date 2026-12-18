@@ -1,7 +1,7 @@
 // Package frontend is the window the Core plays in (ADR 0007). It runs one
 // Frame per 60 Hz tick (ADR 0006) and draws the PPU's frame buffer through the
-// shared palette. It is video only for now: input arrives in milestone 7 and
-// audio in milestone 8.
+// shared palette. Port 1's controller reads the keyboard and gamepads (controller.go).
+// Audio arrives in milestone 8.
 //
 // The catch-up ADR 0006 asks for, extra Frames when emulation falls behind,
 // is Ebitengine's: its clock counts the real time since the last frame and
@@ -46,17 +46,18 @@ type Game struct {
 	// It is nil when the ROM didn't load.
 	Console *nes.Console
 
-	loadErr   error             // why the ROM didn't load; nil if it did
-	chars     []rune            // the characters typed this tick, reused from tick to tick
-	tabs      int               // Tab presses a Shot has asked for, one a tick once the trays are open
-	picture   *image.RGBA       // the last Frame in colour; nil before the first
-	texture   *ebiten.Image     // the picture on the GPU, made by the first Draw that has one
-	canvas    *ebiten.Image     // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
-	debugger  debugger.Debugger // the panels in the trays
-	drawer    drawer            // how far the trays are out, and where they are heading
-	window    window            // the OS window, which the trays move and resize
-	shifted   int               // how far left the window has moved to make room for the left tray
-	rulerFade int               // ticks the raster ruler has faded in for, up to rulerFadeTicks
+	loadErr   error              // why the ROM didn't load; nil if it did
+	chars     []rune             // the characters typed this tick, reused from tick to tick
+	padIDs    []ebiten.GamepadID // the connected gamepads, reused from tick to tick
+	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open
+	picture   *image.RGBA        // the last Frame in colour; nil before the first
+	texture   *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
+	canvas    *ebiten.Image      // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
+	debugger  debugger.Debugger  // the panels in the trays
+	drawer    drawer             // how far the trays are out, and where they are heading
+	window    window             // the OS window, which the trays move and resize
+	shifted   int                // how far left the window has moved to make room for the left tray
+	rulerFade int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
 }
 
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
@@ -112,7 +113,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error makes Ebitengine close the window, and the window is where the
 // error is shown.
 func (g *Game) Update() error {
+	g.chars = ebiten.AppendInputChars(g.chars[:0])
 	if g.Console != nil {
+		g.Console.Controllers[0].Buttons = g.pollButtons()
 		g.runKeys()
 		g.debugger.Run.RunFrame(g.Console)
 	}
@@ -149,7 +152,6 @@ func (g *Game) runKeys() {
 // input is the tick's mouse and keys for the Debugger's widgets, with the
 // cursor in the canvas's coordinates, where the trays are drawn.
 func (g *Game) input() widget.Input {
-	g.chars = ebiten.AppendInputChars(g.chars[:0])
 	in := widget.Input{
 		Cursor:     g.canvasPoint(image.Pt(ebiten.CursorPosition())),
 		Click:      inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
