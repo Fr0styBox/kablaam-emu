@@ -137,8 +137,15 @@ func (ebitenWindow) SetPosition(x, y int)      { ebiten.SetWindowPosition(x, y) 
 func (ebitenWindow) SetSize(width, height int) { ebiten.SetWindowSize(width, height) }
 
 // ToggleDebugger opens the Debugger's trays if they are shut or shutting,
-// and shuts them if they are open or opening. ToggleKey calls it.
-func (g *Game) ToggleDebugger() { g.drawer.open = !g.drawer.open }
+// and shuts them if they are open or opening. ToggleKey calls it. While
+// recording it does nothing: the trays hold the controls that pause and step
+// the Console, which a Replay can't reproduce (see Record).
+func (g *Game) ToggleDebugger() {
+	if g.recorder != nil {
+		return
+	}
+	g.drawer.open = !g.drawer.open
+}
 
 // slideTrays moves the trays one tick, and fits the window around them: as
 // big as the canvas, so nothing is scaled, and moved left by the left tray's
