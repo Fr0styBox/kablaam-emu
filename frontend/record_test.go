@@ -138,3 +138,19 @@ func TestGameFinishRecordingWithoutRecord(t *testing.T) {
 		t.Error("FinishRecording = nil error, want one: nothing was recording")
 	}
 }
+
+// Pausing and stepping live in the Debugger's keys and trays, and a Replay
+// can't reproduce them, so a recording keeps the trays shut.
+func TestGameRecordRefusesTheDebugger(t *testing.T) {
+	g, _ := newTrayGame(t, 500, 100)
+	if err := g.Record(recordHash); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+
+	g.ToggleDebugger()
+	tick(t, g, traySlideTicks+1)
+
+	if w, h := layout(g); w != closedWidth || h != closedHeight {
+		t.Errorf("Layout() = %d, %d, want %d, %d: the trays stay shut while recording", w, h, closedWidth, closedHeight)
+	}
+}

@@ -59,7 +59,11 @@ func (r *Recorder) Finish(frame uint64) *replay.Replay {
 
 // Record starts recording the Game's run as a Replay of a ROM with the
 // headerless SHA-256 romHash. Call it before the first Update: it counts
-// Frames from the Console's power-on. A recording needs no Save states or
+// Frames from the Console's power-on. While recording, the Game refuses what
+// a Replay can't reproduce: the pause and step keys are ignored and the
+// Debugger's trays stay shut, so the Console runs one whole Frame per tick.
+// (The Debugger's Reset is shut away with them; recording a power cycle or
+// reset is a later change.) A recording needs no Save states or
 // Battery save files, and none exist yet to refuse. It returns an error when
 // the ROM didn't load.
 func (g *Game) Record(romHash string) error {

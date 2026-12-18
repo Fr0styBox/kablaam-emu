@@ -138,8 +138,12 @@ func (g *Game) Update() error {
 }
 
 // runKeys pauses, resumes and steps on the run control's keys, one action
-// per key press.
+// per key press. While recording it ignores them: pausing and stepping
+// can't be replayed (see Record).
 func (g *Game) runKeys() {
+	if g.recorder != nil {
+		return
+	}
 	run := &g.debugger.Run
 	switch {
 	case inpututil.IsKeyJustPressed(debugger.PauseKey):

@@ -42,10 +42,10 @@
 // closes, with the ROM's headerless SHA-256 in its header. Each change of
 // port 1's buttons is recorded at its Frame. F6 marks a checklist item, as
 // checkpoints cp1, cp2 and so on, and the last Frame is always a checkpoint,
-// named final. Rename the labels in the file afterwards if you like; the
-// recording counts Frames the Console ran, so pausing doesn't skew it, but
-// the Debugger's Reset and stepping by less than a Frame aren't recorded:
-// don't use them in a recording.
+// named final. While recording, the pause and step keys do nothing and F1
+// keeps the Debugger shut, since a Replay can't reproduce them. Power cycles
+// and resets aren't recorded yet. Rename the labels in the file afterwards if
+// you like.
 //
 // With -shot, it saves a screenshot instead and exits:
 //
