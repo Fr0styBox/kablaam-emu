@@ -41,10 +41,12 @@
 // The run starts from power-on, and the file is written when the recording
 // stops, with the ROM's headerless SHA-256 in its header: F7 stops it, or
 // closing the window. A recording started from the Debugger's Input tab is
-// written on closing too. Each change of
-// port 1's buttons is recorded at its Frame. F6 marks a checklist item, as
-// checkpoints cp1, cp2 and so on, and the last Frame is always a checkpoint,
-// named final. While recording, the pause and step keys do nothing and F1
+// written on closing too. Each change of port 1's buttons is recorded at its
+// Frame. F6 marks a checklist item, as checkpoints cp1, cp2 and so on, and
+// the last Frame is always a checkpoint, named final. While recording, the
+// window's title adds REC and how many checkpoints are marked, and each
+// checkpoint prints a line such as "checkpoint cp1 at Frame 812" to stderr,
+// final included. While recording, the pause and step keys do nothing and F1
 // keeps the Debugger shut, since a Replay can't reproduce them. Power cycles
 // and resets aren't recorded yet. Rename the labels in the file afterwards if
 // you like.
@@ -328,8 +330,8 @@ func playRun(o options, rom []byte, game *frontend.Game) error {
 // run opens the window and plays rom, or takes the screenshot o asks for.
 func run(o options, rom []byte) error {
 	ebiten.SetWindowSize(frontend.WindowWidth, frontend.WindowHeight)
-	ebiten.SetWindowTitle("kablaam - " + filepath.Base(o.rom))
 	game := frontend.NewGame(rom)
+	game.SetTitle("kablaam - " + filepath.Base(o.rom))
 	if o.shot == "" {
 		switch {
 		case o.play != "":

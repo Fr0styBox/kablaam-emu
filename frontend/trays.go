@@ -127,6 +127,7 @@ type window interface {
 	Position() (x, y int)
 	SetPosition(x, y int)
 	SetSize(width, height int)
+	SetTitle(title string)
 }
 
 // ebitenWindow is the real window, through Ebitengine.
@@ -135,6 +136,7 @@ type ebitenWindow struct{}
 func (ebitenWindow) Position() (int, int)      { return ebiten.WindowPosition() }
 func (ebitenWindow) SetPosition(x, y int)      { ebiten.SetWindowPosition(x, y) }
 func (ebitenWindow) SetSize(width, height int) { ebiten.SetWindowSize(width, height) }
+func (ebitenWindow) SetTitle(title string)     { ebiten.SetWindowTitle(title) }
 
 // ToggleDebugger opens the Debugger's trays if they are shut or shutting,
 // and shuts them if they are open or opening. ToggleKey calls it. While

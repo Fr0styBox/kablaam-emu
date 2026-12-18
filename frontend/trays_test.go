@@ -22,11 +22,13 @@ const (
 type fakeWindow struct {
 	x, y          int
 	width, height int
+	title         string
 }
 
 func (w *fakeWindow) Position() (int, int)      { return w.x, w.y }
 func (w *fakeWindow) SetPosition(x, y int)      { w.x, w.y = x, y }
 func (w *fakeWindow) SetSize(width, height int) { w.width, w.height = width, height }
+func (w *fakeWindow) SetTitle(title string)     { w.title = title }
 
 // newTrayGame returns a Game whose window is a fakeWindow at x, y, at the
 // size the window opens at.
@@ -153,7 +155,7 @@ func TestWindowGrowsAroundThePicture(t *testing.T) {
 
 			g.ToggleDebugger()
 			tick(t, g, traySlideTicks)
-			if *w != (fakeWindow{tt.wantOpenX, 100, openWidth, openHeight}) {
+			if *w != (fakeWindow{x: tt.wantOpenX, y: 100, width: openWidth, height: openHeight}) {
 				t.Errorf("open: window %+v, want at %d, 100 sized %d x %d",
 					*w, tt.wantOpenX, openWidth, openHeight)
 			}
@@ -161,7 +163,7 @@ func TestWindowGrowsAroundThePicture(t *testing.T) {
 			// Shutting the trays puts the window back where it was.
 			g.ToggleDebugger()
 			tick(t, g, traySlideTicks)
-			if *w != (fakeWindow{tt.x, 100, closedWidth, closedHeight}) {
+			if *w != (fakeWindow{x: tt.x, y: 100, width: closedWidth, height: closedHeight}) {
 				t.Errorf("shut again: window %+v, want at %d, 100 sized %d x %d",
 					*w, tt.x, closedWidth, closedHeight)
 			}
