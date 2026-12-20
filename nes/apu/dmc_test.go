@@ -1,6 +1,7 @@
 package apu_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/nes/apu"
@@ -599,6 +600,26 @@ func TestDMCOutputTimer(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
+func TestDMCRateTable(t *testing.T) {
+	// The NTSC periods in CPU cycles, from the NESdev wiki's DMC page.
+	periods := [16]int{428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54}
+	for rate, period := range periods {
+		// BitsRemaining 3 keeps the clock to a count-down, so only Timer
+		// shows the period.
+		tt := stateTest{
+			name:  fmt.Sprintf("rate $%X reloads Timer with %d", rate, period-1),
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{Rate: byte(rate), Timer: 0, BitsRemaining: 3}},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = period - 1
+				a.DMC.BitsRemaining = 2
+			},
+		}
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
