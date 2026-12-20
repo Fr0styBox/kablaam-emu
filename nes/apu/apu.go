@@ -38,7 +38,7 @@ const (
 	statusPulse2Flag   = 0x02 // bit 1: pulse 2
 	statusTriangleFlag = 0x04 // bit 2: triangle
 	statusNoiseFlag    = 0x08 // bit 3: noise
-	statusPlaybackFlag = 0x10
+	statusDMCFlag      = 0x10
 	statusIRQFlag      = 0x40 // bit 6: the frame IRQ flag
 )
 
@@ -75,8 +75,6 @@ type MemoryReader interface {
 	Read(addr uint16) byte
 }
 
-func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
-
 // APU is the audio processing unit's state. The exported fields are state, so
 // Tooling can save and inspect them (ADR 0003).
 type APU struct {
@@ -97,6 +95,8 @@ type APU struct {
 
 	mem MemoryReader
 }
+
+func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 
 // Advance runs the APU for cycles CPU cycles, one at a time, so that every
 // event falls on its own cycle even when one call spans many, as an OAM DMA
@@ -207,7 +207,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.Pulse2Length.setEnable(v&statusPulse2Flag != 0)
 		a.TriangleLength.setEnable(v&statusTriangleFlag != 0)
 		a.NoiseLength.setEnable(v&statusNoiseFlag != 0)
-		if v&statusPlaybackFlag != 0 {
+		if v&statusDMCFlag != 0 {
 			a.DMC.enablePlayback()
 		} else {
 			a.DMC.BytesRemaining = 0

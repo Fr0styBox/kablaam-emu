@@ -6,9 +6,9 @@ const (
 	dmcControlRateBits     = 0x0F
 )
 const (
-	sampleMemoryRangeStart    = 0xC000
-	sampleAddressStartSpacing = 64
-	lengthByteIncrements      = 16
+	dmcSampleAddressBase  = 0xC000
+	dmcSampleAddressAlign = 64
+	dmcSampleLengthStep   = 16
 )
 
 type DMC struct {
@@ -42,7 +42,7 @@ func (d *DMC) writeControl(v byte) {
 
 func (d *DMC) enablePlayback() {
 	if d.BytesRemaining == 0 {
-		d.Address = sampleMemoryRangeStart + uint16(d.SampleAddress)*sampleAddressStartSpacing
-		d.BytesRemaining = int(d.SampleLength)*lengthByteIncrements + 1
+		d.Address = dmcSampleAddressBase + uint16(d.SampleAddress)*dmcSampleAddressAlign
+		d.BytesRemaining = int(d.SampleLength)*dmcSampleLengthStep + 1
 	}
 }
