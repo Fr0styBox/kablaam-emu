@@ -213,3 +213,220 @@ func TestDMCStart(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestDMCReader(t *testing.T) {
+	tests := []stateTest{
+		{
+			// Timer is away from 0, so the output unit doesn't clock: only the
+			// reader acts.
+			name: "an empty buffer with 3 bytes remaining reads Address into Buffer and counts down",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:        0xC000,
+				BytesRemaining: 3,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC000: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0xC001
+				a.DMC.BytesRemaining = 2
+			},
+			wantReads: []uint16{0xC000},
+		},
+		{
+			name: "a full buffer doesn't read",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:        0xC000,
+				BytesRemaining: 3,
+				Buffer:         0x5A,
+				BufferFull:     true,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC000: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+			},
+		},
+		{
+			// The sample is finished: nothing left to fetch.
+			name: "an empty buffer with 0 bytes remaining doesn't read",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:       0xC000,
+				Timer:         100,
+				BitsRemaining: 3,
+			}},
+			memory: map[uint16]byte{0xC000: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+			},
+		},
+		{
+			// The carry crosses into the high byte.
+			name: "Address $C0FF moves on to $C100",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:        0xC0FF,
+				BytesRemaining: 3,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC0FF: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0xC100
+				a.DMC.BytesRemaining = 2
+			},
+			wantReads: []uint16{0xC0FF},
+		},
+		{
+			// The reader never leaves $8000-$FFFF: past $FFFF it carries on
+			// from $8000, not $0000.
+			name: "Address $FFFF wraps to $8000",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:        0xFFFF,
+				BytesRemaining: 3,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xFFFF: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0x8000
+				a.DMC.BytesRemaining = 2
+			},
+			wantReads: []uint16{0xFFFF},
+		},
+		{
+			// The first cycle fills the buffer; nothing empties it while
+			// Timer stays away from 0, so the other four don't read.
+			name: "Advance(5) with an empty buffer reads only once",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:        0xC000,
+				BytesRemaining: 3,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC000: 0xA5, 0xC001: 0x5A},
+			run:    func(a *apu.APU) { a.Advance(5) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 105
+				a.DMC.Timer = 95
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0xC001
+				a.DMC.BytesRemaining = 2
+			},
+			wantReads: []uint16{0xC000},
+		},
+		{
+			name: "the last byte without loop or IRQEnabled leaves IRQ clear",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:        0xC000,
+				BytesRemaining: 1,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC000: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0xC001
+				a.DMC.BytesRemaining = 0
+			},
+			wantReads: []uint16{0xC000},
+		},
+		{
+			// The sample ends when its last byte is fetched, not when it
+			// has played.
+			name: "the last byte with IRQEnabled sets IRQ",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				IRQEnabled:     true,
+				Address:        0xC000,
+				BytesRemaining: 1,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC000: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0xC001
+				a.DMC.BytesRemaining = 0
+				a.DMC.IRQ = true
+			},
+			wantReads: []uint16{0xC000},
+		},
+		{
+			// A looped sample never ends, so never sets the flag, even with
+			// IRQEnabled. It restarts from $4012 and $4013 as they are now,
+			// not as the sample started: $C000 + $5A*64 = $D680, and
+			// $A5*16 + 1 = 2641 (apu_test 7-dmc_basics).
+			name: "the last byte with Loop restarts from SampleAddress and SampleLength as they are now, leaving IRQ clear",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				IRQEnabled:     true,
+				Loop:           true,
+				SampleAddress:  0x5A,
+				SampleLength:   0xA5,
+				Address:        0xC123,
+				BytesRemaining: 1,
+				Timer:          100,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC123: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 99
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0xD680
+				a.DMC.BytesRemaining = 2641
+			},
+			wantReads: []uint16{0xC123},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
+func TestDMCOutputTimer(t *testing.T) {
+	tests := []stateTest{
+		{
+			// The frame counter steps on too: FrameCycle 100 to 101.
+			name:  "a cycle with Timer 5 counts it to 4, leaving BitsRemaining",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{Timer: 5, BitsRemaining: 3}},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 4
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}

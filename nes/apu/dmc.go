@@ -9,6 +9,8 @@ const (
 	dmcSampleAddressBase  = 0xC000
 	dmcSampleAddressAlign = 64
 	dmcSampleLengthStep   = 16
+	dmcBeginningofMemory  = 0x8000
+	dmcEndOfMemory        = 0xFFFF
 )
 
 type DMC struct {
@@ -44,5 +46,24 @@ func (d *DMC) enablePlayback() {
 	if d.BytesRemaining == 0 {
 		d.Address = dmcSampleAddressBase + uint16(d.SampleAddress)*dmcSampleAddressAlign
 		d.BytesRemaining = int(d.SampleLength)*dmcSampleLengthStep + 1
+	}
+}
+
+func (d *DMC) refillBuffer(mem MemoryReader) {
+	d.Buffer = mem.Read(d.Address)
+	d.BufferFull = true
+	if d.Address == dmcEndOfMemory {
+		d.Address = dmcBeginningofMemory
+	} else {
+		d.Address++
+	}
+	d.BytesRemaining--
+	if d.BytesRemaining == 0 {
+		switch {
+		case d.Loop:
+			d.enablePlayback()
+		case d.IRQEnabled:
+			d.IRQ = true
+		}
 	}
 }

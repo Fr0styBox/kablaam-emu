@@ -151,6 +151,12 @@ func (a *APU) Advance(cycles int) {
 				}
 			}
 		}
+		if a.DMC.Timer > 0 {
+			a.DMC.Timer--
+		}
+		if !a.DMC.BufferFull && a.DMC.BytesRemaining > 0 {
+			a.DMC.refillBuffer(a.mem)
+		}
 	}
 }
 
