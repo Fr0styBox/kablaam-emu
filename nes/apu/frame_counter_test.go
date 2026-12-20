@@ -420,6 +420,55 @@ func TestStatusRead(t *testing.T) {
 			wantRead: 0x4F,
 			want:     func(a *apu.APU) { a.FrameIRQ = false },
 		},
+		{
+			// Bit 4 is the DMC's BytesRemaining != 0: a sample is playing.
+			name:     "reading with 1 byte remaining returns $10",
+			start:    apu.APU{DMC: apu.DMC{Address: 0xC000, BytesRemaining: 1}},
+			wantRead: 0x10,
+			want:     func(a *apu.APU) {},
+		},
+		{
+			// The longest sample, $FF*16+1 bytes, just started.
+			name:     "reading with 256 bytes remaining returns $10",
+			start:    apu.APU{DMC: apu.DMC{Address: 0xC000, BytesRemaining: 256}},
+			wantRead: 0x10,
+			want:     func(a *apu.APU) {},
+		},
+		{
+			// The last byte has been fetched, so the sample has ended even
+			// though the buffer still holds it for the output unit.
+			name:     "reading with 0 bytes remaining and a full buffer returns $00",
+			start:    apu.APU{DMC: apu.DMC{Address: 0xC001, Buffer: 0xA5, BufferFull: true}},
+			wantRead: 0x00,
+			want:     func(a *apu.APU) {},
+		},
+		{
+			// Unlike FrameIRQ, the DMC IRQ survives the read: only a $4010
+			// write with IRQEnabled clear, or a $4015 write, clears it.
+			name:     "reading with the DMC IRQ set returns $80 and leaves it set",
+			start:    apu.APU{DMC: apu.DMC{IRQEnabled: true, IRQ: true}},
+			wantRead: 0x80,
+			want:     func(a *apu.APU) {},
+		},
+		{
+			// Bits 0-4 and 6-7 set; bit 5 is unused and reads 0 here.
+			name: "reading with everything set returns $DF and clears only FrameIRQ",
+			start: apu.APU{
+				FrameIRQ:       true,
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				NoiseLength:    apu.LengthCounter{Enabled: true, Count: 40},
+				DMC: apu.DMC{
+					IRQEnabled:     true,
+					Address:        0xC000,
+					BytesRemaining: 1,
+					IRQ:            true,
+				},
+			},
+			wantRead: 0xDF,
+			want:     func(a *apu.APU) { a.FrameIRQ = false },
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkRead(t, apu.StatusRegister, tt) })

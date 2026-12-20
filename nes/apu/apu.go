@@ -40,6 +40,7 @@ const (
 	statusNoiseFlag    = 0x08 // bit 3: noise
 	statusDMCFlag      = 0x10
 	statusIRQFlag      = 0x40 // bit 6: the frame IRQ flag
+	statusDMCIRQFlag   = 0x80
 )
 
 // $4017 (frame counter) bits. Bits 0-5 are unused.
@@ -255,6 +256,12 @@ func (a *APU) ReadRegister(reg Register) byte {
 		}
 		if a.NoiseLength.Count != 0 {
 			status |= statusNoiseFlag
+		}
+		if a.DMC.BytesRemaining > 0 {
+			status |= statusDMCFlag
+		}
+		if a.DMC.IRQ && a.DMC.IRQEnabled {
+			status |= statusDMCIRQFlag
 		}
 		return status
 	}
