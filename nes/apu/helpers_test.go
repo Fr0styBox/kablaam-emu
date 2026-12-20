@@ -47,12 +47,20 @@ func checkState(t *testing.T, tt stateTest) {
 	}
 	got := tt.start
 	got.Connect(mem)
-	want := got // connected to the same memory, so the wiring compares equal
+	want := got
 	tt.want(&want)
+	// Reconnect after the want func, so a want that rebuilds the whole struct
+	// still expects the reader kept, and the struct compare catches a run that
+	// disconnects it.
+	want.Connect(mem)
 
 	tt.run(&got)
 	if got != want {
-		t.Errorf("mismatch:\n%s", diff(got, want))
+		d := diff(got, want)
+		if d == "" {
+			d = "exported fields equal; the memory reader is no longer the one connected"
+		}
+		t.Errorf("mismatch:\n%s", d)
 	}
 	if !slices.Equal(mem.reads, tt.wantReads) {
 		t.Errorf("reads = %#04x, want %#04x", mem.reads, tt.wantReads)

@@ -282,7 +282,7 @@ func (a *APU) IRQ() bool {
 // instruction; running those cycles is the Console's job (apu_reset
 // 4017_timing).
 func (a *APU) PowerOn() {
-	*a = APU{}
+	*a = APU{mem: a.mem}
 	a.WriteRegister(FrameCounterRegister, 0x00)
 }
 
