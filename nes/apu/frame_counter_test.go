@@ -491,6 +491,13 @@ func TestIRQ(t *testing.T) {
 			start: apu.APU{FrameCycle: 29829},
 			want:  false,
 		},
+		{
+			// The APU has one IRQ line, shared by the frame counter and the
+			// DMC; either flag raises it.
+			name:  "the DMC IRQ set raises IRQ",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{IRQEnabled: true, IRQ: true}},
+			want:  true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

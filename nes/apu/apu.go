@@ -271,7 +271,7 @@ func (a *APU) ReadRegister(reg Register) byte {
 // IRQ reports the APU's IRQ output: high while the frame IRQ flag is set. The
 // Console copies it to the CPU's IRQ line after each catch-up.
 func (a *APU) IRQ() bool {
-	return a.FrameIRQ
+	return a.FrameIRQ || (a.DMC.IRQ && a.DMC.IRQEnabled)
 }
 
 // PowerOn sets the APU to its state at power-on, from any state, since a
