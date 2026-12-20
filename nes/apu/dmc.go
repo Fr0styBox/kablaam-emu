@@ -13,6 +13,25 @@ const (
 	dmcEndOfMemory        = 0xFFFF
 )
 
+var dmcRateTable = [16]int{
+	0x0: 428,
+	0x1: 380,
+	0x2: 340,
+	0x3: 320,
+	0x4: 286,
+	0x5: 254,
+	0x6: 226,
+	0x7: 214,
+	0x8: 190,
+	0x9: 160,
+	0xA: 142,
+	0xB: 128,
+	0xC: 106,
+	0xD: 84,
+	0xE: 72,
+	0xF: 54,
+}
+
 type DMC struct {
 	IRQEnabled bool
 	Loop       bool
@@ -67,6 +86,27 @@ func (d *DMC) refillBuffer(mem MemoryReader) {
 			d.enablePlayback()
 		case d.IRQEnabled:
 			d.IRQ = true
+		}
+	}
+}
+
+func (d *DMC) clockTimer() {
+	if d.Timer > 0 {
+		d.Timer--
+	} else {
+		d.Timer = dmcRateTable[d.Rate] - 1
+		d.clockOutput()
+	}
+}
+
+func (d *DMC) clockOutput() {
+	if d.BitsRemaining > 0 {
+		d.BitsRemaining--
+	} else {
+		d.BitsRemaining = 7
+		if d.BufferFull {
+			d.BufferFull = false
+			d.Buffer = 0
 		}
 	}
 }

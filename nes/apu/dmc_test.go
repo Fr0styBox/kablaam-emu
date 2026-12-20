@@ -448,6 +448,19 @@ func TestDMCOutputTimer(t *testing.T) {
 			},
 			wantReads: []uint16{0xC000},
 		},
+		{
+			// The timer runs with no sample playing. Timer 0 clocks the output
+			// unit and reloads rate 0's period 428, minus 1; BitsRemaining 0
+			// starts a new output cycle, 7 more clocks.
+			name:  "the zero DMC clocks on the first cycle: Timer 427, BitsRemaining 7",
+			start: apu.APU{FrameCycle: 100},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })

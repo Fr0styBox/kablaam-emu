@@ -101,6 +101,8 @@ func TestFrameSequencer(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 1
 				a.FrameCycle = 1002
+				a.DMC.Timer = 426
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -111,6 +113,8 @@ func TestFrameSequencer(t *testing.T) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
 				a.FiveStep = true
+				a.DMC.Timer = 425
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -121,6 +125,8 @@ func TestFrameSequencer(t *testing.T) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 1
 				a.FiveStep = false
+				a.DMC.Timer = 424
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -132,6 +138,8 @@ func TestFrameSequencer(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -139,19 +147,31 @@ func TestFrameSequencer(t *testing.T) {
 			name:  "5-step mode runs from FrameCycle 29829 to 29830",
 			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29829},
 			run:   func(a *apu.APU) { a.Advance(1) },
-			want:  func(a *apu.APU) { a.FrameCycle = 29830 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29830
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
 		},
 		{
 			name:  "5-step mode wraps from FrameCycle 37281 to 0",
 			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281},
 			run:   func(a *apu.APU) { a.Advance(1) },
-			want:  func(a *apu.APU) { a.FrameCycle = 0 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 0
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
 		},
 		{
 			name:  "two cycles from FrameCycle 37281 in 5-step mode end at 1, leaving FrameIRQ clear",
 			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281},
 			run:   func(a *apu.APU) { a.Advance(2) },
-			want:  func(a *apu.APU) { a.FrameCycle = 1 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 1
+				a.DMC.Timer = 426
+				a.DMC.BitsRemaining = 7
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -165,7 +185,11 @@ func TestFrameIRQ(t *testing.T) {
 			name:  "one cycle from FrameCycle 29826 leaves FrameIRQ clear",
 			start: apu.APU{FrameCycle: 29826},
 			run:   func(a *apu.APU) { a.Advance(1) },
-			want:  func(a *apu.APU) { a.FrameCycle = 29827 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29827
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
 		},
 		{
 			name:  "one cycle from FrameCycle 29827 sets FrameIRQ",
@@ -174,6 +198,8 @@ func TestFrameIRQ(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29828
 				a.FrameIRQ = true
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -184,6 +210,8 @@ func TestFrameIRQ(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29829
 				a.FrameIRQ = true
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -193,13 +221,19 @@ func TestFrameIRQ(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameCycle = 0
 				a.FrameIRQ = true
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
 			name:  "one cycle from FrameCycle 0 with FrameIRQ clear leaves it clear",
 			start: apu.APU{FrameCycle: 0},
 			run:   func(a *apu.APU) { a.Advance(1) },
-			want:  func(a *apu.APU) { a.FrameCycle = 1 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 1
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
 		},
 		{
 			// One call across the whole range and past the wrap, as a long
@@ -210,26 +244,41 @@ func TestFrameIRQ(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameCycle = 2
 				a.FrameIRQ = true
+				a.DMC.Timer = 421
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
 			name:  "FrameCounter $40 leaves FrameIRQ clear across 29827-29829",
 			start: apu.APU{FrameCounter: 0x40, FrameCycle: 29827},
 			run:   func(a *apu.APU) { a.Advance(3) },
-			want:  func(a *apu.APU) { a.FrameCycle = 0 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 0
+				a.DMC.Timer = 425
+				a.DMC.BitsRemaining = 7
+			},
 		},
 		{
 			name:  "5-step mode leaves FrameIRQ clear across 29826-29833",
 			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29826},
 			run:   func(a *apu.APU) { a.Advance(8) },
-			want:  func(a *apu.APU) { a.FrameCycle = 29834 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29834
+				a.DMC.Timer = 420
+				a.DMC.BitsRemaining = 7
+			},
 		},
 		{
 			// Only a $4015 read or the inhibit bit clears the flag.
 			name:  "FrameIRQ stays set through 7457 cycles from FrameCycle 0",
 			start: apu.APU{FrameCycle: 0, FrameIRQ: true},
 			run:   func(a *apu.APU) { a.Advance(7457) },
-			want:  func(a *apu.APU) { a.FrameCycle = 7457 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				// 7457 cycles clock the DMC timer 18 times, every 428 from the first: Timer 427 - 180, BitsRemaining 7 - 17 mod 8
+				a.DMC.Timer = 247
+				a.DMC.BitsRemaining = 6
+			},
 		},
 		{
 			// The written $80 waits for the restart, so the 4-step sequence
@@ -241,6 +290,8 @@ func TestFrameIRQ(t *testing.T) {
 				a.FrameRestartDelay = 2
 				a.FrameCycle = 29828
 				a.FrameIRQ = true
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -251,6 +302,8 @@ func TestFrameIRQ(t *testing.T) {
 				a.FrameRestartDelay = 2
 				a.FrameCycle = 29828
 				a.FrameIRQ = true
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -263,6 +316,8 @@ func TestFrameIRQ(t *testing.T) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
 				a.FiveStep = true
+				a.DMC.Timer = 425
+				a.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -276,7 +331,12 @@ func TestFrameIRQ(t *testing.T) {
 				a.WriteRegister(apu.FrameCounterRegister, 0x00)
 				a.Advance(29830)
 			},
-			want: func(a *apu.APU) { a.FrameCycle = 29827 },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 29827
+				// 29830 cycles clock the DMC timer 70 times, every 428 from the first: Timer 427 - 297, BitsRemaining 7 - 69 mod 8
+				a.DMC.Timer = 130
+				a.DMC.BitsRemaining = 2
+			},
 		},
 		{
 			name:  "29831 cycles after writing $00 set FrameIRQ",
@@ -288,6 +348,9 @@ func TestFrameIRQ(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29828
 				a.FrameIRQ = true
+				// 29831 cycles clock the DMC timer 70 times, every 428 from the first: Timer 427 - 298, BitsRemaining 7 - 69 mod 8
+				a.DMC.Timer = 129
+				a.DMC.BitsRemaining = 2
 			},
 		},
 	}

@@ -117,9 +117,7 @@ func (a *APU) Advance(cycles int) {
 }
 
 func (a *APU) cycleDMC() {
-	if a.DMC.Timer > 0 {
-		a.DMC.Timer--
-	}
+	a.DMC.clockTimer()
 	a.DMC.refillBuffer(a.mem)
 }
 
