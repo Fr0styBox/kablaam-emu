@@ -111,48 +111,56 @@ func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 // reaches fire.
 func (a *APU) Advance(cycles int) {
 	for range cycles {
-		if a.DMC.Timer > 0 {
-			a.DMC.Timer--
-		}
-		a.DMC.refillBuffer(a.mem)
-		// process restart
-		if a.FrameRestartDelay > 0 {
-			a.FrameRestartDelay--
-			if a.FrameRestartDelay == 0 {
-				a.FrameCycle = 0
-				a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
-				if a.FiveStep {
-					a.halfFrame()
-				}
-				continue
-			}
-		}
-		// advance frame cycle
-		if a.FrameCycle == a.lastCycle() {
+		a.cycleDMC()
+		a.cycleFrame()
+	}
+}
+
+func (a *APU) cycleDMC() {
+	if a.DMC.Timer > 0 {
+		a.DMC.Timer--
+	}
+	a.DMC.refillBuffer(a.mem)
+}
+
+func (a *APU) cycleFrame() {
+	// process restart
+	if a.FrameRestartDelay > 0 {
+		a.FrameRestartDelay--
+		if a.FrameRestartDelay == 0 {
 			a.FrameCycle = 0
-		} else {
-			a.FrameCycle++
+			a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
+			if a.FiveStep {
+				a.halfFrame()
+			}
+			return
 		}
-		// cycle events: step 2 is a half-frame in both modes, the end cycle
-		// only in the running mode
-		if a.FrameCycle == step2Cycle {
+	}
+	// advance frame cycle
+	if a.FrameCycle == a.lastCycle() {
+		a.FrameCycle = 0
+	} else {
+		a.FrameCycle++
+	}
+	// cycle events: step 2 is a half-frame in both modes, the end cycle
+	// only in the running mode
+	if a.FrameCycle == step2Cycle {
+		a.halfFrame()
+	}
+	if a.FiveStep {
+		if a.FrameCycle == fiveStepModeEndCycle {
 			a.halfFrame()
 		}
-		if a.FiveStep {
-			if a.FrameCycle == fiveStepModeEndCycle {
-				a.halfFrame()
-			}
-		} else {
-			if a.FrameCycle == fourStepModeEndCycle {
-				a.halfFrame()
-			}
-			// The inhibit bit is read from FrameCounter, the latest write, since
-			// it acts at once; the mode is the running sequence's.
-			if a.FrameCounter&frameCounterIRQInhibit == 0 {
-				switch a.FrameCycle {
-				case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
-					a.FrameIRQ = true
-				}
+	} else {
+		if a.FrameCycle == fourStepModeEndCycle {
+			a.halfFrame()
+		}
+		// The inhibit bit is read from FrameCounter, the latest write, since
+		// it acts at once; the mode is the running sequence's.
+		if a.FrameCounter&frameCounterIRQInhibit == 0 {
+			switch a.FrameCycle {
+			case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
+				a.FrameIRQ = true
 			}
 		}
 	}
