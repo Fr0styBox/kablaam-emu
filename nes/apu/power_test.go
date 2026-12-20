@@ -125,6 +125,32 @@ func TestReset(t *testing.T) {
 				a.NoiseLength = apu.LengthCounter{}
 			},
 		},
+		{
+			// As a $4015 write of $00: the sample stops and the DMC IRQ clears.
+			// The $4010-$4013 values, the buffer and the output unit carry on,
+			// so the timer keeps running and the buffered byte still plays.
+			name: "reset clears BytesRemaining and the DMC IRQ, leaving the rest of the DMC",
+			start: apu.APU{DMC: apu.DMC{
+				IRQEnabled:     true,
+				Loop:           true,
+				Rate:           0xF,
+				SampleAddress:  0x12,
+				SampleLength:   0x34,
+				Address:        0xC123,
+				BytesRemaining: 50,
+				Buffer:         0xA5,
+				BufferFull:     true,
+				Timer:          20,
+				BitsRemaining:  5,
+				IRQ:            true,
+			}},
+			run: func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
+				a.DMC.BytesRemaining = 0
+				a.DMC.IRQ = false
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
