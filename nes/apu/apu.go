@@ -111,6 +111,10 @@ func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 // reaches fire.
 func (a *APU) Advance(cycles int) {
 	for range cycles {
+		if a.DMC.Timer > 0 {
+			a.DMC.Timer--
+		}
+		a.DMC.refillBuffer(a.mem)
 		// process restart
 		if a.FrameRestartDelay > 0 {
 			a.FrameRestartDelay--
@@ -150,12 +154,6 @@ func (a *APU) Advance(cycles int) {
 					a.FrameIRQ = true
 				}
 			}
-		}
-		if a.DMC.Timer > 0 {
-			a.DMC.Timer--
-		}
-		if !a.DMC.BufferFull && a.DMC.BytesRemaining > 0 {
-			a.DMC.refillBuffer(a.mem)
 		}
 	}
 }

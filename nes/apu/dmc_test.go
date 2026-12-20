@@ -425,6 +425,29 @@ func TestDMCOutputTimer(t *testing.T) {
 				a.DMC.Timer = 4
 			},
 		},
+		{
+			// The restart takes the frame counter's whole cycle, but the
+			// DMC runs on every CPU cycle regardless.
+			name: "a cycle the frame counter restarts on still runs the DMC: Timer counts down and the buffer fills",
+			start: apu.APU{FrameCycle: 100, FrameRestartDelay: 1, DMC: apu.DMC{
+				Address:        0xC000,
+				BytesRemaining: 3,
+				Timer:          5,
+				BitsRemaining:  3,
+			}},
+			memory: map[uint16]byte{0xC000: 0xA5},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 0
+				a.FrameRestartDelay = 0
+				a.DMC.Timer = 4
+				a.DMC.Buffer = 0xA5
+				a.DMC.BufferFull = true
+				a.DMC.Address = 0xC001
+				a.DMC.BytesRemaining = 2
+			},
+			wantReads: []uint16{0xC000},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })

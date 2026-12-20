@@ -9,7 +9,7 @@ const (
 	dmcSampleAddressBase  = 0xC000
 	dmcSampleAddressAlign = 64
 	dmcSampleLengthStep   = 16
-	dmcBeginningofMemory  = 0x8000
+	dmcBeginningOfMemory  = 0x8000
 	dmcEndOfMemory        = 0xFFFF
 )
 
@@ -50,10 +50,13 @@ func (d *DMC) enablePlayback() {
 }
 
 func (d *DMC) refillBuffer(mem MemoryReader) {
+	if d.BufferFull || d.BytesRemaining == 0 {
+		return
+	}
 	d.Buffer = mem.Read(d.Address)
 	d.BufferFull = true
 	if d.Address == dmcEndOfMemory {
-		d.Address = dmcBeginningofMemory
+		d.Address = dmcBeginningOfMemory
 	} else {
 		d.Address++
 	}
