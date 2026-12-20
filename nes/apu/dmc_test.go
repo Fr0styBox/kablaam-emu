@@ -461,6 +461,142 @@ func TestDMCOutputTimer(t *testing.T) {
 				a.DMC.BitsRemaining = 7
 			},
 		},
+		{
+			name:  "Timer 0 with BitsRemaining 3 reloads Timer and counts BitsRemaining to 2",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{Timer: 0, BitsRemaining: 3}},
+			run:   func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+			},
+		},
+		{
+			// Only a clock that starts an output cycle empties the buffer.
+			name: "BitsRemaining 1 counts to 0, keeping the full buffer",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Buffer:        0xA5,
+				BufferFull:    true,
+				Timer:         0,
+				BitsRemaining: 1,
+			}},
+			run: func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 0
+			},
+		},
+		{
+			// The output unit takes the byte, so the buffer reads as empty
+			// and its byte as 0. With no bytes remaining, the reader leaves it.
+			name: "BitsRemaining 0 with a full buffer and 0 bytes remaining empties it",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Buffer:        0xA5,
+				BufferFull:    true,
+				Timer:         0,
+				BitsRemaining: 0,
+			}},
+			run: func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Buffer = 0
+				a.DMC.BufferFull = false
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The output unit runs before the reader within a cycle, so the
+			// reader sees the buffer it just emptied and fetches the next byte.
+			name: "BitsRemaining 0 with a full buffer and 2 bytes remaining empties and refills it on the same cycle",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Address:        0xC000,
+				BytesRemaining: 2,
+				Buffer:         0xA5,
+				BufferFull:     true,
+				Timer:          0,
+				BitsRemaining:  0,
+			}},
+			memory: map[uint16]byte{0xC000: 0x3C},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Address = 0xC001
+				a.DMC.BytesRemaining = 1
+				a.DMC.Buffer = 0x3C
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+			wantReads: []uint16{0xC000},
+		},
+		{
+			// An empty buffer gives the output unit no byte: the output cycle
+			// is silent, but it still runs its 8 clocks. Silence isn't part of
+			// the state yet (the output level comes with the mixer).
+			name: "BitsRemaining 0 with an empty buffer starts a silent output cycle",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 0,
+			}},
+			run: func(a *apu.APU) { a.Advance(1) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Rate $F's period is 54. Cycle 1 clocks (BitsRemaining 0 to 7)
+			// and the reader fills the empty buffer. Clocks follow every 54
+			// cycles; the 8th, on cycle 379, counts BitsRemaining to 0, and
+			// 53 more cycles bring Timer back to 0. The next output cycle,
+			// which would empty the buffer, starts on cycle 433.
+			name: "Advance(432) at rate $F from a boundary reads once",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Rate:           0xF,
+				Address:        0xC000,
+				BytesRemaining: 3,
+				Timer:          0,
+				BitsRemaining:  0,
+			}},
+			memory: map[uint16]byte{0xC000: 0x11, 0xC001: 0x22},
+			run:    func(a *apu.APU) { a.Advance(432) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 532
+				a.DMC.Address = 0xC001
+				a.DMC.BytesRemaining = 2
+				a.DMC.Buffer = 0x11
+				a.DMC.BufferFull = true
+				a.DMC.Timer = 0
+				a.DMC.BitsRemaining = 0
+			},
+			wantReads: []uint16{0xC000},
+		},
+		{
+			// Cycle 433 is the 9th clock: a new output cycle takes the byte
+			// and the reader fetches the next one.
+			name: "Advance(433) at rate $F from a boundary reads twice",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Rate:           0xF,
+				Address:        0xC000,
+				BytesRemaining: 3,
+				Timer:          0,
+				BitsRemaining:  0,
+			}},
+			memory: map[uint16]byte{0xC000: 0x11, 0xC001: 0x22},
+			run:    func(a *apu.APU) { a.Advance(433) },
+			want: func(a *apu.APU) {
+				a.FrameCycle = 533
+				a.DMC.Address = 0xC002
+				a.DMC.BytesRemaining = 1
+				a.DMC.Buffer = 0x22
+				a.DMC.BufferFull = true
+				a.DMC.Timer = 53
+				a.DMC.BitsRemaining = 7
+			},
+			wantReads: []uint16{0xC000, 0xC001},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
