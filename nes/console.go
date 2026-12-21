@@ -28,6 +28,8 @@ const (
 	oamDMARegister = 0x4014
 	oamStallCycles = 513
 
+	// DMC DMA: each byte the DMC fetches stalls the CPU 4 cycles. Hardware
+	// stalls 1-4 by alignment; ADR 0002 fixes it at 4.
 	dmcStallCycles = 4
 
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
@@ -172,6 +174,12 @@ func (c *Console) Connect(cart cartridge.Mapper) {
 // return, and the PPU and the APU run through it before the interrupt lines
 // are set.
 //
+// Each sample byte the DMC fetches during the catch-up stalls the CPU 4
+// cycles more, which also go into Cycles and the return. The PPU and the APU
+// run through each stall before the interrupt lines are set, and a fetch that
+// falls inside a stall adds its own, so a Step's fetches all count whether
+// they land in the instruction, an OAM DMA's stall or another fetch's.
+//
 // CPU.NMI is a latch, so Step sets it only on the rising edge of the PPU's NMI
 // output: low before the instruction and high after the catch-up. The output
 // is sampled before the instruction as well as after the Dots, because a
@@ -194,6 +202,8 @@ func (c *Console) Step() (int, error) {
 		c.oamDMAPending = false
 	}
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
+	// Each pass runs one fetch's stall, and the fetches that stall holds join
+	// the count.
 	dmcFetchCount := c.APU.Advance(cycles)
 	for dmcFetchCount > 0 {
 		dmcFetchCount--
@@ -280,6 +290,8 @@ func (c *Console) Reset() {
 	c.CPU.Reset = true
 	c.Step()
 	c.APU.Reset()
+	// The fetch count can be ignored: Reset has just cleared the DMC's bytes
+	// remaining, so these cycles fetch nothing and nothing stalls.
 	c.APU.Advance(apuWriteToFirstInstructionCycles)
 	c.updateIRQLine()
 }
