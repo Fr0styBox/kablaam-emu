@@ -154,6 +154,7 @@ func (c *Console) Connect(cart cartridge.Mapper) {
 	c.cart = cart
 	c.CPU.Connect(cpuBus{c})
 	c.PPU.Connect(ppuCart{cart})
+	c.APU.Connect(cpuBus{c})
 }
 
 // Step runs one CPU instruction, or a pending reset or interrupt instead, and
