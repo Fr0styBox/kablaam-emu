@@ -202,7 +202,6 @@ func (c *Console) Step() (int, error) {
 
 		c.PPU.Advance(dmcStallCycles * dotsPerCPUCycle)
 		dmcFetchCount += c.APU.Advance(dmcStallCycles)
-
 	}
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
