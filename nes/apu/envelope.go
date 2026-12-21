@@ -13,7 +13,7 @@ type Envelope struct {
 	Decay          byte
 }
 
-func (e *Envelope) envelopeControl(v byte) {
+func (e *Envelope) writeControl(v byte) {
 	e.ConstantVolume = v&pulse12NoiseConstantVolumeBit != 0
 	e.Period = v & pulse12NoisePeriodBits
 }

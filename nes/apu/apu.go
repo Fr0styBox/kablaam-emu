@@ -218,12 +218,12 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case Pulse1ControlRegister:
 		a.Pulse1Length.setHalt(v, pulse12NoiseHaltBit)
-		a.Pulse1Envelope.envelopeControl(v)
+		a.Pulse1Envelope.writeControl(v)
 	case Pulse1LengthRegister:
 		a.Pulse1Length.load(v)
 	case Pulse2ControlRegister:
 		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
-		a.Pulse2Envelope.envelopeControl(v)
+		a.Pulse2Envelope.writeControl(v)
 	case Pulse2LengthRegister:
 		a.Pulse2Length.load(v)
 	case TriangleControlRegister:
@@ -232,7 +232,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.TriangleLength.load(v)
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
-		a.NoiseEnvelope.envelopeControl(v)
+		a.NoiseEnvelope.writeControl(v)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
 	case DMCControlRegister:
