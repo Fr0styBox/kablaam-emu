@@ -145,11 +145,11 @@ func (b cpuBus) Write(addr uint16, v uint8) {
 	}
 }
 
-// Connect plugs cart into the Console, gives the CPU its bus and gives the PPU
-// the cartridge, through ppuCart. New calls it; call it yourself on a Console
-// built as a struct literal, before Step or Peek, and again after loading a
-// Save state, since the cartridge, the bus and the adapter are wiring, not
-// state.
+// Connect plugs cart into the Console, gives the CPU its bus, gives the PPU
+// the cartridge, through ppuCart, and gives the APU the CPU's bus for the
+// DMC's sample fetches. New calls it; call it yourself on a Console built as
+// a struct literal, before Step or Peek, and again after loading a Save
+// state, since the cartridge, the bus and the adapter are wiring, not state.
 func (c *Console) Connect(cart cartridge.Mapper) {
 	c.cart = cart
 	c.CPU.Connect(cpuBus{c})
