@@ -117,19 +117,23 @@ func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 // write does on hardware. Otherwise the running sequence steps on, still in
 // its old mode while a restart is pending, and the events of the cycle it
 // reaches fire.
-func (a *APU) Advance(cycles int) {
+func (a *APU) Advance(cycles int) int {
+	fetchCount := 0
 	for range cycles {
-		a.cycleDMC()
+		if a.cycleDMC() {
+			fetchCount++
+		}
 		a.cycleFrame()
 	}
+	return fetchCount
 }
 
 // cycleDMC runs the DMC for one CPU cycle: the output timer, which may clock
 // the output unit, then the memory reader, so a byte the output unit takes
 // is replaced on the same cycle.
-func (a *APU) cycleDMC() {
+func (a *APU) cycleDMC() bool {
 	a.DMC.clockTimer()
-	a.DMC.refillBuffer(a.mem)
+	return a.DMC.refillBuffer(a.mem)
 }
 
 // cycleFrame runs the frame counter for one CPU cycle, as Advance describes.

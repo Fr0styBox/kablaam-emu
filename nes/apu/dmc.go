@@ -101,9 +101,9 @@ func (d *DMC) startSample() {
 // playing, it fetches the next byte through mem. The sample ends when its last
 // byte is fetched, not when that byte plays: it then restarts if Loop is set,
 // or else sets IRQ if IRQEnabled is set.
-func (d *DMC) refillBuffer(mem MemoryReader) {
+func (d *DMC) refillBuffer(mem MemoryReader) bool {
 	if d.BufferFull || d.BytesRemaining == 0 {
-		return
+		return false
 	}
 	d.Buffer = mem.Read(d.Address)
 	d.BufferFull = true
@@ -121,6 +121,7 @@ func (d *DMC) refillBuffer(mem MemoryReader) {
 			d.IRQ = true
 		}
 	}
+	return true
 }
 
 // clockTimer runs the output timer for one CPU cycle. It runs whether or not

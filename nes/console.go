@@ -28,6 +28,8 @@ const (
 	oamDMARegister = 0x4014
 	oamStallCycles = 513
 
+	dmcStallCycles = 4
+
 	// The PPU's clock runs 3 times the CPU's, so each CPU cycle is 3 Dots
 	// (ADR 0002), stalled cycles included.
 	dotsPerCPUCycle = 3
@@ -49,8 +51,8 @@ type Console struct {
 	ControllerStrobe bool          // bit 0 of the last $4016 write, driving both ports
 	Cycles           uint64        // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
-	cart       cartridge.Mapper
-	dmaPending bool // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
+	cart          cartridge.Mapper
+	oamDMAPending bool // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
 }
 
 // ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
@@ -129,7 +131,7 @@ func (b cpuBus) Write(addr uint16, v uint8) {
 		// as the CPU's own reads, and written through $2004, so it starts
 		// at OAMAddress, wraps past $FF and loses an attribute byte's
 		// bits 2-4.
-		b.c.dmaPending = true
+		b.c.oamDMAPending = true
 		for i := range len(b.c.PPU.OAM) {
 			src := uint16(v)<<8 | uint16(i)
 			b.c.PPU.WriteRegister(ppu.OAMDataRegister, b.Read(src))
@@ -182,17 +184,26 @@ func (c *Console) Step() (int, error) {
 		return 0, err
 	}
 	c.Cycles += uint64(cycles)
-	if c.dmaPending {
+	if c.oamDMAPending {
 		stallDuration := oamStallCycles
 		if c.Cycles%2 != 0 {
 			stallDuration++
 		}
 		cycles += stallDuration
 		c.Cycles += uint64(stallDuration)
-		c.dmaPending = false
+		c.oamDMAPending = false
 	}
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
-	c.APU.Advance(cycles)
+	dmcFetchCount := c.APU.Advance(cycles)
+	for dmcFetchCount > 0 {
+		dmcFetchCount--
+		cycles += dmcStallCycles
+		c.Cycles += uint64(dmcStallCycles)
+
+		c.PPU.Advance(dmcStallCycles * dotsPerCPUCycle)
+		dmcFetchCount += c.APU.Advance(dmcStallCycles)
+
+	}
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
 	}

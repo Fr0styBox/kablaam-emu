@@ -784,6 +784,247 @@ func TestOAMDMA(t *testing.T) {
 	}
 }
 
+func TestDMCDMA(t *testing.T) {
+	tests := []consoleStepTest{
+		{
+			// The buffer is empty with bytes remaining, so the reader fetches
+			// $C000 on the NOP's first cycle. The fetch stalls the CPU 4
+			// cycles, so the Step takes 2 + 4 = 6: Cycles, the PPU's 18 Dots,
+			// the frame counter and the DMC timer all run through the stall.
+			// Timer 100 doesn't reach 0, so the output unit isn't clocked
+			// and BitsRemaining keeps its 5.
+			name: "a fetch on a NOP's first cycle reads the cartridge byte at Address and stalls 4 cycles",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{DMC: apu.DMC{Address: 0xC000, BytesRemaining: 3, Timer: 100, BitsRemaining: 5}},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x5A},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2 + 4
+				c.APU.FrameCycle = 6
+				c.PPU.Dot, c.PPU.Dots = 18, 18
+				c.APU.DMC.Buffer, c.APU.DMC.BufferFull = 0x5A, true
+				c.APU.DMC.Address = 0xC001
+				c.APU.DMC.BytesRemaining = 2
+				c.APU.DMC.Timer = 100 - 6
+			},
+			cycles: 2 + 4,
+		},
+		{
+			// Timer 1 counts to 0 on the NOP's first cycle and clocks the
+			// output unit on its second, its last. BitsRemaining 0 starts an
+			// output cycle, which takes $11 from the buffer, and the reader
+			// refills it on the same cycle, so the fetch falls inside the
+			// instruction and stalls this Step. The clock reloads Timer with
+			// rate $F's 54 - 1, and the 4 stall cycles count it down to 49.
+			name: "a fetch on the NOP's last cycle still stalls this Step",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{DMC: apu.DMC{
+					Rate:    0xF,
+					Address: 0xC000, BytesRemaining: 3,
+					Buffer: 0x11, BufferFull: true,
+					Timer: 1, BitsRemaining: 0,
+				}},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x5A},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2 + 4
+				c.APU.FrameCycle = 6
+				c.PPU.Dot, c.PPU.Dots = 18, 18
+				c.APU.DMC.Buffer = 0x5A
+				c.APU.DMC.Address = 0xC001
+				c.APU.DMC.BytesRemaining = 2
+				c.APU.DMC.Timer = 53 - 4
+				c.APU.DMC.BitsRemaining = 7
+			},
+			cycles: 2 + 4,
+		},
+		{
+			// Timer 2 reaches 0 on the NOP's last cycle and clocks only on
+			// the cycle after, so the buffer keeps $11 for the next Step and
+			// nothing stalls.
+			name: "a fetch due one cycle after the NOP doesn't stall, leaving the full buffer for the next Step",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{DMC: apu.DMC{
+					Rate:    0xF,
+					Address: 0xC000, BytesRemaining: 3,
+					Buffer: 0x11, BufferFull: true,
+					Timer: 2, BitsRemaining: 0,
+				}},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x5A},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2
+				c.APU.FrameCycle = 2
+				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.DMC.Timer = 0
+			},
+			cycles: 2,
+		},
+		{
+			// The $4015 write starts a 1-byte sample at $C000 + $01*64 =
+			// $C040 before the catch-up, so the empty buffer is filled on the
+			// STA's first cycle and the fetch stalls the same Step: 4 + 4.
+			// Timer 100 doesn't reach 0.
+			name: "STA $4015 starting a 1-byte sample with an empty buffer fetches and stalls in the same Step",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x10, PC: 0x8000},
+				APU: apu.APU{DMC: apu.DMC{SampleAddress: 0x01, SampleLength: 0x00, Timer: 100, BitsRemaining: 5}},
+			},
+			cart:    map[uint16]uint8{0xC040: 0xA7},
+			program: []uint8{0x8D, 0x15, 0x40}, // STA $4015
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 4
+				c.APU.FrameCycle = 8
+				c.PPU.Dot, c.PPU.Dots = 24, 24
+				c.APU.DMC.Buffer, c.APU.DMC.BufferFull = 0xA7, true
+				c.APU.DMC.Address = 0xC041
+				c.APU.DMC.Timer = 100 - 8
+			},
+			cycles: 4 + 4,
+		},
+		{
+			// The STA's 4 cycles leave Cycles even, so the OAM DMA stalls
+			// 513. Timer 299 clocks the output unit on cycle 300, inside
+			// that stall, which takes $11 and refills the buffer. Rate $0
+			// reloads Timer with 428 - 1, and the 221 cycles left of the
+			// 521 count it down to 206. 521 cycles is 1563 Dots, 4
+			// Scanlines of 341 and 199 Dots more. Page $02 and OAM are both
+			// zero, so the copy changes nothing.
+			name: "a fetch during an OAM DMA's stall adds 4 cycles",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				APU: apu.APU{DMC: apu.DMC{
+					Address: 0xC000, BytesRemaining: 3,
+					Buffer: 0x11, BufferFull: true,
+					Timer: 299, BitsRemaining: 0,
+				}},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x5A},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513 + 4
+				c.APU.FrameCycle = 521
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 199, 1563
+				c.APU.DMC.Buffer = 0x5A
+				c.APU.DMC.Address = 0xC001
+				c.APU.DMC.BytesRemaining = 2
+				c.APU.DMC.Timer = 427 - 221
+				c.APU.DMC.BitsRemaining = 7
+			},
+			cycles: 4 + 513 + 4,
+		},
+		{
+			// Rate $F clocks the output unit every 54 cycles, so an output
+			// cycle takes 8 * 54 = 432. Timer 9 clocks on cycle 10, which
+			// takes $11 and fetches $C000; the output cycle that starts on
+			// cycle 442 takes $5A and fetches $C001. Both land inside the
+			// STA's 4 cycles and the 513 stall, so the Step stalls 8: 525
+			// cycles. The last clock is on cycle 496, BitsRemaining 7 to 6,
+			// and the 29 cycles after it count Timer from 53 to 24. 525
+			// cycles is 1575 Dots, 4 Scanlines of 341 and 211 Dots more.
+			name: "an OAM DMA spanning two fetches at rate $F adds 8 cycles",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x02, PC: 0x8000},
+				APU: apu.APU{DMC: apu.DMC{
+					Rate:    0xF,
+					Address: 0xC000, BytesRemaining: 3,
+					Buffer: 0x11, BufferFull: true,
+					Timer: 9, BitsRemaining: 0,
+				}},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x5A, 0xC001: 0x6B},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8003
+				c.Cycles = 4 + 513 + 8
+				c.APU.FrameCycle = 525
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 211, 1575
+				c.APU.DMC.Buffer = 0x6B
+				c.APU.DMC.Address = 0xC002
+				c.APU.DMC.BytesRemaining = 1
+				c.APU.DMC.Timer = 53 - 29
+				c.APU.DMC.BitsRemaining = 6
+			},
+			cycles: 4 + 513 + 8,
+		},
+		{
+			// The empty buffer is filled from $C000 on the NOP's first
+			// cycle, and Timer 2 clocks the output unit on cycle 3, the
+			// first of that fetch's stall. BitsRemaining 0 starts an output
+			// cycle, which takes $5A, and the reader fetches $C001, the last
+			// byte, on the same cycle: a second stall, so 2 + 4 + 4. The
+			// clock reloads Timer with 53, and the 7 cycles after it count
+			// it to 46.
+			name: "a fetch during another fetch's stall adds its own 4 cycles",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{DMC: apu.DMC{
+					Rate:    0xF,
+					Address: 0xC000, BytesRemaining: 2,
+					Timer: 2, BitsRemaining: 0,
+				}},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x5A, 0xC001: 0x6B},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.Cycles = 2 + 4 + 4
+				c.APU.FrameCycle = 10
+				c.PPU.Dot, c.PPU.Dots = 30, 30
+				c.APU.DMC.Buffer, c.APU.DMC.BufferFull = 0x6B, true
+				c.APU.DMC.Address = 0xC002
+				c.APU.DMC.BytesRemaining = 0
+				c.APU.DMC.Timer = 53 - 7
+				c.APU.DMC.BitsRemaining = 7
+			},
+			cycles: 2 + 4 + 4,
+		},
+		{
+			// Vblank starts at Scanline 241 Dot 1, 12 Dots away. The NOP's
+			// own 6 Dots don't reach it; the stall's 12 do, so the NMI
+			// output rises only if the stall's Dots run before the edge
+			// check. 18 Dots from Dot 330 is Scanline 241 Dot 7.
+			name: "sets CPU.NMI when vblank starts during the fetch's stall",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				PPU: ppu.PPU{Scanline: 240, Dot: 330, Ctrl: 0x80},
+				APU: apu.APU{DMC: apu.DMC{Address: 0xC000, BytesRemaining: 3, Timer: 100, BitsRemaining: 5}},
+			},
+			cart:    map[uint16]uint8{0xC000: 0x5A},
+			program: []uint8{0xEA}, // NOP
+			want: func(c *nes.Console) {
+				c.CPU.PC = 0x8001
+				c.CPU.NMI = true
+				c.Cycles = 2 + 4
+				c.APU.FrameCycle = 6
+				c.PPU.VBlank = true
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 241, 7, 18
+				c.APU.DMC.Buffer, c.APU.DMC.BufferFull = 0x5A, true
+				c.APU.DMC.Address = 0xC001
+				c.APU.DMC.BytesRemaining = 2
+				c.APU.DMC.Timer = 100 - 6
+			},
+			cycles: 2 + 4,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkConsoleStep(t, tt)
+		})
+	}
+}
+
 func TestConsoleObserver(t *testing.T) {
 	tests := []consoleStepTest{
 		{
