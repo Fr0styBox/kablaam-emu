@@ -61,7 +61,7 @@ func (d *DMC) writeControl(v byte) {
 	}
 }
 
-func (d *DMC) enablePlayback() {
+func (d *DMC) startSample() {
 	if d.BytesRemaining == 0 {
 		d.Address = dmcSampleAddressBase + uint16(d.SampleAddress)*dmcSampleAddressAlign
 		d.BytesRemaining = int(d.SampleLength)*dmcSampleLengthStep + 1
@@ -83,7 +83,7 @@ func (d *DMC) refillBuffer(mem MemoryReader) {
 	if d.BytesRemaining == 0 {
 		switch {
 		case d.Loop:
-			d.enablePlayback()
+			d.startSample()
 		case d.IRQEnabled:
 			d.IRQ = true
 		}

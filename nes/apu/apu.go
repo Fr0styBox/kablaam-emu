@@ -219,7 +219,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.TriangleLength.setEnable(v&statusTriangleFlag != 0)
 		a.NoiseLength.setEnable(v&statusNoiseFlag != 0)
 		if v&statusDMCFlag != 0 {
-			a.DMC.enablePlayback()
+			a.DMC.startSample()
 		} else {
 			a.DMC.BytesRemaining = 0
 		}
@@ -257,10 +257,10 @@ func (a *APU) ReadRegister(reg Register) byte {
 		if a.NoiseLength.Count != 0 {
 			status |= statusNoiseFlag
 		}
-		if a.DMC.BytesRemaining > 0 {
+		if a.DMC.BytesRemaining != 0 {
 			status |= statusDMCFlag
 		}
-		if a.DMC.IRQ && a.DMC.IRQEnabled {
+		if a.DMC.IRQ {
 			status |= statusDMCIRQFlag
 		}
 		return status
@@ -271,7 +271,7 @@ func (a *APU) ReadRegister(reg Register) byte {
 // IRQ reports the APU's IRQ output: high while the frame IRQ flag is set. The
 // Console copies it to the CPU's IRQ line after each catch-up.
 func (a *APU) IRQ() bool {
-	return a.FrameIRQ || (a.DMC.IRQ && a.DMC.IRQEnabled)
+	return a.FrameIRQ || a.DMC.IRQ
 }
 
 // PowerOn sets the APU to its state at power-on, from any state, since a
