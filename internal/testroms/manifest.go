@@ -373,7 +373,7 @@ var Manifest = []Entry{
 	// passed when they were added, so they joined as Gates;
 	// works_immediately is a Landmark until it passes. apu_reset's ROMs ask
 	// for a reset with $81. apu_test 7 and 8 test the DMC, so they are
-	// milestone 8's Gates and join then.
+	// milestone 8's Gates and join with it, below.
 	blargg6000("blargg/apu_test/1-len_ctr", Gate,
 		blargg("apu_test/rom_singles/1-len_ctr.nes", "aacf86c1d773badd11392e54506a43a06a3dd0b67a4c255909d1daf770a4a1e2")),
 	blargg6000("blargg/apu_test/2-len_table", Gate,
@@ -402,6 +402,15 @@ var Manifest = []Entry{
 	// Planned as a Landmark, joined as a Gate since it already passed.
 	blargg6000("blargg/apu_test/6-irq_flag_timing", Gate,
 		blargg("apu_test/rom_singles/6-irq_flag_timing.nes", "fc1daff82dd1a49c7c1242392ffbf1c6f44fb70156868582117f2a844cc4dffd")),
+
+	// Milestone 8's DMC Gates. They are Landmarks until the DMC lands.
+	blargg6000("blargg/apu_test/7-dmc_basics", Landmark,
+		blargg("apu_test/rom_singles/7-dmc_basics.nes", "547324867ee0ba2aa11401001d8d1288530aa4e0ecaaac1667ce79980a388ec1")),
+	blargg6000("blargg/apu_test/8-dmc_rates", Landmark,
+		blargg("apu_test/rom_singles/8-dmc_rates.nes", "5d9a79a505b37fa277cacc95a362f7e2a56e59ace7a698213d78432cc06a8867")),
+
+	// apu_mixer (dmc, noise, square, triangle) is left out: each is judged
+	// by ear (a correct mix cancels to near-silence), so no judge can score it.
 
 	// Landmarks: APU and interrupt timing past milestone 6's Gates.
 	blargg6000("blargg/apu_test/4-jitter", Landmark,
