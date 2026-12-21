@@ -110,6 +110,10 @@ func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 // event falls on its own cycle even when one call spans many, as an OAM DMA
 // stall does. Each cycle runs the DMC, then the frame counter.
 //
+// It returns how many sample bytes the DMC fetched, so the Console can stall
+// the CPU for each (ADR 0002). The APU doesn't run those stall cycles itself:
+// the caller advances it through them, and they can hold fetches of their own.
+//
 // For the frame counter, each cycle is one of two things. A restart that falls due takes the whole
 // cycle: FrameCycle goes to 0 and the new mode takes over, and no step's
 // event fires, so a restart doesn't set the flag the way a wrap to 0 does. A
@@ -117,19 +121,23 @@ func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 // write does on hardware. Otherwise the running sequence steps on, still in
 // its old mode while a restart is pending, and the events of the cycle it
 // reaches fire.
-func (a *APU) Advance(cycles int) {
+func (a *APU) Advance(cycles int) int {
+	fetchCount := 0
 	for range cycles {
-		a.cycleDMC()
+		if a.cycleDMC() {
+			fetchCount++
+		}
 		a.cycleFrame()
 	}
+	return fetchCount
 }
 
 // cycleDMC runs the DMC for one CPU cycle: the output timer, which may clock
 // the output unit, then the memory reader, so a byte the output unit takes
-// is replaced on the same cycle.
-func (a *APU) cycleDMC() {
+// is replaced on the same cycle. It reports whether the reader fetched a byte.
+func (a *APU) cycleDMC() bool {
 	a.DMC.clockTimer()
-	a.DMC.refillBuffer(a.mem)
+	return a.DMC.refillBuffer(a.mem)
 }
 
 // cycleFrame runs the frame counter for one CPU cycle, as Advance describes.
