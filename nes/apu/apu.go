@@ -2,10 +2,11 @@
 // chip. The Console drives it one step per CPU cycle (ADR 0002), and the CPU
 // reaches it through its registers at $4000-$4017. So far it holds the frame
 // counter, a sequence of CPU cycles, 4-step or 5-step, whose end sets the
-// frame IRQ flag in 4-step mode, and the length counters of the pulse,
-// triangle and noise channels, which its half-frame clocks count down, and
-// the state power-on and reset leave them in. Its IRQ output is the flag; the
-// Console copies it to the CPU's IRQ line (ADR 0003).
+// frame IRQ flag in 4-step mode; the length counters of the pulse, triangle
+// and noise channels, which its half-frame clocks count down; the DMC's
+// sample reader, which fetches sample bytes through a MemoryReader; and the
+// state power-on and reset leave them in. Its IRQ output is the frame and
+// DMC IRQ flags; the Console copies it to the CPU's IRQ line (ADR 0003).
 package apu
 
 // Register numbers one of the APU's registers by its offset from $4000:
@@ -23,19 +24,25 @@ const (
 	TriangleLengthRegister  Register = 0x0B // $400B: as $4003, for the triangle
 	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise
 	NoiseLengthRegister     Register = 0x0F // $400F: as $4003, for noise
-	StatusRegister          Register = 0x15 // $4015: write, the channel enables; read, which counters are non-zero and the frame IRQ flag
+	DMCControlRegister      Register = 0x10 // $4010: write, the DMC's IRQ enable (bit 7), loop (bit 6) and rate index (bits 3-0)
+	DMCAddressRegister      Register = 0x12 // $4012: write, the DMC sample's start address, in 64-byte steps from $C000
+	DMCLengthRegister       Register = 0x13 // $4013: write, the DMC sample's length, in 16-byte steps plus one byte
+	StatusRegister          Register = 0x15 // $4015: write, the channel enables; read, which counters are non-zero, whether a DMC sample is playing, and the IRQ flags
 	FrameCounterRegister    Register = 0x17 // $4017: write, the frame counter's mode and IRQ inhibit
 )
 
 // $4015 (status) bits. Bits 0-3 are one per channel: written, they enable
-// its length counter; read, they report its count non-zero. Bit 6 is only
-// read.
+// its length counter; read, they report its count non-zero. Bit 4 is the
+// DMC's: written, it starts or stops the sample; read, it reports one
+// playing. Bits 6 and 7 are only read.
 const (
 	statusPulse1Flag   = 0x01 // bit 0: pulse 1
 	statusPulse2Flag   = 0x02 // bit 1: pulse 2
 	statusTriangleFlag = 0x04 // bit 2: triangle
 	statusNoiseFlag    = 0x08 // bit 3: noise
+	statusDMCFlag      = 0x10 // bit 4: the DMC sample
 	statusIRQFlag      = 0x40 // bit 6: the frame IRQ flag
+	statusDMCIRQFlag   = 0x80 // bit 7: the DMC IRQ flag
 )
 
 // $4017 (frame counter) bits. Bits 0-5 are unused.
@@ -67,6 +74,12 @@ const (
 	frameIRQSetThirdCycle  = 0
 )
 
+// MemoryReader is the memory the DMC fetches its sample bytes from, the CPU's
+// address space: the Console passes its CPU bus to Connect (ADR 0003).
+type MemoryReader interface {
+	Read(addr uint16) byte
+}
+
 // APU is the audio processing unit's state. The exported fields are state, so
 // Tooling can save and inspect them (ADR 0003).
 type APU struct {
@@ -82,13 +95,22 @@ type APU struct {
 	Pulse2Length   LengthCounter
 	TriangleLength LengthCounter
 	NoiseLength    LengthCounter
+
+	DMC DMC // the delta modulation channel; so far its sample reader and output timer
+
+	mem MemoryReader // the DMC's memory, set by Connect; wiring, not state, so PowerOn keeps it
 }
+
+// Connect gives the APU the memory its DMC reads samples from. Call it before
+// Advance runs a sample, and again after loading a Save state, since the
+// memory is wiring, not state.
+func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 
 // Advance runs the APU for cycles CPU cycles, one at a time, so that every
 // event falls on its own cycle even when one call spans many, as an OAM DMA
-// stall does.
+// stall does. Each cycle runs the DMC, then the frame counter.
 //
-// Each cycle is one of two things. A restart that falls due takes the whole
+// For the frame counter, each cycle is one of two things. A restart that falls due takes the whole
 // cycle: FrameCycle goes to 0 and the new mode takes over, and no step's
 // event fires, so a restart doesn't set the flag the way a wrap to 0 does. A
 // restart into 5-step mode does clock a half-frame, as bit 7 of a $4017
@@ -97,44 +119,58 @@ type APU struct {
 // reaches fire.
 func (a *APU) Advance(cycles int) {
 	for range cycles {
-		// process restart
-		if a.FrameRestartDelay > 0 {
-			a.FrameRestartDelay--
-			if a.FrameRestartDelay == 0 {
-				a.FrameCycle = 0
-				a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
-				if a.FiveStep {
-					a.halfFrame()
-				}
-				continue
-			}
-		}
-		// advance frame cycle
-		if a.FrameCycle == a.lastCycle() {
+		a.cycleDMC()
+		a.cycleFrame()
+	}
+}
+
+// cycleDMC runs the DMC for one CPU cycle: the output timer, which may clock
+// the output unit, then the memory reader, so a byte the output unit takes
+// is replaced on the same cycle.
+func (a *APU) cycleDMC() {
+	a.DMC.clockTimer()
+	a.DMC.refillBuffer(a.mem)
+}
+
+// cycleFrame runs the frame counter for one CPU cycle, as Advance describes.
+func (a *APU) cycleFrame() {
+	// process restart
+	if a.FrameRestartDelay > 0 {
+		a.FrameRestartDelay--
+		if a.FrameRestartDelay == 0 {
 			a.FrameCycle = 0
-		} else {
-			a.FrameCycle++
+			a.FiveStep = a.FrameCounter&frameCounterFiveStep != 0
+			if a.FiveStep {
+				a.halfFrame()
+			}
+			return
 		}
-		// cycle events: step 2 is a half-frame in both modes, the end cycle
-		// only in the running mode
-		if a.FrameCycle == step2Cycle {
+	}
+	// advance frame cycle
+	if a.FrameCycle == a.lastCycle() {
+		a.FrameCycle = 0
+	} else {
+		a.FrameCycle++
+	}
+	// cycle events: step 2 is a half-frame in both modes, the end cycle
+	// only in the running mode
+	if a.FrameCycle == step2Cycle {
+		a.halfFrame()
+	}
+	if a.FiveStep {
+		if a.FrameCycle == fiveStepModeEndCycle {
 			a.halfFrame()
 		}
-		if a.FiveStep {
-			if a.FrameCycle == fiveStepModeEndCycle {
-				a.halfFrame()
-			}
-		} else {
-			if a.FrameCycle == fourStepModeEndCycle {
-				a.halfFrame()
-			}
-			// The inhibit bit is read from FrameCounter, the latest write, since
-			// it acts at once; the mode is the running sequence's.
-			if a.FrameCounter&frameCounterIRQInhibit == 0 {
-				switch a.FrameCycle {
-				case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
-					a.FrameIRQ = true
-				}
+	} else {
+		if a.FrameCycle == fourStepModeEndCycle {
+			a.halfFrame()
+		}
+		// The inhibit bit is read from FrameCounter, the latest write, since
+		// it acts at once; the mode is the running sequence's.
+		if a.FrameCounter&frameCounterIRQInhibit == 0 {
+			switch a.FrameCycle {
+			case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
+				a.FrameIRQ = true
 			}
 		}
 	}
@@ -160,8 +196,10 @@ func (a *APU) lastCycle() int {
 
 // WriteRegister handles a CPU write to reg. A control register write sets its
 // channel's halt bit and a length register write loads its length counter;
-// their other bits wait for milestone 8. A $4015 write enables or disables
-// each channel's length counter. A $4017 write is stored whole and starts the
+// their other bits wait for milestone 8. $4010, $4012 and $4013 set the DMC's
+// registers. A $4015 write enables or disables each channel's length
+// counter, starts the DMC sample or stops it, and clears the DMC IRQ flag.
+// A $4017 write is stored whole and starts the
 // delay to the restart. Its inhibit bit acts at once, clearing the flag; its
 // mode waits for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
@@ -182,11 +220,23 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
+	case DMCControlRegister:
+		a.DMC.writeControl(v)
+	case DMCAddressRegister:
+		a.DMC.SampleAddress = v
+	case DMCLengthRegister:
+		a.DMC.SampleLength = v
 	case StatusRegister:
 		a.Pulse1Length.setEnable(v&statusPulse1Flag != 0)
 		a.Pulse2Length.setEnable(v&statusPulse2Flag != 0)
 		a.TriangleLength.setEnable(v&statusTriangleFlag != 0)
 		a.NoiseLength.setEnable(v&statusNoiseFlag != 0)
+		if v&statusDMCFlag != 0 {
+			a.DMC.startSample()
+		} else {
+			a.DMC.BytesRemaining = 0
+		}
+		a.DMC.IRQ = false
 	case FrameCounterRegister:
 		a.FrameCounter = v
 		a.FrameRestartDelay = writeToRestartDelay
@@ -197,9 +247,10 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 }
 
 // ReadRegister handles a CPU read of reg. A $4015 read returns, in bits 0-3,
-// whether each channel's length counter is non-zero, and the frame IRQ flag in
-// bit 6, which it clears. The other bits read 0 for now: bit 5 is open bus,
-// which the APU leaves at 0, and bits 4 and 7 come with the DMC.
+// whether each channel's length counter is non-zero; in bit 4, whether a DMC
+// sample is playing; the frame IRQ flag in bit 6, which it clears; and the
+// DMC IRQ flag in bit 7, which it leaves. Bit 5 is open bus, which the APU
+// leaves at 0.
 func (a *APU) ReadRegister(reg Register) byte {
 	switch reg {
 	case StatusRegister:
@@ -220,15 +271,22 @@ func (a *APU) ReadRegister(reg Register) byte {
 		if a.NoiseLength.Count != 0 {
 			status |= statusNoiseFlag
 		}
+		if a.DMC.BytesRemaining != 0 {
+			status |= statusDMCFlag
+		}
+		if a.DMC.IRQ {
+			status |= statusDMCIRQFlag
+		}
 		return status
 	}
 	return 0
 }
 
-// IRQ reports the APU's IRQ output: high while the frame IRQ flag is set. The
-// Console copies it to the CPU's IRQ line after each catch-up.
+// IRQ reports the APU's IRQ output: high while the frame IRQ flag or the DMC
+// IRQ flag is set. The Console copies it to the CPU's IRQ line after each
+// catch-up.
 func (a *APU) IRQ() bool {
-	return a.FrameIRQ
+	return a.FrameIRQ || a.DMC.IRQ
 }
 
 // PowerOn sets the APU to its state at power-on, from any state, since a
@@ -237,15 +295,17 @@ func (a *APU) IRQ() bool {
 // restarts 3 cycles later. The length counters start disabled and not
 // halted. On hardware the write comes 9-12 cycles before the CPU's first
 // instruction; running those cycles is the Console's job (apu_reset
-// 4017_timing).
+// 4017_timing). The memory Connect set is kept, so a Console can connect
+// before or after power-on.
 func (a *APU) PowerOn() {
-	*a = APU{}
+	*a = APU{mem: a.mem}
 	a.WriteRegister(FrameCounterRegister, 0x00)
 }
 
 // Reset applies the reset button to the APU. $4017's last value is written
 // again, so the mode it holds restarts 3 cycles later; $00 is written to
-// $4015, disabling the length counters and zeroing their counts; and the
+// $4015, disabling the length counters and zeroing their counts, stopping
+// the DMC sample and clearing the DMC IRQ flag; and the
 // frame IRQ flag is cleared, even when the rewritten value doesn't inhibit
 // it. Each Halt bit is kept: it belongs to its channel's control register,
 // which reset leaves alone (apu_reset len_ctrs_enabled checks the

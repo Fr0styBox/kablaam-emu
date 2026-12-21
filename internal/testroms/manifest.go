@@ -369,11 +369,11 @@ var Manifest = []Entry{
 	spriteF8("blargg/sprite_overflow_tests/4.Obscure", Landmark, spriteChecksFrames,
 		blargg("sprite_overflow_tests/4.Obscure.nes", "aebf2199344321465ae0d8dcd81f6c528c7f661f31f1814711365b4e573a8263")),
 
-	// Milestone 6's Gates. All but apu_reset/works_immediately already
-	// passed when they were added, so they joined as Gates;
-	// works_immediately is a Landmark until it passes. apu_reset's ROMs ask
-	// for a reset with $81. apu_test 7 and 8 test the DMC, so they are
-	// milestone 8's Gates and join with it, below.
+	// Milestone 6's Gates, and apu_reset/works_immediately, which moved to
+	// milestone 8 because it reads $4015's DMC bits; it was a Landmark until
+	// the DMC sample reader made it pass. apu_reset's ROMs ask for a reset
+	// with $81. apu_test 7 and 8 test the DMC, so they are milestone 8's
+	// Gates and join then.
 	blargg6000("blargg/apu_test/1-len_ctr", Gate,
 		blargg("apu_test/rom_singles/1-len_ctr.nes", "aacf86c1d773badd11392e54506a43a06a3dd0b67a4c255909d1daf770a4a1e2")),
 	blargg6000("blargg/apu_test/2-len_table", Gate,
@@ -392,7 +392,7 @@ var Manifest = []Entry{
 		blargg("apu_reset/irq_flag_cleared.nes", "e2435b213bf21065b7c9c645359500c1c860a7395d12d051232ab14dad1b0bb5")),
 	blargg6000("blargg/apu_reset/len_ctrs_enabled", Gate,
 		blargg("apu_reset/len_ctrs_enabled.nes", "e05546cbfaa1414d9193b0212084b324ea6b13130af5f171a34c9e574f5ac373")),
-	blargg6000("blargg/apu_reset/works_immediately", Landmark,
+	blargg6000("blargg/apu_reset/works_immediately", Gate,
 		blargg("apu_reset/works_immediately.nes", "c750113762ee375319b1bfbf65c457875dbb194649d7e7b3594fba38eb8eefa1")),
 	blargg6000("blargg/cpu_interrupts_v2/1-cli_latency", Gate,
 		blargg("cpu_interrupts_v2/rom_singles/1-cli_latency.nes", "e402d36118f77dcbbe8ddca90c15fc76a46bcb30b25cb028c383e4a621de5fc0")),

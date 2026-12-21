@@ -31,6 +31,8 @@ func TestControllerStrobe(t *testing.T) {
 				c.APU.FrameCycle = 4
 				c.ControllerStrobe = true
 				c.Controllers[0].Shift = 0xA9
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -55,6 +57,8 @@ func TestControllerStrobe(t *testing.T) {
 				c.ControllerStrobe = true
 				c.Controllers[0].Shift = 0x24
 				c.Controllers[1].Shift = 0x5A
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -78,6 +82,8 @@ func TestControllerStrobe(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.ControllerStrobe = false
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -102,6 +108,8 @@ func TestControllerStrobe(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCounter = 0x01
 				c.APU.FrameCycle = 1
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -137,6 +145,8 @@ func TestControllerRead(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.Controllers[0].Shift = 0xD4
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -163,6 +173,8 @@ func TestControllerRead(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.Controllers[0].Shift = 0xEA
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -189,6 +201,8 @@ func TestControllerRead(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.Controllers[0].Shift = 0x01
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -215,6 +229,8 @@ func TestControllerRead(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.Controllers[0].Shift = 0xFE
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -238,6 +254,8 @@ func TestControllerRead(t *testing.T) {
 				c.Cycles = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -264,6 +282,8 @@ func TestControllerRead(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.Controllers[1].Shift = 0xAB
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -288,6 +308,8 @@ func TestControllerRead(t *testing.T) {
 				c.Cycles = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},

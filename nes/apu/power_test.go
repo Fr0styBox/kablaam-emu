@@ -22,11 +22,52 @@ func TestPowerOn(t *testing.T) {
 				Pulse2Length:      apu.LengthCounter{Enabled: true, Halt: true, Count: 20},
 				TriangleLength:    apu.LengthCounter{Enabled: true, Halt: true, Count: 30},
 				NoiseLength:       apu.LengthCounter{Enabled: true, Halt: true, Count: 40},
+				DMC: apu.DMC{
+					IRQEnabled:     true,
+					Loop:           true,
+					Rate:           0xF,
+					SampleAddress:  0x12,
+					SampleLength:   0x34,
+					Address:        0xC123,
+					BytesRemaining: 50,
+					Buffer:         0xA5,
+					BufferFull:     true,
+					Timer:          20,
+					BitsRemaining:  5,
+					IRQ:            true,
+				},
 			},
 			run: func(a *apu.APU) { a.PowerOn() },
 			want: func(a *apu.APU) {
 				*a = apu.APU{FrameRestartDelay: 3}
 			},
+		},
+		{
+			// The reader is wiring, not state: a Replay's power cycle must
+			// leave the APU able to fetch samples. A sample started after
+			// power-on reads its first byte on the next cycle.
+			name:   "power-on keeps the memory reader connected",
+			start:  apu.APU{FrameCycle: 1000},
+			memory: map[uint16]byte{0xC000: 0xA5},
+			run: func(a *apu.APU) {
+				a.PowerOn()
+				a.WriteRegister(apu.StatusRegister, 0x10)
+				a.Advance(1)
+			},
+			want: func(a *apu.APU) {
+				// One cycle after power-on: the $00 write's restart delay counts
+				// 3 to 2 as FrameCycle steps 0 to 1, and the zero DMC clocks
+				// (Timer 427, BitsRemaining 7) before the reader fills the buffer
+				// from the 1-byte sample.
+				*a = apu.APU{FrameRestartDelay: 2, FrameCycle: 1, DMC: apu.DMC{
+					Address:       0xC001,
+					Buffer:        0xA5,
+					BufferFull:    true,
+					Timer:         427,
+					BitsRemaining: 7,
+				}}
+			},
+			wantReads: []uint16{0xC000},
 		},
 	}
 	for _, tt := range tests {
@@ -82,6 +123,32 @@ func TestReset(t *testing.T) {
 				a.Pulse2Length = apu.LengthCounter{}
 				a.TriangleLength = apu.LengthCounter{Halt: true}
 				a.NoiseLength = apu.LengthCounter{}
+			},
+		},
+		{
+			// As a $4015 write of $00: the sample stops and the DMC IRQ clears.
+			// The $4010-$4013 values, the buffer and the output unit carry on,
+			// so the timer keeps running and the buffered byte still plays.
+			name: "reset clears BytesRemaining and the DMC IRQ, leaving the rest of the DMC",
+			start: apu.APU{DMC: apu.DMC{
+				IRQEnabled:     true,
+				Loop:           true,
+				Rate:           0xF,
+				SampleAddress:  0x12,
+				SampleLength:   0x34,
+				Address:        0xC123,
+				BytesRemaining: 50,
+				Buffer:         0xA5,
+				BufferFull:     true,
+				Timer:          20,
+				BitsRemaining:  5,
+				IRQ:            true,
+			}},
+			run: func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
+				a.DMC.BytesRemaining = 0
+				a.DMC.IRQ = false
 			},
 		},
 	}

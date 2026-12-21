@@ -22,6 +22,8 @@ func TestConsoleStep(t *testing.T) {
 				c.Cycles = 2
 				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -36,6 +38,8 @@ func TestConsoleStep(t *testing.T) {
 				c.Cycles = 102
 				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -53,6 +57,8 @@ func TestConsoleStep(t *testing.T) {
 				c.Cycles = 2
 				c.APU.FrameCycle = 2
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 6, 4, 1006
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -74,6 +80,8 @@ func TestConsoleStep(t *testing.T) {
 				c.APU.FrameCycle = 4
 				c.PPU.VBlank = true
 				c.PPU.Dot, c.PPU.Dots = 13, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -106,6 +114,8 @@ func TestConsoleStep(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 				c.APU.FrameCycle = 14914
 				c.APU.Pulse1Length.Count = 4
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -131,6 +141,8 @@ func TestWorkRAM(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -147,6 +159,8 @@ func TestWorkRAM(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -161,6 +175,8 @@ func TestWorkRAM(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -176,6 +192,8 @@ func TestWorkRAM(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -203,6 +221,8 @@ func TestPPURegisters(t *testing.T) {
 				c.PPU.Ctrl = 0x21
 				c.PPU.T = 0x0400
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -226,6 +246,8 @@ func TestPPURegisters(t *testing.T) {
 				c.APU.FrameCycle = 4
 				c.PPU.VBlank, c.PPU.W = false, false
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -243,6 +265,8 @@ func TestPPURegisters(t *testing.T) {
 				c.PPU.T = 0x1500
 				c.PPU.W = true
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -263,6 +287,8 @@ func TestPPURegisters(t *testing.T) {
 				c.PPU.Palette[1] = 0x2A
 				c.PPU.V = 0x3F02
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -282,6 +308,8 @@ func TestPPURegisters(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -312,6 +340,8 @@ func TestNMI(t *testing.T) {
 				c.APU.FrameCycle = 2
 				c.PPU.VBlank = true
 				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -331,6 +361,8 @@ func TestNMI(t *testing.T) {
 				c.APU.FrameCycle = 2
 				c.PPU.VBlank = true
 				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -351,6 +383,8 @@ func TestNMI(t *testing.T) {
 				c.APU.FrameCycle = 4
 				c.PPU.Ctrl = 0x80
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -369,6 +403,8 @@ func TestNMI(t *testing.T) {
 				c.Cycles = 2
 				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -388,6 +424,8 @@ func TestNMI(t *testing.T) {
 				c.APU.FrameCycle = 2
 				c.PPU.VBlank = false
 				c.PPU.Dot, c.PPU.Dots = 6, 6
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -421,6 +459,8 @@ func TestPPUCartridge(t *testing.T) {
 				c.PPU.ReadBuffer = 0x5C
 				c.PPU.V = 0x0124
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -440,6 +480,8 @@ func TestPPUCartridge(t *testing.T) {
 				c.APU.FrameCycle = 4
 				c.PPU.V = 0x0457
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -460,6 +502,8 @@ func TestPPUCartridge(t *testing.T) {
 				c.PPU.Nametables[0] = 0x31
 				c.PPU.V = 0x2801
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -482,6 +526,8 @@ func TestPPUCartridge(t *testing.T) {
 				c.PPU.Nametables[0] = 0x32
 				c.PPU.V = 0x2401
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -505,6 +551,8 @@ func TestPPUCartridge(t *testing.T) {
 				c.PPU.T, c.PPU.V = 0x1023, 0x1023
 				c.PPU.A12 = true
 				c.PPU.Dot, c.PPU.Dots = 12, 1012
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -532,6 +580,9 @@ func TestOAMDMA(t *testing.T) {
 				c.Cycles = 100 + 4 + 513
 				c.APU.FrameCycle = 517
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -548,6 +599,9 @@ func TestOAMDMA(t *testing.T) {
 				c.Cycles = 100 + 5 + 514
 				c.APU.FrameCycle = 519
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 193, 1557
+				// 519 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 90, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 337
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 5 + 514,
 		},
@@ -568,6 +622,9 @@ func TestOAMDMA(t *testing.T) {
 				c.APU.FrameCycle = 517
 				c.PPU.VBlank = true
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 244, 187, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -588,6 +645,9 @@ func TestOAMDMA(t *testing.T) {
 				c.PPU.OAM[0x00] = 0x11
 				c.PPU.OAM[0xFF] = 0x22
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -609,6 +669,9 @@ func TestOAMDMA(t *testing.T) {
 				c.PPU.OAM[0x00] = 0x33
 				c.PPU.OAM[0xFF] = 0x44
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -634,6 +697,9 @@ func TestOAMDMA(t *testing.T) {
 				c.PPU.OAM[0x00] = 0x52
 				c.PPU.OAM[0xFC] = 0x53
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -653,6 +719,9 @@ func TestOAMDMA(t *testing.T) {
 				c.APU.FrameCycle = 517
 				c.PPU.OAM[0x02] = 0xE3
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -675,6 +744,9 @@ func TestOAMDMA(t *testing.T) {
 				c.PPU.OAM[0x00] = 0x61
 				c.PPU.OAM[0xFF] = 0x62
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -698,6 +770,9 @@ func TestOAMDMA(t *testing.T) {
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 4, 187, 1551
 				c.APU.FrameCycle = 14917
 				c.APU.Pulse1Length.Count = 4
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -729,6 +804,8 @@ func TestConsoleObserver(t *testing.T) {
 				c.PPU.W = true
 				c.PPU.T, c.PPU.X = 0x000F, 5
 				c.PPU.Dot, c.PPU.Dots = 32, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -761,6 +838,9 @@ func TestConsoleObserver(t *testing.T) {
 				c.PPU.OAM[0x00] = 0x11
 				c.PPU.OAM[0xFF] = 0x22
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots = 14, 207, 1551
+				// 517 cycles clock the DMC timer 2 times, every 428 from the first: Timer 427 - 88, BitsRemaining 7 - 1 mod 8
+				c.APU.DMC.Timer = 339
+				c.APU.DMC.BitsRemaining = 6
 			},
 			cycles: 4 + 513,
 		},
@@ -787,6 +867,8 @@ func TestAPURegisters(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.APU.Pulse1Length.Halt = true
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -805,6 +887,8 @@ func TestAPURegisters(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.APU.NoiseLength.Count = 254
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -830,6 +914,8 @@ func TestAPURegisters(t *testing.T) {
 				c.APU.Pulse2Length.Enabled = true
 				c.APU.TriangleLength = apu.LengthCounter{}
 				c.APU.NoiseLength.Enabled = true
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -853,6 +939,8 @@ func TestAPURegisters(t *testing.T) {
 				c.APU.FiveStep = true
 				c.APU.FrameCycle = 1
 				c.APU.FrameIRQ = false
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -879,6 +967,8 @@ func TestAPURegisters(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.APU.FrameIRQ = false
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -909,6 +999,8 @@ func TestIRQ(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 				c.APU.FrameCycle = 29829
 				c.APU.FrameIRQ = true
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -930,6 +1022,8 @@ func TestIRQ(t *testing.T) {
 				c.Cycles = 2
 				c.PPU.Dot, c.PPU.Dots = 6, 6
 				c.APU.FrameCycle = 102
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 2,
 		},
@@ -951,6 +1045,8 @@ func TestIRQ(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.APU.FrameIRQ = false
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -979,6 +1075,8 @@ func TestIOStub(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -995,6 +1093,8 @@ func TestIOStub(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -1013,6 +1113,8 @@ func TestIOStub(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -1025,6 +1127,8 @@ func TestIOStub(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -1050,6 +1154,8 @@ func TestCartridgeSpace(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -1066,6 +1172,8 @@ func TestCartridgeSpace(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -1079,6 +1187,8 @@ func TestCartridgeSpace(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Dot, c.PPU.Dots = 12, 12
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 			cycles: 4,
 		},
@@ -1229,7 +1339,7 @@ func TestNew(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7,
 				PPU:         ppu.PPU{Dot: 21, Dots: 21},
-				APU:         apu.APU{FrameCycle: 6},
+				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // DMC: 16 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1246,7 +1356,7 @@ func TestNew(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7,
 				PPU:         ppu.PPU{Dot: 21, Dots: 21},
-				APU:         apu.APU{FrameCycle: 6},
+				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // DMC: 16 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1262,7 +1372,7 @@ func TestNew(t *testing.T) {
 				RAM:         [0x800]uint8{0x0005: 0x01},
 				Cycles:      7 + 5,
 				PPU:         ppu.PPU{Dot: 36, Dots: 36},
-				APU:         apu.APU{FrameCycle: 11},
+				APU:         apu.APU{FrameCycle: 11, DMC: apu.DMC{Timer: 407, BitsRemaining: 7}}, // DMC: 21 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1277,7 +1387,7 @@ func TestNew(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7,
 				PPU:         ppu.PPU{Dot: 21, Dots: 21},
-				APU:         apu.APU{FrameCycle: 6},
+				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // DMC: 16 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1330,7 +1440,7 @@ func TestConsoleReset(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      1007,
 				PPU:         ppu.PPU{Dot: 42, Dots: 42},
-				APU:         apu.APU{FrameCycle: 6},
+				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // DMC: New's 16 cycles and Reset's 16, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1351,7 +1461,7 @@ func TestConsoleReset(t *testing.T) {
 				RAM:         [0x800]uint8{0x0005: 0x42},
 				Cycles:      7 + 7,
 				PPU:         ppu.PPU{Dot: 42, Dots: 42},
-				APU:         apu.APU{FrameCycle: 6},
+				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // DMC: New's 16 cycles and Reset's 16, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1381,6 +1491,7 @@ func TestConsoleReset(t *testing.T) {
 					FiveStep:     true,
 					FrameCycle:   6,
 					Pulse1Length: apu.LengthCounter{Halt: true},
+					DMC:          apu.DMC{Timer: 412, BitsRemaining: 7}, // setup's zero DMC runs Reset's 16 cycles, one clock
 				},
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
@@ -1399,7 +1510,7 @@ func TestConsoleReset(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7 + 7,
 				PPU:         ppu.PPU{Dot: 42, Dots: 42},
-				APU:         apu.APU{FrameCycle: 6},
+				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // DMC: New's 16 cycles and Reset's 16, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1445,6 +1556,8 @@ func TestRunFrame(t *testing.T) {
 				c.Cycles = 4
 				c.APU.FrameCycle = 4
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 12, 4
+				c.APU.DMC.Timer = 424
+				c.APU.DMC.BitsRemaining = 7
 			},
 		},
 		{
@@ -1464,6 +1577,9 @@ func TestRunFrame(t *testing.T) {
 				c.Cycles = 29781
 				c.APU.FrameCycle = 29781
 				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 89343, 6
+				// 29781 cycles clock the DMC timer 70 times, every 428 from the first: Timer 427 - 248, BitsRemaining 7 - 69 mod 8
+				c.APU.DMC.Timer = 179
+				c.APU.DMC.BitsRemaining = 2
 			},
 		},
 		{
@@ -1482,6 +1598,8 @@ func TestRunFrame(t *testing.T) {
 				c.Cycles = 2
 				c.APU.FrameCycle = 2
 				c.PPU.Dot, c.PPU.Dots = 336, 6
+				c.APU.DMC.Timer = 426
+				c.APU.DMC.BitsRemaining = 7
 			},
 			wantErr: &cpu.UnknownOpcodeError{Opcode: 0x02, PC: 0x8001},
 		},
