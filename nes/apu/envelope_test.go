@@ -81,3 +81,32 @@ func TestEnvelopeControlWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestEnvelopeStart(t *testing.T) {
+	// The length counters are disabled, so a write that sets Start only when
+	// the load goes through fails. Divider and Decay are set, so a write that
+	// restarts them at once fails: that waits for the quarter-frame clock.
+	tests := []stateTest{
+		{
+			name:  "writing $00 to $4003 with pulse 1 disabled sets its Start, leaving Divider and Decay",
+			start: apu.APU{Pulse1Envelope: apu.Envelope{Period: 0x5, Divider: 3, Decay: 9}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x00) },
+			want:  func(a *apu.APU) { a.Pulse1Envelope.Start = true },
+		},
+		{
+			name:  "writing $00 to $4007 with pulse 2 disabled sets its Start, leaving Divider and Decay",
+			start: apu.APU{Pulse2Envelope: apu.Envelope{Period: 0x6, Divider: 4, Decay: 11}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0x00) },
+			want:  func(a *apu.APU) { a.Pulse2Envelope.Start = true },
+		},
+		{
+			name:  "writing $00 to $400F with noise disabled sets its Start, leaving Divider and Decay",
+			start: apu.APU{NoiseEnvelope: apu.Envelope{Period: 0x7, Divider: 2, Decay: 13}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.NoiseLengthRegister, 0x00) },
+			want:  func(a *apu.APU) { a.NoiseEnvelope.Start = true },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}

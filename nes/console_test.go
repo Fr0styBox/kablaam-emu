@@ -1128,6 +1128,7 @@ func TestAPURegisters(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.APU.NoiseLength.Count = 254
+				c.APU.NoiseEnvelope.Start = true
 				c.APU.DMC.Timer = 424
 				c.APU.DMC.BitsRemaining = 7
 			},

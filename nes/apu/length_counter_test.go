@@ -15,8 +15,11 @@ func TestLengthLoad(t *testing.T) {
 			start: apu.APU{
 				Pulse1Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 5},
 			},
-			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x08) },
-			want: func(a *apu.APU) { a.Pulse1Length.Count = 254 },
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x08) },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Count = 254
+				a.Pulse1Envelope.Start = true
+			},
 		},
 		{
 			// Bits 2-0 are the timer's high bits, not part of the index.
@@ -24,8 +27,11 @@ func TestLengthLoad(t *testing.T) {
 			start: apu.APU{
 				Pulse2Length: apu.LengthCounter{Enabled: true, Count: 7},
 			},
-			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0xFF) },
-			want: func(a *apu.APU) { a.Pulse2Length.Count = 30 },
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0xFF) },
+			want: func(a *apu.APU) {
+				a.Pulse2Length.Count = 30
+				a.Pulse2Envelope.Start = true
+			},
 		},
 		{
 			name: "writing $50 to $400B loads triangle with 60",
@@ -40,8 +46,11 @@ func TestLengthLoad(t *testing.T) {
 			start: apu.APU{
 				NoiseLength: apu.LengthCounter{Enabled: true, Count: 9},
 			},
-			run:  func(a *apu.APU) { a.WriteRegister(apu.NoiseLengthRegister, 0xA0) },
-			want: func(a *apu.APU) { a.NoiseLength.Count = 48 },
+			run: func(a *apu.APU) { a.WriteRegister(apu.NoiseLengthRegister, 0xA0) },
+			want: func(a *apu.APU) {
+				a.NoiseLength.Count = 48
+				a.NoiseEnvelope.Start = true
+			},
 		},
 		{
 			// The other channels are enabled, so a load that ignores which
@@ -53,7 +62,7 @@ func TestLengthLoad(t *testing.T) {
 				NoiseLength:    apu.LengthCounter{Enabled: true},
 			},
 			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x08) },
-			want: func(a *apu.APU) {},
+			want: func(a *apu.APU) { a.Pulse1Envelope.Start = true },
 		},
 		{
 			name: "writing $08 to $4007 with pulse 2 disabled leaves its count 0",
@@ -63,7 +72,7 @@ func TestLengthLoad(t *testing.T) {
 				NoiseLength:    apu.LengthCounter{Enabled: true},
 			},
 			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0x08) },
-			want: func(a *apu.APU) {},
+			want: func(a *apu.APU) { a.Pulse2Envelope.Start = true },
 		},
 		{
 			name: "writing $08 to $400B with triangle disabled leaves its count 0",
@@ -83,7 +92,7 @@ func TestLengthLoad(t *testing.T) {
 				TriangleLength: apu.LengthCounter{Enabled: true},
 			},
 			run:  func(a *apu.APU) { a.WriteRegister(apu.NoiseLengthRegister, 0x08) },
-			want: func(a *apu.APU) {},
+			want: func(a *apu.APU) { a.NoiseEnvelope.Start = true },
 		},
 	}
 	for _, tt := range tests {
@@ -651,7 +660,10 @@ func TestLengthTable(t *testing.T) {
 			run: func(a *apu.APU) {
 				a.WriteRegister(apu.Pulse1LengthRegister, byte(index<<3))
 			},
-			want: func(a *apu.APU) { a.Pulse1Length.Count = count },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Count = count
+				a.Pulse1Envelope.Start = true
+			},
 		}
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
