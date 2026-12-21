@@ -72,6 +72,14 @@
 // controls work again and the game carries on from there. Checkpoints are not
 // judged here; the test harness does that.
 //
+// With -tone, it plays no ROM but a 440 Hz test tone, through the same audio
+// pipeline the Console's audio will use, at 60 Frames a second (milestone 8):
+//
+//	go run ./cmd/kablaam -tone
+//
+// The window's title shows the buffer's fill in Frames and the count of
+// underruns. Close the window to stop.
+//
 // With -shot, it saves a screenshot instead and exits:
 //
 //	go run ./cmd/kablaam -shot out.png -frames 90 -debugger path/to/game.nes
@@ -120,7 +128,8 @@ import (
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 )
 
-const usage = "usage: kablaam [-record out.replay | -play in.replay]\n" +
+const usage = "usage: kablaam -tone\n" +
+	"       kablaam [-record out.replay | -play in.replay]\n" +
 	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-input] [-tab n]]\n" +
 	"                    [-break addr]... [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
@@ -138,6 +147,7 @@ type options struct {
 	scale       int             // how many times the screenshot is enlarged
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
 	tabs        int             // how many times to press Tab in the Debugger before the screenshot
+	tone        bool            // play the audio test tone instead of a ROM
 }
 
 // grids are -grid's values.
@@ -180,14 +190,21 @@ func parseArgs(args []string) (options, error) {
 	})
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
+	fs.BoolVar(&o.tone, "tone", false, "play a 440 Hz test tone through the audio pipeline, with no ROM")
 	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
-	if fs.NArg() != 1 {
-		return options{}, errors.New("want exactly one ROM, after any flags")
+	if o.tone {
+		if fs.NArg() != 0 || o.shot != "" || o.record != "" || o.play != "" {
+			return options{}, errors.New("-tone plays a test tone with no ROM, and can't go with a ROM, -shot, -record or -play")
+		}
+	} else {
+		if fs.NArg() != 1 {
+			return options{}, errors.New("want exactly one ROM, after any flags")
+		}
+		o.rom = fs.Arg(0)
 	}
-	o.rom = fs.Arg(0)
 	var err error
 	fs.Visit(func(f *flag.Flag) {
 		switch {
@@ -200,7 +217,7 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-record can't go with -shot: a screenshot exits before anyone plays")
 		case f.Name == "record" && o.record == "":
 			err = errors.New("-record needs a file to write the Replay to")
-		case o.shot == "" && f.Name != "shot" && f.Name != "record" && f.Name != "play":
+		case o.shot == "" && f.Name != "shot" && f.Name != "record" && f.Name != "play" && f.Name != "tone":
 			err = fmt.Errorf("-%s needs -shot", f.Name)
 		case f.Name == "grid" && !o.debugger:
 			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
@@ -269,6 +286,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if o.tone {
+		if err := playTone(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	rom, err := os.ReadFile(o.rom)
 	if err != nil {
