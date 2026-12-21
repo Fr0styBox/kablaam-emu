@@ -96,6 +96,10 @@ type APU struct {
 	TriangleLength LengthCounter
 	NoiseLength    LengthCounter
 
+	Pulse1Envelope Envelope
+	Pulse2Envelope Envelope
+	NoiseEnvelope  Envelope
+
 	DMC DMC // the delta modulation channel; so far its sample reader and output timer
 
 	mem MemoryReader // the DMC's memory, set by Connect; wiring, not state, so PowerOn keeps it
@@ -214,10 +218,12 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case Pulse1ControlRegister:
 		a.Pulse1Length.setHalt(v, pulse12NoiseHaltBit)
+		a.Pulse1Envelope.envelopeControl(v)
 	case Pulse1LengthRegister:
 		a.Pulse1Length.load(v)
 	case Pulse2ControlRegister:
 		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
+		a.Pulse2Envelope.envelopeControl(v)
 	case Pulse2LengthRegister:
 		a.Pulse2Length.load(v)
 	case TriangleControlRegister:
@@ -226,6 +232,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.TriangleLength.load(v)
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
+		a.NoiseEnvelope.envelopeControl(v)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
 	case DMCControlRegister:
