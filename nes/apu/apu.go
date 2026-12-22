@@ -18,8 +18,10 @@ type Register int
 // The registers built so far.
 const (
 	Pulse1ControlRegister   Register = 0x00 // $4000: write, the length counter's halt bit (bit 5), also the envelope's loop flag, and the envelope's constant-volume bit (bit 4) and period (bits 3-0)
+	Pulse1TimerRegister     Register = 0x02
 	Pulse1LengthRegister    Register = 0x03 // $4003: write, the length counter load (bits 7-3); any write restarts the envelope
 	Pulse2ControlRegister   Register = 0x04 // $4004: as $4000, for pulse 2
+	Pulse2TimerRegister     Register = 0x06
 	Pulse2LengthRegister    Register = 0x07 // $4007: as $4003, for pulse 2
 	TriangleControlRegister Register = 0x08 // $4008: write, the length counter's halt bit (bit 7)
 	TriangleLengthRegister  Register = 0x0B // $400B: as $4003, for the triangle, which has no envelope
@@ -244,16 +246,22 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.Pulse1Length.setHalt(v, pulse12NoiseHaltBit)
 		a.Pulse1Envelope.writeControl(v)
 		a.Pulse1.writeDuty(v)
+	case Pulse1TimerRegister:
+		a.Pulse1.writeTimerLow(v)
 	case Pulse1LengthRegister:
 		a.Pulse1Length.load(v)
 		a.Pulse1Envelope.Start = true
+		a.Pulse1.writeTimerHigh(v)
 	case Pulse2ControlRegister:
 		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
 		a.Pulse2Envelope.writeControl(v)
 		a.Pulse2.writeDuty(v)
+	case Pulse2TimerRegister:
+		a.Pulse2.writeTimerLow(v)
 	case Pulse2LengthRegister:
 		a.Pulse2Length.load(v)
 		a.Pulse2Envelope.Start = true
+		a.Pulse2.writeTimerHigh(v)
 	case TriangleControlRegister:
 		a.TriangleLength.setHalt(v, triangleHaltBit)
 	case TriangleLengthRegister:

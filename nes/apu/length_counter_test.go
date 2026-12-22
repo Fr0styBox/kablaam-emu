@@ -31,6 +31,7 @@ func TestLengthLoad(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.Pulse2Length.Count = 30
 				a.Pulse2Envelope.Start = true
+				a.Pulse2.Period = 0x700
 			},
 		},
 		{
