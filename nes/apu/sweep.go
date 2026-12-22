@@ -20,7 +20,7 @@ type Sweep struct {
 func (s *Sweep) writeControl(v byte) {
 	s.Shift = v & sweepShiftBits
 	s.Negate = v&sweepNegateBit != 0
-	s.Period = v & sweepPeriodBits >> sweepPeriodShift
+	s.Period = (v & sweepPeriodBits) >> sweepPeriodShift
 	s.Enabled = v&sweepEnabledBit != 0
 	s.Reload = true
 }
