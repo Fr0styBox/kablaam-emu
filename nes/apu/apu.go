@@ -376,3 +376,17 @@ func (a *APU) Reset() {
 	a.WriteRegister(StatusRegister, 0x00)
 	a.FrameIRQ = false
 }
+
+func (a *APU) Pulse1Output() byte {
+	if a.Pulse1Length.Count == 0 {
+		return 0
+	}
+	return dutyOutputs[a.Pulse1.Duty][a.Pulse1.Step] * a.Pulse1Envelope.Volume()
+}
+
+func (a *APU) Pulse2Output() byte {
+	if a.Pulse2Length.Count == 0 {
+		return 0
+	}
+	return dutyOutputs[a.Pulse2.Duty][a.Pulse2.Step] * a.Pulse2Envelope.Volume()
+}

@@ -11,6 +11,13 @@ const (
 	pulseWaveformLastStep  = 7
 )
 
+var dutyOutputs = [4][8]byte{
+	0: {0, 1, 0, 0, 0, 0, 0, 0},
+	1: {0, 1, 1, 0, 0, 0, 0, 0},
+	2: {0, 1, 1, 1, 1, 0, 0, 0},
+	3: {1, 0, 0, 1, 1, 1, 1, 1},
+}
+
 type Pulse struct {
 	Duty   byte
 	Period uint16

@@ -368,3 +368,130 @@ func TestPulseTimer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestPulseOutput(t *testing.T) {
+	// The four waveforms from the nesdev wiki's APU Pulse page, in the order
+	// they are heard: 1 where the channel outputs its volume, 0 where it
+	// outputs 0.
+	waveforms := []struct {
+		name  string
+		duty  byte
+		steps [8]byte
+	}{
+		{name: "duty 0 plays 0 1 0 0 0 0 0 0", duty: 0, steps: [8]byte{0, 1, 0, 0, 0, 0, 0, 0}},
+		{name: "duty 1 plays 0 1 1 0 0 0 0 0", duty: 1, steps: [8]byte{0, 1, 1, 0, 0, 0, 0, 0}},
+		{name: "duty 2 plays 0 1 1 1 1 0 0 0", duty: 2, steps: [8]byte{0, 1, 1, 1, 1, 0, 0, 0}},
+		{name: "duty 3 plays 1 0 0 1 1 1 1 1", duty: 3, steps: [8]byte{1, 0, 0, 1, 1, 1, 1, 1}},
+	}
+	for _, tt := range waveforms {
+		t.Run(tt.name, func(t *testing.T) {
+			// A constant volume of 9, so an output of 1 for a high step fails.
+			const volume = 9
+			for step, high := range tt.steps {
+				a := apu.APU{
+					Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+					Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: volume},
+					Pulse1:         apu.Pulse{Duty: tt.duty, Period: 0x0FD, Step: byte(step)},
+				}
+				if got, want := a.Pulse1Output(), high*volume; got != want {
+					t.Errorf("step %d: Pulse1Output() = %d, want %d", step, got, want)
+				}
+			}
+		})
+	}
+
+	// Pulse 1 is on step 1 of duty 2, a high step, so only the volume and the
+	// length counter decide the level.
+	levels := []struct {
+		name  string
+		start apu.APU
+		want  byte
+	}{
+		{
+			name: "a high step outputs Decay when ConstantVolume is clear",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{Period: 9, Decay: 4},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x0FD, Step: 1},
+			},
+			want: 4,
+		},
+		{
+			// Enabled stays set, as when the counter has run down by itself, so
+			// a channel silenced by Enabled instead of Count fails.
+			name: "a high step with a length count of 0 outputs 0",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 0},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x0FD, Step: 1},
+			},
+			want: 0,
+		},
+	}
+	for _, tt := range levels {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.start.Pulse1Output(); got != tt.want {
+				t.Errorf("Pulse1Output() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+
+	// Both channels, each with its own duty, step, volume and count, so an
+	// output that reads any of the other's fails in one of the rows. Step 1 is
+	// high in duty 2 and low in duty 3; step 5 is the other way round.
+	pairs := []struct {
+		name         string
+		start        apu.APU
+		want1, want2 byte
+	}{
+		{
+			name: "both pulses high output their own volumes",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Step: 1},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6},
+				Pulse2:         apu.Pulse{Duty: 3, Step: 5},
+			},
+			want1: 9,
+			want2: 6,
+		},
+		{
+			name: "pulse 1 on a low step and pulse 2 on a high one output 0 and pulse 2's volume",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Step: 5},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6},
+				Pulse2:         apu.Pulse{Duty: 2, Step: 1},
+			},
+			want1: 0,
+			want2: 6,
+		},
+		{
+			name: "pulse 1 sounding and pulse 2 with a count of 0 output pulse 1's volume and 0",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Step: 1},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 0},
+				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6},
+				Pulse2:         apu.Pulse{Duty: 2, Step: 1},
+			},
+			want1: 9,
+			want2: 0,
+		},
+	}
+	for _, tt := range pairs {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.start.Pulse1Output(); got != tt.want1 {
+				t.Errorf("Pulse1Output() = %d, want %d", got, tt.want1)
+			}
+			if got := tt.start.Pulse2Output(); got != tt.want2 {
+				t.Errorf("Pulse2Output() = %d, want %d", got, tt.want2)
+			}
+		})
+	}
+}
