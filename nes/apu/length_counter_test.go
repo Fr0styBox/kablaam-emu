@@ -510,6 +510,8 @@ func TestLengthClock(t *testing.T) {
 				a.FrameCycle = 14913
 				a.Pulse2Length.Count = 19
 				a.NoiseLength.Count = 39
+				// Step 2 is a quarter-frame too, and Halt is the envelope's loop flag.
+				a.Pulse1Envelope.Decay = 15
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},
@@ -528,6 +530,9 @@ func TestLengthClock(t *testing.T) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
 				a.TriangleLength.Count = 29
+				// Step 2 is a quarter-frame too, and Halt is the envelope's loop flag.
+				a.Pulse2Envelope.Decay = 15
+				a.NoiseEnvelope.Decay = 15
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},

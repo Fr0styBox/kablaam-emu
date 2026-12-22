@@ -166,7 +166,7 @@ func (a *APU) cycleFrame() {
 	}
 	// cycle events: step 2 is a half-frame in both modes, the end cycle
 	// only in the running mode
-	if a.FrameCycle == step1Cycle {
+	if a.FrameCycle == step1Cycle || a.FrameCycle == step3Cycle {
 		a.quarterFrame()
 	}
 	if a.FrameCycle == step2Cycle {
@@ -200,6 +200,7 @@ func (a *APU) quarterFrame() {
 // halfFrame clocks what the frame counter's half-frame steps clock: so far,
 // the four length counters.
 func (a *APU) halfFrame() {
+	a.quarterFrame()
 	a.Pulse1Length.decrementCount()
 	a.Pulse2Length.decrementCount()
 	a.TriangleLength.decrementCount()
