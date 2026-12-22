@@ -6,6 +6,9 @@ const (
 	pulsePeriodShift     = 8
 	pulsePeriodLowMask   = 0xFF
 	pulsePeriodHighMask  = pulsePeriodLowMask << pulsePeriodShift
+
+	cpuCyclesPerTimerClock = 2
+	pulseWaveformLastStep  = 7
 )
 
 type Pulse struct {
@@ -33,15 +36,15 @@ func (p *Pulse) restartWaveform() {
 	p.Step = 0
 }
 
-func (p *Pulse) clockPulseTimer() {
+func (p *Pulse) clockTimer() {
 	if p.Timer > 0 {
 		p.Timer--
 		return
 	}
-	if p.Step == 7 {
+	if p.Step == pulseWaveformLastStep {
 		p.restartWaveform()
 	} else {
 		p.Step++
 	}
-	p.Timer = 2*(int(p.Period)+1) - 1
+	p.Timer = cpuCyclesPerTimerClock*(int(p.Period)+1) - 1
 }
