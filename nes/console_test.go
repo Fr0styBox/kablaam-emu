@@ -3,6 +3,7 @@ package nes_test
 import (
 	"testing"
 
+	"github.com/seanscott00/kablaam-emu/internal/aputest"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/apu"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
@@ -1650,6 +1651,8 @@ func TestNew(t *testing.T) {
 				}
 			}
 
+			// New runs the APU 9 cycles more than it counts in Cycles.
+			aputest.IdleChannels(&tt.want.APU, int(tt.want.Cycles)+9)
 			if d := stateDiff(*c, tt.want); d != "" {
 				t.Errorf("Console mismatch:\n%s", d)
 			}
@@ -1772,6 +1775,7 @@ func TestConsoleReset(t *testing.T) {
 			tt.setup(c)
 			c.Reset()
 
+			aputest.IdleChannels(&tt.want.APU, 32) // New's 16 cycles and Reset's 16
 			if d := stateDiff(*c, tt.want); d != "" {
 				t.Errorf("Console mismatch:\n%s", d)
 			}

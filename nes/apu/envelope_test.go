@@ -124,7 +124,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 6, Divider: 5, Decay: 9},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 4
@@ -140,7 +141,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 6, Divider: 1, Decay: 9},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 0
@@ -154,7 +156,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 6, Divider: 0, Decay: 9},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 6
@@ -169,7 +172,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 0, Divider: 0, Decay: 9},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Decay = 8
@@ -184,7 +188,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 4, Divider: 0, Decay: 12},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 4
@@ -199,7 +204,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 3, Divider: 0, Decay: 1},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 3
@@ -214,7 +220,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 5, Divider: 0, Decay: 0},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 5
@@ -231,7 +238,8 @@ func TestEnvelopeClock(t *testing.T) {
 				Pulse1Length:   apu.LengthCounter{Halt: true},
 				Pulse1Envelope: apu.Envelope{Period: 7, Divider: 0, Decay: 0},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 7
@@ -247,7 +255,8 @@ func TestEnvelopeClock(t *testing.T) {
 				Pulse1Length:   apu.LengthCounter{Halt: true},
 				Pulse1Envelope: apu.Envelope{Period: 7, Divider: 0, Decay: 9},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 7
@@ -265,7 +274,8 @@ func TestEnvelopeClock(t *testing.T) {
 				Pulse1Length:   apu.LengthCounter{Halt: true},
 				Pulse1Envelope: apu.Envelope{Period: 7, Divider: 2, Decay: 0},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 1
@@ -281,7 +291,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 8, Start: true, Divider: 2, Decay: 4},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Start = false
@@ -297,7 +308,8 @@ func TestEnvelopeClock(t *testing.T) {
 				FrameCycle:     7456,
 				Pulse1Envelope: apu.Envelope{Period: 3, Start: true, Divider: 0, Decay: 6},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Start = false
@@ -320,7 +332,8 @@ func TestEnvelopeClock(t *testing.T) {
 				Pulse2Envelope: apu.Envelope{Period: 5},
 				NoiseEnvelope:  apu.Envelope{Period: 6},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 4
@@ -341,7 +354,8 @@ func TestEnvelopeClock(t *testing.T) {
 				Pulse2Envelope: apu.Envelope{Period: 8},
 				NoiseEnvelope:  apu.Envelope{Period: 9},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 7
@@ -368,9 +382,10 @@ func TestQuarterFrame(t *testing.T) {
 	pulse1Length := apu.LengthCounter{Enabled: true, Count: 10}
 	tests := []stateTest{
 		{
-			name:  "one cycle from FrameCycle 7455 leaves the envelope",
-			start: apu.APU{FrameCycle: 7455, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 7455 leaves the envelope",
+			start:  apu.APU{FrameCycle: 7455, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7456
 				a.DMC.Timer = 427
@@ -378,9 +393,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "one cycle from FrameCycle 7457 leaves the envelope",
-			start: apu.APU{FrameCycle: 7457, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 7457 leaves the envelope",
+			start:  apu.APU{FrameCycle: 7457, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7458
 				a.DMC.Timer = 427
@@ -390,9 +406,10 @@ func TestQuarterFrame(t *testing.T) {
 		{
 			// 14912, 14913 and 14914: step 2 is both a quarter-frame and a
 			// half-frame.
-			name:  "three cycles from FrameCycle 14911 clock the envelope and the length counter once each",
-			start: apu.APU{FrameCycle: 14911, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(3) },
+			name:   "three cycles from FrameCycle 14911 clock the envelope and the length counter once each",
+			start:  apu.APU{FrameCycle: 14911, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(3) },
+			cycles: 3,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14914
 				a.Pulse1Length.Count = 9
@@ -403,9 +420,10 @@ func TestQuarterFrame(t *testing.T) {
 		},
 		{
 			// 22370, 22371 and 22372: step 3 is a quarter-frame only.
-			name:  "three cycles from FrameCycle 22369 clock the envelope once, leaving the length counter",
-			start: apu.APU{FrameCycle: 22369, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(3) },
+			name:   "three cycles from FrameCycle 22369 clock the envelope once, leaving the length counter",
+			start:  apu.APU{FrameCycle: 22369, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(3) },
+			cycles: 3,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 22372
 				a.Pulse1Envelope.Divider = 4
@@ -415,9 +433,10 @@ func TestQuarterFrame(t *testing.T) {
 		},
 		{
 			// 29828 sets the frame IRQ flag, a cycle before the clocks.
-			name:  "one cycle from FrameCycle 29827 leaves the envelope",
-			start: apu.APU{FrameCycle: 29827, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 29827 leaves the envelope",
+			start:  apu.APU{FrameCycle: 29827, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29828
 				a.FrameIRQ = true
@@ -426,9 +445,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "one cycle from FrameCycle 29828 clocks the envelope and the length counter",
-			start: apu.APU{FrameCycle: 29828, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 29828 clocks the envelope and the length counter",
+			start:  apu.APU{FrameCycle: 29828, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29829
 				a.FrameIRQ = true
@@ -439,9 +459,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "one cycle from FrameCycle 29829 wraps to 0 leaving the envelope",
-			start: apu.APU{FrameCycle: 29829, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 29829 wraps to 0 leaving the envelope",
+			start:  apu.APU{FrameCycle: 29829, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 0
 				a.FrameIRQ = true
@@ -459,7 +480,8 @@ func TestQuarterFrame(t *testing.T) {
 				Pulse1Length:   pulse1Length,
 				Pulse1Envelope: apu.Envelope{Period: 1, Start: true, Divider: 5, Decay: 9},
 			},
-			run: func(a *apu.APU) { a.Advance(29830) },
+			run:    func(a *apu.APU) { a.Advance(29830) },
+			cycles: 29830,
 			want: func(a *apu.APU) {
 				a.FrameIRQ = true
 				a.Pulse1Length.Count = 8
@@ -470,9 +492,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode clocks at FrameCycle 7457",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 7456, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode clocks at FrameCycle 7457",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 7456, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.Pulse1Envelope.Divider = 4
@@ -481,9 +504,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode clocks at FrameCycle 14913",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 14912, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode clocks at FrameCycle 14913",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 14912, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
@@ -493,9 +517,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode clocks at FrameCycle 22371",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 22370, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode clocks at FrameCycle 22371",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 22370, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 22371
 				a.Pulse1Envelope.Divider = 4
@@ -505,9 +530,10 @@ func TestQuarterFrame(t *testing.T) {
 		},
 		{
 			// The 4-step sequence's end cycle; 5-step mode runs on through it.
-			name:  "5-step mode leaves the envelope at FrameCycle 29829",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29828, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode leaves the envelope at FrameCycle 29829",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29828, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29829
 				a.DMC.Timer = 427
@@ -515,9 +541,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode clocks at FrameCycle 37281",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37280, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode clocks at FrameCycle 37281",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37280, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 37281
 				a.Pulse1Length.Count = 9
@@ -527,9 +554,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode wraps from 37281 to 0 leaving the envelope",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode wraps from 37281 to 0 leaving the envelope",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 0
 				a.DMC.Timer = 427
@@ -537,9 +565,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "a restart with FrameCounter $80 clocks the envelope and the length counter",
-			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "a restart with FrameCounter $80 clocks the envelope and the length counter",
+			start:  apu.APU{FrameCounter: 0x80, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
@@ -553,9 +582,10 @@ func TestQuarterFrame(t *testing.T) {
 		{
 			// Starting in 5-step mode, so the clock can't come from the mode
 			// the sequence leaves either.
-			name:  "a restart with FrameCounter $00 leaves the envelope",
-			start: apu.APU{FiveStep: true, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "a restart with FrameCounter $00 leaves the envelope",
+			start:  apu.APU{FiveStep: true, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
@@ -566,9 +596,10 @@ func TestQuarterFrame(t *testing.T) {
 		},
 		{
 			// The restart takes the whole cycle, so step 1 is never reached.
-			name:  "a restart due on the cycle that would reach 7457 leaves the envelope",
-			start: apu.APU{FrameRestartDelay: 1, FrameCycle: 7456, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "a restart due on the cycle that would reach 7457 leaves the envelope",
+			start:  apu.APU{FrameRestartDelay: 1, FrameCycle: 7456, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
@@ -577,9 +608,10 @@ func TestQuarterFrame(t *testing.T) {
 			},
 		},
 		{
-			name:  "the old sequence clocks at 7457 while a restart is pending",
-			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 7456, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "the old sequence clocks at 7457 while a restart is pending",
+			start:  apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 7456, Pulse1Length: pulse1Length, Pulse1Envelope: pulse1Envelope},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 2
 				a.FrameCycle = 7457
@@ -597,6 +629,7 @@ func TestQuarterFrame(t *testing.T) {
 				a.WriteRegister(apu.FrameCounterRegister, 0x80)
 				a.Advance(37284)
 			},
+			cycles: 37284,
 			want: func(a *apu.APU) {
 				a.FrameCounter = 0x80
 				a.FiveStep = true

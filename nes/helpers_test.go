@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/seanscott00/kablaam-emu/internal/aputest"
 	"github.com/seanscott00/kablaam-emu/internal/testdiff"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
@@ -120,6 +121,7 @@ func checkConsoleStep(t *testing.T, tt consoleStepTest) {
 	if tt.want != nil {
 		tt.want(&want)
 	}
+	aputest.IdleChannels(&want.APU, int(want.Cycles-tt.start.Cycles))
 
 	cycles, err := got.Step()
 	checkErr(t, "Step", err, tt.wantErr)
@@ -170,6 +172,7 @@ func checkRunFrame(t *testing.T, tt runFrameTest) {
 	if tt.want != nil {
 		tt.want(&want)
 	}
+	aputest.IdleChannels(&want.APU, int(want.Cycles-tt.start.Cycles))
 
 	err := got.RunFrame()
 	checkErr(t, "RunFrame", err, tt.wantErr)
