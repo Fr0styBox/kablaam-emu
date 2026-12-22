@@ -40,3 +40,10 @@ func (e *Envelope) clockQuarterFrame(looping bool) {
 		e.Decay = decayMaxValue
 	}
 }
+
+func (e *Envelope) Volume() byte {
+	if !e.ConstantVolume {
+		return e.Decay
+	}
+	return e.Period
+}

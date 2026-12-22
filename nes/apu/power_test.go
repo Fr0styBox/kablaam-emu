@@ -22,6 +22,9 @@ func TestPowerOn(t *testing.T) {
 				Pulse2Length:      apu.LengthCounter{Enabled: true, Halt: true, Count: 20},
 				TriangleLength:    apu.LengthCounter{Enabled: true, Halt: true, Count: 30},
 				NoiseLength:       apu.LengthCounter{Enabled: true, Halt: true, Count: 40},
+				Pulse1Envelope:    apu.Envelope{ConstantVolume: true, Period: 5, Start: true, Divider: 3, Decay: 9},
+				Pulse2Envelope:    apu.Envelope{ConstantVolume: true, Period: 6, Start: true, Divider: 4, Decay: 11},
+				NoiseEnvelope:     apu.Envelope{ConstantVolume: true, Period: 7, Start: true, Divider: 2, Decay: 13},
 				DMC: apu.DMC{
 					IRQEnabled:     true,
 					Loop:           true,
@@ -123,6 +126,20 @@ func TestReset(t *testing.T) {
 				a.Pulse2Length = apu.LengthCounter{}
 				a.TriangleLength = apu.LengthCounter{Halt: true}
 				a.NoiseLength = apu.LengthCounter{}
+			},
+		},
+		{
+			// The envelopes belong to the channels' own registers, which reset
+			// leaves alone, as it does each Halt.
+			name: "reset leaves the three envelopes",
+			start: apu.APU{
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 5, Start: true, Divider: 3, Decay: 9},
+				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6, Start: true, Divider: 4, Decay: 11},
+				NoiseEnvelope:  apu.Envelope{ConstantVolume: true, Period: 7, Start: true, Divider: 2, Decay: 13},
+			},
+			run: func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
 			},
 		},
 		{

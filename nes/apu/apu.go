@@ -187,7 +187,6 @@ func (a *APU) cycleFrame() {
 		switch a.FrameCycle {
 		case frameIRQSetFirstCycle, frameIRQSetSecondCycle, frameIRQSetThirdCycle:
 			a.FrameIRQ = true
-
 		}
 	}
 }

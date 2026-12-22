@@ -613,3 +613,35 @@ func TestQuarterFrame(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestEnvelopeVolume(t *testing.T) {
+	tests := []struct {
+		name     string
+		envelope apu.Envelope
+		want     byte
+	}{
+		{
+			name:     "with ConstantVolume clear, Period 9 and Decay 4 return 4",
+			envelope: apu.Envelope{Period: 9, Decay: 4},
+			want:     4,
+		},
+		{
+			name:     "with ConstantVolume set, Period 9 and Decay 4 return 9",
+			envelope: apu.Envelope{ConstantVolume: true, Period: 9, Decay: 4},
+			want:     9,
+		},
+		{
+			// 0 is a volume like any other, not a sign to use Decay.
+			name:     "with ConstantVolume set, Period 0 and Decay 15 return 0",
+			envelope: apu.Envelope{ConstantVolume: true, Period: 0, Decay: 15},
+			want:     0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.envelope.Volume(); got != tt.want {
+				t.Errorf("Volume() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
