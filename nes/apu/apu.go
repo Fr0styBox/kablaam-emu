@@ -378,15 +378,9 @@ func (a *APU) Reset() {
 }
 
 func (a *APU) Pulse1Output() byte {
-	if a.Pulse1Length.Count == 0 {
-		return 0
-	}
-	return dutyOutputs[a.Pulse1.Duty][a.Pulse1.Step] * a.Pulse1Envelope.Volume()
+	return a.Pulse1.output(a.Pulse1Length.Count, a.Pulse1Envelope.Volume())
 }
 
 func (a *APU) Pulse2Output() byte {
-	if a.Pulse2Length.Count == 0 {
-		return 0
-	}
-	return dutyOutputs[a.Pulse2.Duty][a.Pulse2.Step] * a.Pulse2Envelope.Volume()
+	return a.Pulse2.output(a.Pulse2Length.Count, a.Pulse2Envelope.Volume())
 }

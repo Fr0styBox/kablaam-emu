@@ -55,3 +55,10 @@ func (p *Pulse) clockTimer() {
 	}
 	p.Timer = cpuCyclesPerTimerClock*(int(p.Period)+1) - 1
 }
+
+func (p *Pulse) output(count, volume byte) byte {
+	if count == 0 {
+		return 0
+	}
+	return dutyOutputs[p.Duty][p.Step] * volume
+}
