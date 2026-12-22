@@ -138,3 +138,65 @@ func TestPulsePeriodWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestPulseSequencerReset(t *testing.T) {
+	// The reset doesn't depend on the channel's Enabled bit, so each channel has
+	// a disabled row and an enabled one. Bits 2-0 of each write match the Period
+	// already there, so Period doesn't change.
+	tests := []stateTest{
+		{
+			name: "writing $4003 with pulse 1 disabled sets its Step 5 to 0, leaving Timer and pulse 2's Step",
+			start: apu.APU{
+				Pulse1: apu.Pulse{Duty: 1, Period: 0x25A, Timer: 9, Step: 5},
+				Pulse2: apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
+			},
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x02) },
+			want: func(a *apu.APU) {
+				a.Pulse1.Step = 0
+				a.Pulse1Envelope.Start = true
+			},
+		},
+		{
+			name: "writing $4007 with pulse 2 disabled sets its Step 3 to 0, leaving Timer and pulse 1's Step",
+			start: apu.APU{
+				Pulse1: apu.Pulse{Duty: 1, Period: 0x25A, Timer: 9, Step: 5},
+				Pulse2: apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
+			},
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0x05) },
+			want: func(a *apu.APU) {
+				a.Pulse2.Step = 0
+				a.Pulse2Envelope.Start = true
+			},
+		},
+		{
+			// Enabled, the write loads the length counter too: index 0 is 10.
+			name: "writing $4003 with pulse 1 enabled also sets its Step 5 to 0",
+			start: apu.APU{
+				Pulse1Length: apu.LengthCounter{Enabled: true, Count: 4},
+				Pulse1:       apu.Pulse{Duty: 1, Period: 0x25A, Timer: 9, Step: 5},
+			},
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x02) },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Count = 10
+				a.Pulse1.Step = 0
+				a.Pulse1Envelope.Start = true
+			},
+		},
+		{
+			name: "writing $4007 with pulse 2 enabled also sets its Step 3 to 0",
+			start: apu.APU{
+				Pulse2Length: apu.LengthCounter{Enabled: true, Count: 4},
+				Pulse2:       apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
+			},
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0x05) },
+			want: func(a *apu.APU) {
+				a.Pulse2Length.Count = 10
+				a.Pulse2.Step = 0
+				a.Pulse2Envelope.Start = true
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}

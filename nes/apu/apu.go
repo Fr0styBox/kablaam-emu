@@ -252,6 +252,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.Pulse1Length.load(v)
 		a.Pulse1Envelope.Start = true
 		a.Pulse1.writePeriodHigh(v)
+		a.Pulse1.reset()
 	case Pulse2ControlRegister:
 		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
 		a.Pulse2Envelope.writeControl(v)
@@ -262,6 +263,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.Pulse2Length.load(v)
 		a.Pulse2Envelope.Start = true
 		a.Pulse2.writePeriodHigh(v)
+		a.Pulse2.reset()
 	case TriangleControlRegister:
 		a.TriangleLength.setHalt(v, triangleHaltBit)
 	case TriangleLengthRegister:

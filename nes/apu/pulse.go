@@ -28,3 +28,7 @@ func (p *Pulse) writePeriodHigh(v byte) {
 	p.Period &= pulsePeriodLowMask
 	p.Period |= uint16(v&pulsePeriodUpperBits) << pulsePeriodShift
 }
+
+func (p *Pulse) reset() {
+	p.Step = 0
+}
