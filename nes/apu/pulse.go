@@ -29,6 +29,6 @@ func (p *Pulse) writePeriodHigh(v byte) {
 	p.Period |= uint16(v&pulsePeriodUpperBits) << pulsePeriodShift
 }
 
-func (p *Pulse) reset() {
+func (p *Pulse) restartWaveform() {
 	p.Step = 0
 }
