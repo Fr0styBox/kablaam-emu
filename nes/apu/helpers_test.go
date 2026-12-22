@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/seanscott00/kablaam-emu/internal/aputest"
 	"github.com/seanscott00/kablaam-emu/internal/testdiff"
 	"github.com/seanscott00/kablaam-emu/nes/apu"
 )
@@ -31,13 +32,15 @@ type stateTest struct {
 	start     apu.APU
 	memory    map[uint16]byte  // bytes the fake memory holds; the rest are 0
 	run       func(a *apu.APU) // the calls under test
-	want      func(a *apu.APU) // changes run should make to start
+	cycles    int              // CPU cycles run advances the APU by, in total; 0 for none
+	want      func(a *apu.APU) // changes run should make to start, besides what idle channels do
 	wantReads []uint16         // the addresses the DMC should read, in order; nil for none
 }
 
 // checkState connects a copy of tt.start to a fake memory holding tt.memory,
 // runs tt.run on it, and expects the APU to end as tt.start changed by
 // tt.want, with every other field the same, having read exactly tt.wantReads.
+// Channels the row leaves at zero are expected to idle through tt.cycles.
 func checkState(t *testing.T, tt stateTest) {
 	t.Helper()
 
@@ -49,6 +52,7 @@ func checkState(t *testing.T, tt stateTest) {
 	got.Connect(mem)
 	want := got
 	tt.want(&want)
+	aputest.IdleChannels(&want, tt.cycles)
 	// Reconnect after the want func, so a want that rebuilds the whole struct
 	// still expects the reader kept, and the struct compare catches a run that
 	// disconnects it.

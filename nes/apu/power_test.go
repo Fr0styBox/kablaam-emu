@@ -57,6 +57,7 @@ func TestPowerOn(t *testing.T) {
 				a.WriteRegister(apu.StatusRegister, 0x10)
 				a.Advance(1)
 			},
+			cycles: 1,
 			want: func(a *apu.APU) {
 				// One cycle after power-on: the $00 write's restart delay counts
 				// 3 to 2 as FrameCycle steps 0 to 1, and the zero DMC clocks

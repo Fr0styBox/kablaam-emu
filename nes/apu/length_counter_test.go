@@ -333,9 +333,10 @@ func TestLengthClock(t *testing.T) {
 	pulse1At10 := apu.LengthCounter{Enabled: true, Count: 10}
 	tests := []stateTest{
 		{
-			name:  "one cycle from FrameCycle 14911 leaves the count",
-			start: apu.APU{FrameCycle: 14911, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 14911 leaves the count",
+			start:  apu.APU{FrameCycle: 14911, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14912
 				a.DMC.Timer = 427
@@ -343,9 +344,10 @@ func TestLengthClock(t *testing.T) {
 			},
 		},
 		{
-			name:  "one cycle from FrameCycle 14912 clocks the count",
-			start: apu.APU{FrameCycle: 14912, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 14912 clocks the count",
+			start:  apu.APU{FrameCycle: 14912, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
@@ -354,9 +356,10 @@ func TestLengthClock(t *testing.T) {
 			},
 		},
 		{
-			name:  "one cycle from FrameCycle 14913 leaves the count",
-			start: apu.APU{FrameCycle: 14913, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 14913 leaves the count",
+			start:  apu.APU{FrameCycle: 14913, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14914
 				a.DMC.Timer = 427
@@ -365,9 +368,10 @@ func TestLengthClock(t *testing.T) {
 		},
 		{
 			// 7457 is a quarter-frame step only.
-			name:  "two cycles from FrameCycle 7456 leave the count",
-			start: apu.APU{FrameCycle: 7456, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(2) },
+			name:   "two cycles from FrameCycle 7456 leave the count",
+			start:  apu.APU{FrameCycle: 7456, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(2) },
+			cycles: 2,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7458
 				a.DMC.Timer = 426
@@ -376,9 +380,10 @@ func TestLengthClock(t *testing.T) {
 		},
 		{
 			// 22371 is a quarter-frame step only.
-			name:  "two cycles from FrameCycle 22370 leave the count",
-			start: apu.APU{FrameCycle: 22370, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(2) },
+			name:   "two cycles from FrameCycle 22370 leave the count",
+			start:  apu.APU{FrameCycle: 22370, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(2) },
+			cycles: 2,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 22372
 				a.DMC.Timer = 426
@@ -387,9 +392,10 @@ func TestLengthClock(t *testing.T) {
 		},
 		{
 			// 29829 also sets the frame IRQ flag.
-			name:  "one cycle from FrameCycle 29828 clocks the count",
-			start: apu.APU{FrameCycle: 29828, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 29828 clocks the count",
+			start:  apu.APU{FrameCycle: 29828, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29829
 				a.FrameIRQ = true
@@ -400,9 +406,10 @@ func TestLengthClock(t *testing.T) {
 		},
 		{
 			// The wrap to 0 sets the flag again but doesn't clock.
-			name:  "one cycle from FrameCycle 29829 wraps to 0 leaving the count",
-			start: apu.APU{FrameCycle: 29829, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "one cycle from FrameCycle 29829 wraps to 0 leaving the count",
+			start:  apu.APU{FrameCycle: 29829, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 0
 				a.FrameIRQ = true
@@ -413,9 +420,10 @@ func TestLengthClock(t *testing.T) {
 		{
 			// One call across a whole sequence: 14913 and 29829, then the
 			// wrap.
-			name:  "29830 cycles from FrameCycle 0 clock the count twice",
-			start: apu.APU{FrameCycle: 0, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(29830) },
+			name:   "29830 cycles from FrameCycle 0 clock the count twice",
+			start:  apu.APU{FrameCycle: 0, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(29830) },
+			cycles: 29830,
 			want: func(a *apu.APU) {
 				a.FrameIRQ = true
 				a.Pulse1Length.Count = 8
@@ -425,9 +433,10 @@ func TestLengthClock(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode clocks at FrameCycle 14913",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 14912, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode clocks at FrameCycle 14913",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 14912, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
@@ -437,9 +446,10 @@ func TestLengthClock(t *testing.T) {
 		},
 		{
 			// 29829 ends a 4-step sequence, but 5-step mode runs on.
-			name:  "5-step mode leaves the count at FrameCycle 29829",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29828, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode leaves the count at FrameCycle 29829",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 29828, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 29829
 				a.DMC.Timer = 427
@@ -447,9 +457,10 @@ func TestLengthClock(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode clocks at FrameCycle 37281",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37280, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode clocks at FrameCycle 37281",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37280, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 37281
 				a.Pulse1Length.Count = 9
@@ -458,9 +469,10 @@ func TestLengthClock(t *testing.T) {
 			},
 		},
 		{
-			name:  "5-step mode wraps from 37281 to 0 leaving the count",
-			start: apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "5-step mode wraps from 37281 to 0 leaving the count",
+			start:  apu.APU{FrameCounter: 0x80, FiveStep: true, FrameCycle: 37281, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 0
 				a.DMC.Timer = 427
@@ -477,7 +489,8 @@ func TestLengthClock(t *testing.T) {
 				TriangleLength: apu.LengthCounter{Enabled: true, Count: 254},
 				NoiseLength:    apu.LengthCounter{Enabled: true, Count: 30},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
@@ -494,7 +507,8 @@ func TestLengthClock(t *testing.T) {
 				FrameCycle:   14912,
 				Pulse1Length: apu.LengthCounter{Enabled: true, Count: 0},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.DMC.Timer = 427
@@ -510,7 +524,8 @@ func TestLengthClock(t *testing.T) {
 				TriangleLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 30},
 				NoiseLength:    apu.LengthCounter{Enabled: true, Count: 40},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.Pulse2Length.Count = 19
@@ -530,7 +545,8 @@ func TestLengthClock(t *testing.T) {
 				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
 				NoiseLength:    apu.LengthCounter{Enabled: true, Halt: true, Count: 40},
 			},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
@@ -543,9 +559,10 @@ func TestLengthClock(t *testing.T) {
 			},
 		},
 		{
-			name:  "a restart with FrameCounter $80 clocks the count",
-			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "a restart with FrameCounter $80 clocks the count",
+			start:  apu.APU{FrameCounter: 0x80, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
@@ -558,9 +575,10 @@ func TestLengthClock(t *testing.T) {
 		{
 			// Starting in 5-step mode, so the clock can't come from the
 			// mode the sequence leaves either.
-			name:  "a restart with FrameCounter $00 leaves the count",
-			start: apu.APU{FiveStep: true, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "a restart with FrameCounter $00 leaves the count",
+			start:  apu.APU{FiveStep: true, FrameRestartDelay: 1, FrameCycle: 1000, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 0
 				a.FrameCycle = 0
@@ -570,9 +588,10 @@ func TestLengthClock(t *testing.T) {
 			},
 		},
 		{
-			name:  "the old sequence clocks at 14913 while a restart is pending",
-			start: apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 14912, Pulse1Length: pulse1At10},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "the old sequence clocks at 14913 while a restart is pending",
+			start:  apu.APU{FrameCounter: 0x80, FrameRestartDelay: 3, FrameCycle: 14912, Pulse1Length: pulse1At10},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 2
 				a.FrameCycle = 14913
@@ -592,6 +611,7 @@ func TestLengthClock(t *testing.T) {
 				a.WriteRegister(apu.FrameCounterRegister, 0x00)
 				a.Advance(14915)
 			},
+			cycles: 14915,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14912
 				// 14915 cycles clock the DMC timer 35 times, every 428 from the first: Timer 427 - 362, BitsRemaining 7 - 34 mod 8
@@ -606,6 +626,7 @@ func TestLengthClock(t *testing.T) {
 				a.WriteRegister(apu.FrameCounterRegister, 0x00)
 				a.Advance(14916)
 			},
+			cycles: 14916,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
@@ -622,6 +643,7 @@ func TestLengthClock(t *testing.T) {
 				a.WriteRegister(apu.FrameCounterRegister, 0x80)
 				a.Advance(37283)
 			},
+			cycles: 37283,
 			want: func(a *apu.APU) {
 				a.FrameCounter = 0x80
 				a.FiveStep = true
@@ -639,6 +661,7 @@ func TestLengthClock(t *testing.T) {
 				a.WriteRegister(apu.FrameCounterRegister, 0x80)
 				a.Advance(37284)
 			},
+			cycles: 37284,
 			want: func(a *apu.APU) {
 				a.FrameCounter = 0x80
 				a.FiveStep = true

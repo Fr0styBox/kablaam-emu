@@ -32,3 +32,16 @@ func (p *Pulse) writePeriodHigh(v byte) {
 func (p *Pulse) restartWaveform() {
 	p.Step = 0
 }
+
+func (p *Pulse) clockPulseTimer() {
+	if p.Timer > 0 {
+		p.Timer--
+		return
+	}
+	if p.Step == 7 {
+		p.restartWaveform()
+	} else {
+		p.Step++
+	}
+	p.Timer = 2*(int(p.Period)+1) - 1
+}

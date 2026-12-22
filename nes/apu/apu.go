@@ -141,6 +141,7 @@ func (a *APU) Advance(cycles int) int {
 			fetchCount++
 		}
 		a.cycleFrame()
+		a.cycleTimer()
 	}
 	return fetchCount
 }
@@ -228,6 +229,11 @@ func (a *APU) lastCycle() int {
 		return fiveStepModeEndCycle
 	}
 	return fourStepModeEndCycle
+}
+
+func (a *APU) cycleTimer() {
+	a.Pulse1.clockPulseTimer()
+	a.Pulse2.clockPulseTimer()
 }
 
 // WriteRegister handles a CPU write to reg. A control register write sets its

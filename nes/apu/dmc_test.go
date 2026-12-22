@@ -229,6 +229,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -251,6 +252,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -266,6 +268,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -282,6 +285,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC0FF: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -304,6 +308,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xFFFF: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -326,6 +331,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0xA5, 0xC001: 0x5A},
 			run:    func(a *apu.APU) { a.Advance(5) },
+			cycles: 5,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 105
 				a.DMC.Timer = 95
@@ -346,6 +352,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -369,6 +376,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -398,6 +406,7 @@ func TestDMCReader(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC123: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 99
@@ -418,9 +427,10 @@ func TestDMCOutputTimer(t *testing.T) {
 	tests := []stateTest{
 		{
 			// The frame counter steps on too: FrameCycle 100 to 101.
-			name:  "a cycle with Timer 5 counts it to 4, leaving BitsRemaining",
-			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{Timer: 5, BitsRemaining: 3}},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "a cycle with Timer 5 counts it to 4, leaving BitsRemaining",
+			start:  apu.APU{FrameCycle: 100, DMC: apu.DMC{Timer: 5, BitsRemaining: 3}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 4
@@ -438,6 +448,7 @@ func TestDMCOutputTimer(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0xA5},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 0
 				a.FrameRestartDelay = 0
@@ -453,9 +464,10 @@ func TestDMCOutputTimer(t *testing.T) {
 			// The timer runs with no sample playing. Timer 0 clocks the output
 			// unit and reloads rate 0's period 428, minus 1; BitsRemaining 0
 			// starts a new output cycle, 7 more clocks.
-			name:  "the zero DMC clocks on the first cycle: Timer 427, BitsRemaining 7",
-			start: apu.APU{FrameCycle: 100},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "the zero DMC clocks on the first cycle: Timer 427, BitsRemaining 7",
+			start:  apu.APU{FrameCycle: 100},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 427
@@ -463,9 +475,10 @@ func TestDMCOutputTimer(t *testing.T) {
 			},
 		},
 		{
-			name:  "Timer 0 with BitsRemaining 3 reloads Timer and counts BitsRemaining to 2",
-			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{Timer: 0, BitsRemaining: 3}},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   "Timer 0 with BitsRemaining 3 reloads Timer and counts BitsRemaining to 2",
+			start:  apu.APU{FrameCycle: 100, DMC: apu.DMC{Timer: 0, BitsRemaining: 3}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 427
@@ -481,7 +494,8 @@ func TestDMCOutputTimer(t *testing.T) {
 				Timer:         0,
 				BitsRemaining: 1,
 			}},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 427
@@ -498,7 +512,8 @@ func TestDMCOutputTimer(t *testing.T) {
 				Timer:         0,
 				BitsRemaining: 0,
 			}},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Buffer = 0
@@ -521,6 +536,7 @@ func TestDMCOutputTimer(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0x3C},
 			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Address = 0xC001
@@ -540,7 +556,8 @@ func TestDMCOutputTimer(t *testing.T) {
 				Timer:         0,
 				BitsRemaining: 0,
 			}},
-			run: func(a *apu.APU) { a.Advance(1) },
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = 427
@@ -563,6 +580,7 @@ func TestDMCOutputTimer(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0x11, 0xC001: 0x22},
 			run:    func(a *apu.APU) { a.Advance(432) },
+			cycles: 432,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 532
 				a.DMC.Address = 0xC001
@@ -587,6 +605,7 @@ func TestDMCOutputTimer(t *testing.T) {
 			}},
 			memory: map[uint16]byte{0xC000: 0x11, 0xC001: 0x22},
 			run:    func(a *apu.APU) { a.Advance(433) },
+			cycles: 433,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 533
 				a.DMC.Address = 0xC002
@@ -611,9 +630,10 @@ func TestDMCRateTable(t *testing.T) {
 		// BitsRemaining 3 keeps the clock to a count-down, so only Timer
 		// shows the period.
 		tt := stateTest{
-			name:  fmt.Sprintf("rate $%X reloads Timer with %d", rate, period-1),
-			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{Rate: byte(rate), Timer: 0, BitsRemaining: 3}},
-			run:   func(a *apu.APU) { a.Advance(1) },
+			name:   fmt.Sprintf("rate $%X reloads Timer with %d", rate, period-1),
+			start:  apu.APU{FrameCycle: 100, DMC: apu.DMC{Rate: byte(rate), Timer: 0, BitsRemaining: 3}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
 			want: func(a *apu.APU) {
 				a.FrameCycle = 101
 				a.DMC.Timer = period - 1
