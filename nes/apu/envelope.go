@@ -3,9 +3,9 @@ package apu
 const (
 	pulse12NoisePeriodBits        = 0x0F
 	pulse12NoiseConstantVolumeBit = 0x10
-
-	decayMaxValue = 15
 )
+
+const decayMaxValue = 15
 
 type Envelope struct {
 	ConstantVolume bool
@@ -25,18 +25,18 @@ func (e *Envelope) clockQuarterFrame(looping bool) {
 		e.Start = false
 		e.Decay = decayMaxValue
 		e.Divider = e.Period
-	} else {
-		if e.Divider == 0 {
-			e.Divider = e.Period
-			if e.Decay == 0 {
-				if looping {
-					e.Decay = decayMaxValue
-				}
-			} else {
-				e.Decay--
-			}
-		} else {
-			e.Divider--
-		}
+		return
+	}
+	if e.Divider > 0 {
+		e.Divider--
+		return
+	}
+	e.Divider = e.Period
+	if e.Decay > 0 {
+		e.Decay--
+		return
+	}
+	if looping {
+		e.Decay = decayMaxValue
 	}
 }
