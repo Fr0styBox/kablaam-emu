@@ -26,14 +26,10 @@ func (s *Sweep) writeControl(v byte) {
 }
 
 func (s *Sweep) clockDivider() {
-	if s.Reload {
+	if s.Reload || s.Divider == 0 {
 		s.Divider = s.Period
 		s.Reload = false
 		return
 	}
-	if s.Divider > 0 {
-		s.Divider--
-		return
-	}
-	s.Divider = s.Period
+	s.Divider--
 }
