@@ -15,8 +15,11 @@ func TestLengthLoad(t *testing.T) {
 			start: apu.APU{
 				Pulse1Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 5},
 			},
-			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x08) },
-			want: func(a *apu.APU) { a.Pulse1Length.Count = 254 },
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x08) },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Count = 254
+				a.Pulse1Envelope.Start = true
+			},
 		},
 		{
 			// Bits 2-0 are the timer's high bits, not part of the index.
@@ -24,8 +27,11 @@ func TestLengthLoad(t *testing.T) {
 			start: apu.APU{
 				Pulse2Length: apu.LengthCounter{Enabled: true, Count: 7},
 			},
-			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0xFF) },
-			want: func(a *apu.APU) { a.Pulse2Length.Count = 30 },
+			run: func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0xFF) },
+			want: func(a *apu.APU) {
+				a.Pulse2Length.Count = 30
+				a.Pulse2Envelope.Start = true
+			},
 		},
 		{
 			name: "writing $50 to $400B loads triangle with 60",
@@ -40,8 +46,11 @@ func TestLengthLoad(t *testing.T) {
 			start: apu.APU{
 				NoiseLength: apu.LengthCounter{Enabled: true, Count: 9},
 			},
-			run:  func(a *apu.APU) { a.WriteRegister(apu.NoiseLengthRegister, 0xA0) },
-			want: func(a *apu.APU) { a.NoiseLength.Count = 48 },
+			run: func(a *apu.APU) { a.WriteRegister(apu.NoiseLengthRegister, 0xA0) },
+			want: func(a *apu.APU) {
+				a.NoiseLength.Count = 48
+				a.NoiseEnvelope.Start = true
+			},
 		},
 		{
 			// The other channels are enabled, so a load that ignores which
@@ -53,7 +62,7 @@ func TestLengthLoad(t *testing.T) {
 				NoiseLength:    apu.LengthCounter{Enabled: true},
 			},
 			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse1LengthRegister, 0x08) },
-			want: func(a *apu.APU) {},
+			want: func(a *apu.APU) { a.Pulse1Envelope.Start = true },
 		},
 		{
 			name: "writing $08 to $4007 with pulse 2 disabled leaves its count 0",
@@ -63,7 +72,7 @@ func TestLengthLoad(t *testing.T) {
 				NoiseLength:    apu.LengthCounter{Enabled: true},
 			},
 			run:  func(a *apu.APU) { a.WriteRegister(apu.Pulse2LengthRegister, 0x08) },
-			want: func(a *apu.APU) {},
+			want: func(a *apu.APU) { a.Pulse2Envelope.Start = true },
 		},
 		{
 			name: "writing $08 to $400B with triangle disabled leaves its count 0",
@@ -83,7 +92,7 @@ func TestLengthLoad(t *testing.T) {
 				TriangleLength: apu.LengthCounter{Enabled: true},
 			},
 			run:  func(a *apu.APU) { a.WriteRegister(apu.NoiseLengthRegister, 0x08) },
-			want: func(a *apu.APU) {},
+			want: func(a *apu.APU) { a.NoiseEnvelope.Start = true },
 		},
 	}
 	for _, tt := range tests {
@@ -106,7 +115,11 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $DF to $4000 clears pulse 1's Halt",
 			start: apu.APU{Pulse1Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 11}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0xDF) },
-			want:  func(a *apu.APU) { a.Pulse1Length.Halt = false },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Halt = false
+				a.Pulse1Envelope.ConstantVolume = true
+				a.Pulse1Envelope.Period = 0xF
+			},
 		},
 		{
 			name:  "writing $20 to $4004 sets pulse 2's Halt",
@@ -118,7 +131,11 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $DF to $4004 clears pulse 2's Halt",
 			start: apu.APU{Pulse2Length: apu.LengthCounter{Enabled: true, Halt: true, Count: 21}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0xDF) },
-			want:  func(a *apu.APU) { a.Pulse2Length.Halt = false },
+			want: func(a *apu.APU) {
+				a.Pulse2Length.Halt = false
+				a.Pulse2Envelope.ConstantVolume = true
+				a.Pulse2Envelope.Period = 0xF
+			},
 		},
 		{
 			// The triangle's halt is bit 7, not bit 5.
@@ -143,7 +160,11 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $DF to $400C clears noise's Halt",
 			start: apu.APU{NoiseLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 41}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.NoiseControlRegister, 0xDF) },
-			want:  func(a *apu.APU) { a.NoiseLength.Halt = false },
+			want: func(a *apu.APU) {
+				a.NoiseLength.Halt = false
+				a.NoiseEnvelope.ConstantVolume = true
+				a.NoiseEnvelope.Period = 0xF
+			},
 		},
 		// Only the halt bit decides: the other bits (duty, volume, the
 		// triangle's reload value) don't matter, whatever they hold.
@@ -151,7 +172,11 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $FF to $4000 sets pulse 1's Halt",
 			start: apu.APU{Pulse1Length: apu.LengthCounter{Enabled: true, Count: 12}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0xFF) },
-			want:  func(a *apu.APU) { a.Pulse1Length.Halt = true },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Halt = true
+				a.Pulse1Envelope.ConstantVolume = true
+				a.Pulse1Envelope.Period = 0xF
+			},
 		},
 		{
 			name:  "writing $00 to $4000 clears pulse 1's Halt",
@@ -163,7 +188,11 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $FF to $4004 sets pulse 2's Halt",
 			start: apu.APU{Pulse2Length: apu.LengthCounter{Enabled: true, Count: 22}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0xFF) },
-			want:  func(a *apu.APU) { a.Pulse2Length.Halt = true },
+			want: func(a *apu.APU) {
+				a.Pulse2Length.Halt = true
+				a.Pulse2Envelope.ConstantVolume = true
+				a.Pulse2Envelope.Period = 0xF
+			},
 		},
 		{
 			name:  "writing $00 to $4004 clears pulse 2's Halt",
@@ -187,7 +216,11 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $FF to $400C sets noise's Halt",
 			start: apu.APU{NoiseLength: apu.LengthCounter{Enabled: true, Count: 42}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.NoiseControlRegister, 0xFF) },
-			want:  func(a *apu.APU) { a.NoiseLength.Halt = true },
+			want: func(a *apu.APU) {
+				a.NoiseLength.Halt = true
+				a.NoiseEnvelope.ConstantVolume = true
+				a.NoiseEnvelope.Period = 0xF
+			},
 		},
 		{
 			name:  "writing $00 to $400C clears noise's Halt",
@@ -477,6 +510,8 @@ func TestLengthClock(t *testing.T) {
 				a.FrameCycle = 14913
 				a.Pulse2Length.Count = 19
 				a.NoiseLength.Count = 39
+				// Step 2 is a quarter-frame too, and Halt is the envelope's loop flag.
+				a.Pulse1Envelope.Decay = 15
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},
@@ -495,6 +530,9 @@ func TestLengthClock(t *testing.T) {
 				a.FrameCycle = 14913
 				a.Pulse1Length.Count = 9
 				a.TriangleLength.Count = 29
+				// Step 2 is a quarter-frame too, and Halt is the envelope's loop flag.
+				a.Pulse2Envelope.Decay = 15
+				a.NoiseEnvelope.Decay = 15
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},
@@ -627,7 +665,10 @@ func TestLengthTable(t *testing.T) {
 			run: func(a *apu.APU) {
 				a.WriteRegister(apu.Pulse1LengthRegister, byte(index<<3))
 			},
-			want: func(a *apu.APU) { a.Pulse1Length.Count = count },
+			want: func(a *apu.APU) {
+				a.Pulse1Length.Count = count
+				a.Pulse1Envelope.Start = true
+			},
 		}
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}

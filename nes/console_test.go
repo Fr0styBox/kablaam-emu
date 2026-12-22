@@ -1128,6 +1128,7 @@ func TestAPURegisters(t *testing.T) {
 				c.PPU.Dot, c.PPU.Dots = 12, 12
 				c.APU.FrameCycle = 4
 				c.APU.NoiseLength.Count = 254
+				c.APU.NoiseEnvelope.Start = true
 				c.APU.DMC.Timer = 424
 				c.APU.DMC.BitsRemaining = 7
 			},
@@ -1732,7 +1733,9 @@ func TestConsoleReset(t *testing.T) {
 					FiveStep:     true,
 					FrameCycle:   6,
 					Pulse1Length: apu.LengthCounter{Halt: true},
-					DMC:          apu.DMC{Timer: 412, BitsRemaining: 7}, // setup's zero DMC runs Reset's 16 cycles, one clock
+					// The 5-step restart is a quarter-frame clock, and Halt loops the envelope from 0.
+					Pulse1Envelope: apu.Envelope{Decay: 15},
+					DMC:            apu.DMC{Timer: 412, BitsRemaining: 7}, // setup's zero DMC runs Reset's 16 cycles, one clock
 				},
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
