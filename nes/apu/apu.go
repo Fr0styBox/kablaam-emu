@@ -166,6 +166,9 @@ func (a *APU) cycleFrame() {
 	}
 	// cycle events: step 2 is a half-frame in both modes, the end cycle
 	// only in the running mode
+	if a.FrameCycle == step1Cycle {
+		a.quarterFrame()
+	}
 	if a.FrameCycle == step2Cycle {
 		a.halfFrame()
 	}
@@ -186,6 +189,12 @@ func (a *APU) cycleFrame() {
 			}
 		}
 	}
+}
+
+func (a *APU) quarterFrame() {
+	a.Pulse1Envelope.clockQuarterFrame(a.Pulse1Length.Halt)
+	a.Pulse2Envelope.clockQuarterFrame(a.Pulse2Length.Halt)
+	a.NoiseEnvelope.clockQuarterFrame(a.NoiseLength.Halt)
 }
 
 // halfFrame clocks what the frame counter's half-frame steps clock: so far,
