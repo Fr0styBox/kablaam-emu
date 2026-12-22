@@ -24,3 +24,16 @@ func (s *Sweep) writeControl(v byte) {
 	s.Enabled = v&sweepEnabledBit != 0
 	s.Reload = true
 }
+
+func (s *Sweep) clockDivider() {
+	if s.Reload {
+		s.Divider = s.Period
+		s.Reload = false
+		return
+	}
+	if s.Divider > 0 {
+		s.Divider--
+		return
+	}
+	s.Divider = s.Period
+}

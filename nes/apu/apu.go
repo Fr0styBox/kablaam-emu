@@ -229,6 +229,7 @@ func (a *APU) halfFrame() {
 	a.Pulse2Length.decrementCount()
 	a.TriangleLength.decrementCount()
 	a.NoiseLength.decrementCount()
+	a.cycleSweeps()
 }
 
 // lastCycle returns the running sequence's end cycle, the FrameCycle it wraps
@@ -245,6 +246,11 @@ func (a *APU) lastCycle() int {
 func (a *APU) cyclePulses() {
 	a.Pulse1.clockTimer()
 	a.Pulse2.clockTimer()
+}
+
+func (a *APU) cycleSweeps() {
+	a.Pulse1Sweep.clockDivider()
+	a.Pulse2Sweep.clockDivider()
 }
 
 // WriteRegister handles a CPU write to reg. A control register write sets its

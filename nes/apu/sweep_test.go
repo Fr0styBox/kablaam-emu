@@ -60,3 +60,131 @@ func TestSweepWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestSweepDivider(t *testing.T) {
+	// One cycle from FrameCycle 14912 reaches 14913, a half-frame clock.
+	tests := []stateTest{
+		{
+			// The divider runs even while the sweep is disabled. Sweep Period 6
+			// differs from Divider, so a clock that reloads early fails.
+			name: "Divider 5 counts to 4 with the sweep disabled",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1Sweep: apu.Sweep{Period: 6, Shift: 1, Divider: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Sweep.Divider = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The clock that reaches 0 isn't the one that updates the pulse's
+			// Period; that is the next one, which finds Divider at 0.
+			name: "Divider 1 counts to 0 with the sweep enabled, leaving the pulse's Period",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 1, Divider: 1},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 0
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "Divider 0 reloads from Period 6",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1Sweep: apu.Sweep{Period: 6, Shift: 1, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Sweep.Divider = 6
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// A register write set Reload since the last half-frame.
+			name: "Reload with Divider 3 reloads from Period 6 and clears Reload",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1Sweep: apu.Sweep{Period: 6, Shift: 1, Reload: true, Divider: 3},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Sweep.Reload = false
+				a.Pulse1Sweep.Divider = 6
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Divider 0 reloads anyway, so only a leftover Reload tells: it
+			// would reload the divider a second time at the next clock.
+			name: "Reload with Divider 0 reloads from Period 6 and clears Reload",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1Sweep: apu.Sweep{Period: 6, Shift: 1, Reload: true, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Sweep.Reload = false
+				a.Pulse1Sweep.Divider = 6
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "pulse 1 and pulse 2 each reload from their own Period",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1Sweep: apu.Sweep{Period: 6, Shift: 1, Divider: 0},
+				Pulse2Sweep: apu.Sweep{Period: 3, Shift: 2, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Only half-frames clock the sweep; 7457 is a quarter-frame alone.
+			name: "a quarter-frame clock at FrameCycle 7457 leaves Divider and Reload",
+			start: apu.APU{
+				FrameCycle:  7456,
+				Pulse1Sweep: apu.Sweep{Period: 6, Shift: 1, Reload: true, Divider: 3},
+				Pulse2Sweep: apu.Sweep{Period: 3, Shift: 2, Divider: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
