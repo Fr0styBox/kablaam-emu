@@ -8,3 +8,7 @@ type Pulse struct {
 	Timer  int
 	Step   byte
 }
+
+func (p *Pulse) writeDuty(v byte) {
+	p.Duty = v >> pulseDutyShift
+}

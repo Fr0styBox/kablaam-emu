@@ -243,14 +243,14 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case Pulse1ControlRegister:
 		a.Pulse1Length.setHalt(v, pulse12NoiseHaltBit)
 		a.Pulse1Envelope.writeControl(v)
-		a.Pulse1.Duty = v >> pulseDutyShift
+		a.Pulse1.writeDuty(v)
 	case Pulse1LengthRegister:
 		a.Pulse1Length.load(v)
 		a.Pulse1Envelope.Start = true
 	case Pulse2ControlRegister:
 		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
 		a.Pulse2Envelope.writeControl(v)
-		a.Pulse2.Duty = v >> pulseDutyShift
+		a.Pulse2.writeDuty(v)
 	case Pulse2LengthRegister:
 		a.Pulse2Length.load(v)
 		a.Pulse2Envelope.Start = true
