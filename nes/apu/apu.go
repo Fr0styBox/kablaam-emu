@@ -104,6 +104,9 @@ type APU struct {
 	Pulse2Envelope Envelope
 	NoiseEnvelope  Envelope
 
+	Pulse1 Pulse
+	Pulse2 Pulse
+
 	DMC DMC // the delta modulation channel; so far its sample reader and output timer
 
 	mem MemoryReader // the DMC's memory, set by Connect; wiring, not state, so PowerOn keeps it
@@ -240,12 +243,14 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case Pulse1ControlRegister:
 		a.Pulse1Length.setHalt(v, pulse12NoiseHaltBit)
 		a.Pulse1Envelope.writeControl(v)
+		a.Pulse1.Duty = v >> pulseDutyShift
 	case Pulse1LengthRegister:
 		a.Pulse1Length.load(v)
 		a.Pulse1Envelope.Start = true
 	case Pulse2ControlRegister:
 		a.Pulse2Length.setHalt(v, pulse12NoiseHaltBit)
 		a.Pulse2Envelope.writeControl(v)
+		a.Pulse2.Duty = v >> pulseDutyShift
 	case Pulse2LengthRegister:
 		a.Pulse2Length.load(v)
 		a.Pulse2Envelope.Start = true

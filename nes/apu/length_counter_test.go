@@ -117,6 +117,7 @@ func TestLengthHalt(t *testing.T) {
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0xDF) },
 			want: func(a *apu.APU) {
 				a.Pulse1Length.Halt = false
+				a.Pulse1.Duty = 3
 				a.Pulse1Envelope.ConstantVolume = true
 				a.Pulse1Envelope.Period = 0xF
 			},
@@ -133,6 +134,7 @@ func TestLengthHalt(t *testing.T) {
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0xDF) },
 			want: func(a *apu.APU) {
 				a.Pulse2Length.Halt = false
+				a.Pulse2.Duty = 3
 				a.Pulse2Envelope.ConstantVolume = true
 				a.Pulse2Envelope.Period = 0xF
 			},
@@ -174,6 +176,7 @@ func TestLengthHalt(t *testing.T) {
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse1ControlRegister, 0xFF) },
 			want: func(a *apu.APU) {
 				a.Pulse1Length.Halt = true
+				a.Pulse1.Duty = 3
 				a.Pulse1Envelope.ConstantVolume = true
 				a.Pulse1Envelope.Period = 0xF
 			},
@@ -190,6 +193,7 @@ func TestLengthHalt(t *testing.T) {
 			run:   func(a *apu.APU) { a.WriteRegister(apu.Pulse2ControlRegister, 0xFF) },
 			want: func(a *apu.APU) {
 				a.Pulse2Length.Halt = true
+				a.Pulse2.Duty = 3
 				a.Pulse2Envelope.ConstantVolume = true
 				a.Pulse2Envelope.Period = 0xF
 			},
