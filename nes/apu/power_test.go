@@ -25,6 +25,8 @@ func TestPowerOn(t *testing.T) {
 				Pulse1Envelope:    apu.Envelope{ConstantVolume: true, Period: 5, Start: true, Divider: 3, Decay: 9},
 				Pulse2Envelope:    apu.Envelope{ConstantVolume: true, Period: 6, Start: true, Divider: 4, Decay: 11},
 				NoiseEnvelope:     apu.Envelope{ConstantVolume: true, Period: 7, Start: true, Divider: 2, Decay: 13},
+				Pulse1:            apu.Pulse{Duty: 1, Period: 0x25A, Timer: 9, Step: 5},
+				Pulse2:            apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
 				DMC: apu.DMC{
 					IRQEnabled:     true,
 					Loop:           true,
@@ -137,6 +139,19 @@ func TestReset(t *testing.T) {
 				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 5, Start: true, Divider: 3, Decay: 9},
 				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6, Start: true, Divider: 4, Decay: 11},
 				NoiseEnvelope:  apu.Envelope{ConstantVolume: true, Period: 7, Start: true, Divider: 2, Decay: 13},
+			},
+			run: func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
+			},
+		},
+		{
+			// Duty and Period come from the channels' own registers, and the
+			// sequencer restarts only on a length register write.
+			name: "reset leaves both pulses",
+			start: apu.APU{
+				Pulse1: apu.Pulse{Duty: 1, Period: 0x25A, Timer: 9, Step: 5},
+				Pulse2: apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
 			},
 			run: func(a *apu.APU) { a.Reset() },
 			want: func(a *apu.APU) {
