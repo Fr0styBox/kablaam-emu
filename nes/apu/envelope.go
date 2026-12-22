@@ -42,8 +42,8 @@ func (e *Envelope) clockQuarterFrame(looping bool) {
 }
 
 func (e *Envelope) Volume() byte {
-	if !e.ConstantVolume {
-		return e.Decay
+	if e.ConstantVolume {
+		return e.Period
 	}
-	return e.Period
+	return e.Decay
 }
