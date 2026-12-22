@@ -1,17 +1,17 @@
 package apu
 
 const (
-	pulseDutyShift       = 6
-	pulsePeriodUpperBits = 0x7
-	pulsePeriodShift     = 8
-	pulsePeriodLowMask   = 0xFF
-	pulsePeriodHighMask  = pulsePeriodLowMask << pulsePeriodShift
+	pulseDutyShift      = 6
+	pulsePeriodHighBits = 0x7
+	pulsePeriodShift    = 8
+	pulsePeriodLowMask  = 0xFF
+	pulsePeriodHighMask = pulsePeriodLowMask << pulsePeriodShift
 
-	cpuCyclesPerTimerClock = 2
-	pulseWaveformLastStep  = 7
+	pulseCPUCyclesPerTimerClock = 2
+	pulseWaveformLastStep       = 7
 )
 
-var dutyOutputs = [4][8]byte{
+var pulseDutyOutputs = [4][8]byte{
 	0: {0, 1, 0, 0, 0, 0, 0, 0},
 	1: {0, 1, 1, 0, 0, 0, 0, 0},
 	2: {0, 1, 1, 1, 1, 0, 0, 0},
@@ -36,7 +36,7 @@ func (p *Pulse) writePeriodLow(v byte) {
 
 func (p *Pulse) writePeriodHigh(v byte) {
 	p.Period &= pulsePeriodLowMask
-	p.Period |= uint16(v&pulsePeriodUpperBits) << pulsePeriodShift
+	p.Period |= uint16(v&pulsePeriodHighBits) << pulsePeriodShift
 }
 
 func (p *Pulse) restartWaveform() {
@@ -53,12 +53,12 @@ func (p *Pulse) clockTimer() {
 	} else {
 		p.Step++
 	}
-	p.Timer = cpuCyclesPerTimerClock*(int(p.Period)+1) - 1
+	p.Timer = pulseCPUCyclesPerTimerClock*(int(p.Period)+1) - 1
 }
 
 func (p *Pulse) output(count, volume byte) byte {
 	if count == 0 {
 		return 0
 	}
-	return dutyOutputs[p.Duty][p.Step] * volume
+	return pulseDutyOutputs[p.Duty][p.Step] * volume
 }
