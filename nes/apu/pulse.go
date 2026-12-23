@@ -15,6 +15,9 @@ const (
 
 	pulseMinPeriod = 8
 	pulseMaxPeriod = 0x7FF
+
+	pulse1OnesComplement = true
+	pulse2OnesComplement = false
 )
 
 // pulseDutyOutputs is the waveform of each duty, by step in the order they are
@@ -89,8 +92,8 @@ func (p *Pulse) clockTimer() {
 // output returns the channel's level, 0-15, from its length counter's count and
 // its envelope's volume: the volume on a high step, or 0 on a low one or once
 // the count has run out.
-func (p *Pulse) output(count, volume byte, sweep Sweep) byte {
-	target := p.targetPeriod(sweep)
+func (p *Pulse) output(count, volume byte, sweep Sweep, onesComplement bool) byte {
+	target := p.targetPeriod(sweep, onesComplement)
 	if count == 0 || p.muted(target) {
 		return 0
 	}
@@ -101,11 +104,21 @@ func (p *Pulse) muted(target uint16) bool {
 	return p.Period < pulseMinPeriod || target > pulseMaxPeriod
 }
 
-func (p *Pulse) targetPeriod(sweep Sweep) uint16 {
+func (p *Pulse) targetPeriod(sweep Sweep, onesComplement bool) uint16 {
 	change := p.Period >> sweep.Shift
 	target := p.Period + change
 	if sweep.Negate {
 		target = p.Period - change
+		if onesComplement && target > 0 {
+			target--
+		}
 	}
 	return target
+}
+
+func (p *Pulse) updatePeriod(sweep Sweep, onesComplement bool) {
+	target := p.targetPeriod(sweep, onesComplement)
+	if sweep.Divider == 0 && sweep.Enabled && sweep.Shift != 0 && !p.muted(target) {
+		p.Period = target
+	}
 }

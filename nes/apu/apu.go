@@ -229,17 +229,8 @@ func (a *APU) halfFrame() {
 	a.Pulse2Length.decrementCount()
 	a.TriangleLength.decrementCount()
 	a.NoiseLength.decrementCount()
-	target1 := a.Pulse1.targetPeriod(a.Pulse1Sweep)
-	if a.Pulse1Sweep.Divider == 0 && a.Pulse1Sweep.Enabled && a.Pulse1Sweep.Shift != 0 && !a.Pulse1.muted(target1) {
-		a.Pulse1.Period = target1
-		if a.Pulse1Sweep.Negate {
-			a.Pulse1.Period--
-		}
-	}
-	target2 := a.Pulse2.targetPeriod(a.Pulse2Sweep)
-	if a.Pulse2Sweep.Divider == 0 && a.Pulse2Sweep.Enabled && a.Pulse2Sweep.Shift != 0 && !a.Pulse2.muted(target2) {
-		a.Pulse2.Period = a.Pulse2.targetPeriod(a.Pulse2Sweep)
-	}
+	a.Pulse1.updatePeriod(a.Pulse1Sweep, pulse1OnesComplement)
+	a.Pulse2.updatePeriod(a.Pulse2Sweep, pulse2OnesComplement)
 	a.Pulse1Sweep.clockDivider()
 	a.Pulse2Sweep.clockDivider()
 }
@@ -412,10 +403,10 @@ func (a *APU) Reset() {
 // count is 0. Reading it changes nothing. The sweep's muting comes with the
 // sweep unit.
 func (a *APU) Pulse1Output() byte {
-	return a.Pulse1.output(a.Pulse1Length.Count, a.Pulse1Envelope.Volume(), a.Pulse1Sweep)
+	return a.Pulse1.output(a.Pulse1Length.Count, a.Pulse1Envelope.Volume(), a.Pulse1Sweep, pulse1OnesComplement)
 }
 
 // Pulse2Output returns pulse 2's current level, as Pulse1Output does pulse 1's.
 func (a *APU) Pulse2Output() byte {
-	return a.Pulse2.output(a.Pulse2Length.Count, a.Pulse2Envelope.Volume(), a.Pulse2Sweep)
+	return a.Pulse2.output(a.Pulse2Length.Count, a.Pulse2Envelope.Volume(), a.Pulse2Sweep, pulse2OnesComplement)
 }
