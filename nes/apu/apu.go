@@ -83,6 +83,13 @@ const (
 	frameIRQSetThirdCycle  = 0
 )
 
+const (
+	timerPeriodHighBits = 0x7
+	timerPeriodShift    = 8
+	timerPeriodLowMask  = 0xFF
+	timerPeriodHighMask = timerPeriodLowMask << timerPeriodShift
+)
+
 // MemoryReader is the memory the DMC fetches its sample bytes from, the CPU's
 // address space: the Console passes its CPU bus to Connect (ADR 0003).
 type MemoryReader interface {
@@ -309,7 +316,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case TriangleLengthRegister:
 		a.TriangleLength.load(v)
 		a.Triangle.writePeriodHigh(v)
-		a.TriangleLinear.setReload()
+		a.TriangleLinear.Reload = true
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 		a.NoiseEnvelope.writeControl(v)
