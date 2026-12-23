@@ -27,6 +27,8 @@ func TestPowerOn(t *testing.T) {
 				NoiseEnvelope:     apu.Envelope{ConstantVolume: true, Period: 7, Start: true, Divider: 2, Decay: 13},
 				Pulse1:            apu.Pulse{Duty: 1, Period: 0x25A, Timer: 9, Step: 5},
 				Pulse2:            apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
+				Pulse1Sweep:       apu.Sweep{Enabled: true, Period: 5, Negate: true, Shift: 2, Reload: true, Divider: 3},
+				Pulse2Sweep:       apu.Sweep{Enabled: true, Period: 6, Negate: true, Shift: 3, Reload: true, Divider: 4},
 				DMC: apu.DMC{
 					IRQEnabled:     true,
 					Loop:           true,
@@ -152,6 +154,18 @@ func TestReset(t *testing.T) {
 			start: apu.APU{
 				Pulse1: apu.Pulse{Duty: 1, Period: 0x25A, Timer: 9, Step: 5},
 				Pulse2: apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
+			},
+			run: func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
+			},
+		},
+		{
+			// $4001 and $4005 are the channels' own registers too.
+			name: "reset leaves both sweeps",
+			start: apu.APU{
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 5, Negate: true, Shift: 2, Reload: true, Divider: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 6, Negate: true, Shift: 3, Reload: true, Divider: 4},
 			},
 			run: func(a *apu.APU) { a.Reset() },
 			want: func(a *apu.APU) {
