@@ -401,10 +401,10 @@ func (a *APU) Reset() {
 // count is 0. Reading it changes nothing. The sweep's muting comes with the
 // sweep unit.
 func (a *APU) Pulse1Output() byte {
-	return a.Pulse1.output(a.Pulse1Length.Count, a.Pulse1Envelope.Volume())
+	return a.Pulse1.output(a.Pulse1Length.Count, a.Pulse1Envelope.Volume(), a.Pulse1Sweep.Shift, a.Pulse1Sweep.Negate)
 }
 
 // Pulse2Output returns pulse 2's current level, as Pulse1Output does pulse 1's.
 func (a *APU) Pulse2Output() byte {
-	return a.Pulse2.output(a.Pulse2Length.Count, a.Pulse2Envelope.Volume())
+	return a.Pulse2.output(a.Pulse2Length.Count, a.Pulse2Envelope.Volume(), a.Pulse2Sweep.Shift, a.Pulse2Sweep.Negate)
 }

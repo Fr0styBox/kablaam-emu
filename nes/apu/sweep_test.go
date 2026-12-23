@@ -188,3 +188,157 @@ func TestSweepDivider(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestSweepMuting(t *testing.T) {
+	// Each sounding pulse is on step 1 of duty 2, a high step, with its length
+	// counter running, so only the sweep's muting can silence it.
+	tests := []struct {
+		name         string
+		start        apu.APU
+		want1, want2 byte // the levels of pulse 1 and pulse 2; an idle pulse's is 0
+	}{
+		{
+			name: "Period 8 sounds",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 8, Step: 1},
+			},
+			want1: 9,
+		},
+		{
+			// The sweep is all zero: it mutes even while disabled.
+			name: "Period 7 outputs 0",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 7, Step: 1},
+			},
+			want1: 0,
+		},
+		{
+			// The rule reads the current period, whichever way the sweep goes.
+			name: "Period 7 with Negate set outputs 0",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 7, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Negate: true, Shift: 1},
+			},
+			want1: 0,
+		},
+		{
+			// A shift of 0 adds the whole period: the target is $7FE.
+			name: "disabled with Shift 0, Period $3FF sounds",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x3FF, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Shift: 0},
+			},
+			want1: 9,
+		},
+		{
+			// The target is $800, one past the 11 bits a period has.
+			name: "disabled with Shift 0, Period $400 outputs 0",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x400, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Shift: 0},
+			},
+			want1: 0,
+		},
+		{
+			// $666 >> 2 is $199.
+			name: "disabled with Shift 2, Period $666 sounds: the target is $7FF",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x666, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Shift: 2},
+			},
+			want1: 9,
+		},
+		{
+			// $667 >> 2 is $199 too.
+			name: "disabled with Shift 2, Period $667 outputs 0: the target is $800",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x667, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Shift: 2},
+			},
+			want1: 0,
+		},
+		{
+			name: "enabled with Shift 2, Period $667 outputs 0",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x667, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Enabled: true, Shift: 2},
+			},
+			want1: 0,
+		},
+		{
+			// What games write $08 for: a sweep that subtracts never passes
+			// $7FF, so no period of 8 or more is muted.
+			name: "Negate with Shift 0 sounds on both pulses at Period $7FF",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x7FF, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Negate: true, Shift: 0},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6},
+				Pulse2:         apu.Pulse{Duty: 2, Period: 0x7FF, Step: 1},
+				Pulse2Sweep:    apu.Sweep{Negate: true, Shift: 0},
+			},
+			want1: 9,
+			want2: 6,
+		},
+		{
+			// Both pulses have Period $500, so only the shifts tell them apart:
+			// the target is $A00 with a shift of 0 and $780 with 1.
+			name: "pulse 1 muted by its own sweep leaves pulse 2 sounding",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x500, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Shift: 0},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6},
+				Pulse2:         apu.Pulse{Duty: 2, Period: 0x500, Step: 1},
+				Pulse2Sweep:    apu.Sweep{Shift: 1},
+			},
+			want1: 0,
+			want2: 6,
+		},
+		{
+			name: "pulse 2 muted by its own sweep leaves pulse 1 sounding",
+			start: apu.APU{
+				Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+				Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 9},
+				Pulse1:         apu.Pulse{Duty: 2, Period: 0x500, Step: 1},
+				Pulse1Sweep:    apu.Sweep{Shift: 1},
+				Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 20},
+				Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 6},
+				Pulse2:         apu.Pulse{Duty: 2, Period: 0x500, Step: 1},
+				Pulse2Sweep:    apu.Sweep{Shift: 0},
+			},
+			want1: 9,
+			want2: 0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.start.Pulse1Output(); got != tt.want1 {
+				t.Errorf("Pulse1Output() = %d, want %d", got, tt.want1)
+			}
+			if got := tt.start.Pulse2Output(); got != tt.want2 {
+				t.Errorf("Pulse2Output() = %d, want %d", got, tt.want2)
+			}
+		})
+	}
+}
