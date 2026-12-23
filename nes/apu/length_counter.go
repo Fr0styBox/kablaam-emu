@@ -10,7 +10,6 @@ const (
 	lengthCounterShift = 3 // the index's lowest bit
 
 	pulse12NoiseHaltBit = 0x20 // bit 5 of $4000, $4004 and $400C
-	triangleHaltBit     = 0x80 // bit 7 of $4008
 )
 
 // LengthCounter is one channel's length counter: the count of half-frame
