@@ -342,3 +342,401 @@ func TestSweepMuting(t *testing.T) {
 		})
 	}
 }
+
+func TestSweepUpdate(t *testing.T) {
+	// One cycle from FrameCycle 14912 reaches 14913, a half-frame clock. The
+	// same cycle also runs the pulse timers, so a non-zero Timer counts down by
+	// one: an update that reloaded it would show.
+	tests := []stateTest{
+		{
+			// The length counter's count is 0: a sweep still moves the Period of
+			// a pulse its length counter has silenced.
+			name: "Shift 1 takes pulse 1's Period $100 to $180, leaving Step and not reloading Timer",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 1, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Period = 0x180
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// $321 >> 3 is $64. The length counter is running this time, and
+			// the same half-frame counts it down.
+			name: "Shift 3 takes pulse 2's Period $321 to $385",
+			start: apu.APU{
+				FrameCycle:   14912,
+				Pulse2Length: apu.LengthCounter{Enabled: true, Count: 20},
+				Pulse2:       apu.Pulse{Duty: 2, Period: 0x321, Timer: 14, Step: 3},
+				Pulse2Sweep:  apu.Sweep{Enabled: true, Period: 3, Shift: 3, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse2Length.Count = 19
+				a.Pulse2.Period = 0x385
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The change is $40; pulse 1 subtracts one more.
+			name: "Negate with Shift 2 takes pulse 1's Period $100 to $0BF",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Negate: true, Shift: 2, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Period = 0x0BF
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "Negate with Shift 2 takes pulse 2's Period $100 to $0C0",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x100, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Negate: true, Shift: 2, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse2.Period = 0x0C0
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The change is 0, and pulse 1 still subtracts its one more.
+			name: "Negate with Shift 7 takes pulse 1's Period $07F to $07E",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x07F, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Negate: true, Shift: 7, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Period = 0x07E
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "Negate with Shift 7 leaves pulse 2's Period $07F",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x07F, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Negate: true, Shift: 7, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Adding would pass $7FF, but a sweep that subtracts isn't muted.
+			name: "Negate with Shift 1 takes pulse 2's Period $7FF to $400",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x7FF, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Negate: true, Shift: 1, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse2.Period = 0x400
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The update may end below 8, muting the pulse; only a Period already
+			// below 8 stops it.
+			name: "Negate with Shift 1 takes pulse 2's Period 8 to 4",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse2:      apu.Pulse{Duty: 2, Period: 8, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Negate: true, Shift: 1, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse2.Period = 4
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "disabled leaves Period and still reloads Divider",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Period: 6, Shift: 1, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x200, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Period: 3, Shift: 2, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Each target is double the Period, but a shift of 0 never moves it.
+			name: "Shift 0 leaves Period and still reloads Divider",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 0, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x200, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Shift: 0, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Reload only restarts the divider; the clock still finds it at 0.
+			name: "Reload with Divider 0 updates Period as well",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 1, Reload: true, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x200, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Shift: 2, Reload: true, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.Pulse1Sweep.Reload = false
+				a.Pulse2Sweep.Reload = false
+				a.Pulse1.Period = 0x180
+				a.Pulse2.Period = 0x280
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The divider reloads here without having reached 0.
+			name: "Reload with Divider 3 leaves Period",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 1, Reload: true, Divider: 3},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x200, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Shift: 2, Reload: true, Divider: 2},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.Pulse1Sweep.Reload = false
+				a.Pulse2Sweep.Reload = false
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The targets, 10 and 9, would sound, so an update would unmute both.
+			name: "Period 7 is muted: it stays, and Divider still reloads",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 7, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 1, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 6, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Shift: 1, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "Period 8 with Shift 1 goes to $00C",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 8, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 1, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 8, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Shift: 1, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.Pulse1.Period = 0x00C
+				a.Pulse2.Period = 0x00C
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "Shift 2 takes Period $666 to $7FF",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x666, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 2, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x666, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Shift: 2, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.Pulse1.Period = 0x7FF
+				a.Pulse2.Period = 0x7FF
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The target is $800.
+			name: "Shift 2 leaves Period $667, and Divider still reloads",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x667, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 2, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x667, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Shift: 2, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Pulse 1 adds $80 and pulse 2 subtracts $C0.
+			name: "both pulses update, each by its own sweep",
+			start: apu.APU{
+				FrameCycle:  14912,
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 9, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 6, Shift: 1, Divider: 0},
+				Pulse2:      apu.Pulse{Duty: 2, Period: 0x300, Timer: 14, Step: 3},
+				Pulse2Sweep: apu.Sweep{Enabled: true, Period: 3, Negate: true, Shift: 2, Divider: 0},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.Pulse1.Timer = 8
+				a.Pulse1Sweep.Divider = 6
+				a.Pulse2.Timer = 13
+				a.Pulse2Sweep.Divider = 3
+				a.Pulse1.Period = 0x180
+				a.Pulse2.Period = 0x240
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Each $80 write to $4017 clocks a half-frame on the third cycle after
+			// it. The first and third clocks find Divider at 0, and the third adds
+			// to the Period the first one left.
+			name: "three clocks with sweep Period 1 update twice, $100 to $180 to $240",
+			start: apu.APU{
+				Pulse1:      apu.Pulse{Duty: 1, Period: 0x100, Timer: 100, Step: 5},
+				Pulse1Sweep: apu.Sweep{Enabled: true, Period: 1, Shift: 1, Divider: 0},
+			},
+			run: func(a *apu.APU) {
+				for range 3 {
+					a.WriteRegister(apu.FrameCounterRegister, 0x80)
+					a.Advance(3)
+				}
+			},
+			cycles: 9,
+			want: func(a *apu.APU) {
+				a.FrameCounter = 0x80
+				a.FiveStep = true
+				a.Pulse1.Period = 0x240
+				a.Pulse1.Timer = 91
+				a.Pulse1Sweep.Divider = 1
+				a.DMC.Timer = 419
+				a.DMC.BitsRemaining = 7
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}

@@ -91,14 +91,14 @@ func (p *Pulse) clockTimer() {
 // the count has run out.
 func (p *Pulse) output(count, volume byte, sweep Sweep) byte {
 	target := p.targetPeriod(sweep)
-	if p.muted(count, target) {
+	if count == 0 || p.muted(target) {
 		return 0
 	}
 	return pulseDutyOutputs[p.Duty][p.Step] * volume
 }
 
-func (p *Pulse) muted(count byte, target uint16) bool {
-	return count == 0 || p.Period < pulseMinPeriod || target > pulseMaxPeriod
+func (p *Pulse) muted(target uint16) bool {
+	return p.Period < pulseMinPeriod || target > pulseMaxPeriod
 }
 
 func (p *Pulse) targetPeriod(sweep Sweep) uint16 {
