@@ -164,6 +164,7 @@ func (a *APU) Advance(cycles int) int {
 		}
 		a.cycleFrame()
 		a.cyclePulses()
+		a.cycleTriangle()
 	}
 	return fetchCount
 }
@@ -265,6 +266,10 @@ func (a *APU) lastCycle() int {
 func (a *APU) cyclePulses() {
 	a.Pulse1.clockTimer()
 	a.Pulse2.clockTimer()
+}
+
+func (a *APU) cycleTriangle() {
+	a.Triangle.clockTimer(a.TriangleLength.Count, a.TriangleLinear.Count)
 }
 
 // WriteRegister handles a CPU write to reg. A control register write sets its

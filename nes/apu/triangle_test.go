@@ -105,7 +105,9 @@ func TestTrianglePeriodWrite(t *testing.T) {
 func TestLinearCounterClock(t *testing.T) {
 	// Unless a row says otherwise: one cycle from FrameCycle 7456 to 7457, the
 	// frame counter's first step, which clocks a quarter-frame and no
-	// half-frame. The triangle's timer is left at zero.
+	// half-frame. The triangle's Period and Timer are 0, so its timer clocks on
+	// that cycle, and Step moves to 1 in the rows that end with both counters
+	// non-zero.
 	tests := []stateTest{
 		{
 			// The length counter silences the channel but doesn't stop this one.
@@ -167,6 +169,7 @@ func TestLinearCounterClock(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.TriangleLinear.Count = 4
+				a.Triangle.Step = 1
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},
@@ -186,6 +189,7 @@ func TestLinearCounterClock(t *testing.T) {
 				a.FrameCycle = 7457
 				a.TriangleLinear.Count = 96
 				a.TriangleLinear.Reload = false
+				a.Triangle.Step = 1
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},
@@ -204,6 +208,7 @@ func TestLinearCounterClock(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameCycle = 7457
 				a.TriangleLinear.Count = 31
+				a.Triangle.Step = 1
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},
@@ -241,6 +246,209 @@ func TestLinearCounterClock(t *testing.T) {
 				a.FrameCycle = 14913
 				a.TriangleLength.Count = 29
 				a.TriangleLinear.Count = 4
+				a.Triangle.Step = 1
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
+func TestTriangleTimer(t *testing.T) {
+	// Unless a row says otherwise: one cycle from FrameCycle 100, away from
+	// every frame counter step, with both counters non-zero so the channel
+	// sounds.
+	length := apu.LengthCounter{Enabled: true, Count: 30}
+	linear := apu.LinearCounter{ReloadValue: 9, Count: 5}
+	tests := []stateTest{
+		{
+			name: "Timer 5 counts to 4, leaving Step",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 0x0FD, Timer: 5, Step: 3},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Reaching 0 isn't the clock: that takes the next cycle.
+			name: "Timer 1 counts to 0, leaving Step",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 0x0FD, Timer: 1, Step: 3},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 0
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Hardware clocks this timer every CPU cycle, not every other one as
+			// on the pulses, so a step lasts 253+1 = 254 cycles: this one and 253
+			// more.
+			name: "Timer 0 with Period $0FD reloads Timer 253 and moves Step 3 to 4",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 0x0FD, Timer: 0, Step: 3},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 253
+				a.Triangle.Step = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The longest period, 2048 cycles.
+			name: "Timer 0 with Period $7FF reloads Timer 2047",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 0x7FF, Timer: 0, Step: 3},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 2047
+				a.Triangle.Step = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The shortest period, a step every cycle. Period 0 doesn't stop the waveform.
+			name: "Timer 0 with Period 0 reloads Timer 0 and still moves Step",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 0, Timer: 0, Step: 3},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 0
+				a.Triangle.Step = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The waveform has 32 steps, not the pulses' 8.
+			name: "Step 31 wraps to 0",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 0x0FD, Timer: 0, Step: 31},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 253
+				a.Triangle.Step = 0
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The timer runs on while the channel is silent; only the waveform stops.
+			name: "a linear count of 0 leaves Step and still reloads Timer",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9},
+				Triangle:       apu.Triangle{Period: 0x123, Timer: 0, Step: 21},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 291
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Enabled stays set, as when the counter has run down by itself.
+			name: "a length count of 0 leaves Step and still reloads Timer",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: apu.LengthCounter{Enabled: true},
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 0x123, Timer: 0, Step: 21},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.Triangle.Timer = 291
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// A step lasts 8+1 = 9 cycles, so the 32 steps take 288 and cycle 289
+			// is the 33rd clock. A step one cycle too long or short misses it.
+			name: "289 cycles with Period 8 run one whole waveform and start the next",
+			start: apu.APU{
+				FrameCycle:     100,
+				TriangleLength: length,
+				TriangleLinear: linear,
+				Triangle:       apu.Triangle{Period: 8, Timer: 0, Step: 3},
+			},
+			run:    func(a *apu.APU) { a.Advance(289) },
+			cycles: 289,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 389
+				a.Triangle.Timer = 8
+				a.Triangle.Step = 4
+				a.DMC.Timer = 139
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The restart takes the frame counter's whole cycle, not the channels'.
+			name: "a cycle the frame counter restarts on still runs the timer",
+			start: apu.APU{
+				FrameRestartDelay: 1,
+				FrameCycle:        100,
+				TriangleLength:    length,
+				TriangleLinear:    linear,
+				Triangle:          apu.Triangle{Period: 0x123, Timer: 5, Step: 21},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 0
+				a.FrameCycle = 0
+				a.Triangle.Timer = 4
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
 			},

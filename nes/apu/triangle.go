@@ -3,6 +3,8 @@ package apu
 const (
 	triangleReloadValueBits = 0x7F
 	triangleHaltBit         = 0x80
+
+	triangleWaveformLastStep = 31
 )
 
 type Triangle struct {
@@ -21,6 +23,22 @@ func (t *Triangle) writePeriodLow(v byte) {
 func (t *Triangle) writePeriodHigh(v byte) {
 	t.Period &= timerPeriodLowMask
 	t.Period |= uint16(v&timerPeriodHighBits) << timerPeriodShift
+}
+
+func (t *Triangle) clockTimer(lengthCount, linearCount byte) {
+	if t.Timer > 0 {
+		t.Timer--
+		return
+	}
+	t.Timer = int(t.Period)
+	if lengthCount == 0 || linearCount == 0 {
+		return
+	}
+	if t.Step == triangleWaveformLastStep {
+		t.Step = 0
+		return
+	}
+	t.Step++
 }
 
 type LinearCounter struct {
