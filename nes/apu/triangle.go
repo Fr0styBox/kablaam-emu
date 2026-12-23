@@ -33,14 +33,14 @@ func (l *LinearCounter) writeControl(v byte) {
 	l.ReloadValue = v & triangleReloadValueBits
 }
 
-func (l *LinearCounter) clockQuarterFrame(halted bool) {
+func (l *LinearCounter) clockQuarterFrame(keepReload bool) {
 	if l.Reload {
-		if !halted {
-			l.Reload = false
-		}
 		l.Count = l.ReloadValue
+		if keepReload {
+			return
+		}
+		l.Reload = false
 		return
-
 	}
 	if l.Count > 0 {
 		l.Count--
