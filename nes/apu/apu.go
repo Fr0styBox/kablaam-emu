@@ -120,6 +120,7 @@ type APU struct {
 	Pulse1Sweep Sweep
 	Pulse2Sweep Sweep
 
+	Triangle       Triangle
 	TriangleLinear LinearCounter
 
 	DMC DMC // the delta modulation channel; so far its sample reader and output timer
@@ -304,8 +305,11 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.TriangleLength.setHalt(v, triangleHaltBit)
 		a.TriangleLinear.writeControl(v)
 	case TriangleTimerRegister:
+		a.Triangle.writePeriodLow(v)
 	case TriangleLengthRegister:
 		a.TriangleLength.load(v)
+		a.Triangle.writePeriodHigh(v)
+		a.TriangleLinear.setReload()
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 		a.NoiseEnvelope.writeControl(v)
