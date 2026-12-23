@@ -1,8 +1,7 @@
 package apu
 
-// The register bits a pulse channel's waveform reads, and the sequencer's
-// timing. The 11-bit period is split over two registers: its low 8 bits are the
-// whole of $4002 or $4006, and its high 3 are bits 2-0 of $4003 or $4007.
+// The duty bits of a pulse channel's control register, and the sequencer's
+// timing. The timer period's bits are in apu.go, shared with the triangle.
 const (
 	pulseDutyShift = 6 // $4000 and $4004 bits 7-6: the duty
 
