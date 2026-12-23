@@ -13,9 +13,14 @@ const (
 	pulseCPUCyclesPerTimerClock = 2 // hardware clocks the timer every other CPU cycle
 	pulseWaveformLastStep       = 7 // the step the waveform wraps to 0 after
 
-	pulseMinPeriod = 8
-	pulseMaxPeriod = 0x7FF
+	// The periods a pulse sounds at. The sweep mutes it while Period is below
+	// the first or the target period is above the second.
+	pulseMinPeriod = 8     // fixed in hardware; it plays about 12.4 kHz
+	pulseMaxPeriod = 0x7FF // the largest value 11 bits hold
 
+	// How each channel's sweep negates its change, a wiring difference no
+	// register controls: pulse 1 adds the ones' complement, -change-1, and
+	// pulse 2 the two's complement, -change (nesdev wiki, APU Sweep).
 	pulse1OnesComplement = true
 	pulse2OnesComplement = false
 )
@@ -35,8 +40,9 @@ var pulseDutyOutputs = [4][8]byte{
 // Pulse is a pulse channel's waveform generator: a timer that clocks a
 // sequencer through the 8 steps of a duty pattern. A waveform lasts
 // 16*(Period+1) CPU cycles, which sets the note's pitch. The channel's volume
-// is its Envelope, and its LengthCounter silences it. Its fields are state, so
-// Tooling can save and inspect them (ADR 0003).
+// is its Envelope, its LengthCounter silences it, and its Sweep moves Period and
+// mutes it. Its fields are state, so Tooling can save and inspect them (ADR
+// 0003).
 type Pulse struct {
 	Duty   byte   // control register bits 7-6: which waveform plays, an index into pulseDutyOutputs
 	Period uint16 // the 11-bit timer period from the timer and length registers; a step lasts 2*(Period+1) CPU cycles
@@ -90,8 +96,8 @@ func (p *Pulse) clockTimer() {
 }
 
 // output returns the channel's level, 0-15, from its length counter's count and
-// its envelope's volume: the volume on a high step, or 0 on a low one or once
-// the count has run out.
+// its envelope's volume: the volume on a high step, or 0 on a low one, once the
+// count has run out, or while the sweep mutes the channel.
 func (p *Pulse) output(count, volume byte, sweep Sweep, onesComplement bool) byte {
 	target := p.targetPeriod(sweep, onesComplement)
 	if count == 0 || p.muted(target) {
@@ -100,10 +106,18 @@ func (p *Pulse) output(count, volume byte, sweep Sweep, onesComplement bool) byt
 	return pulseDutyOutputs[p.Duty][p.Step] * volume
 }
 
+// muted reports whether the sweep silences the channel, given its target
+// period. It holds even while the sweep is disabled or its shift is 0. The
+// length counter is left out: it silences the output too, but unlike this it
+// doesn't stop the sweep from updating Period.
 func (p *Pulse) muted(target uint16) bool {
 	return p.Period < pulseMinPeriod || target > pulseMaxPeriod
 }
 
+// targetPeriod returns the period the sweep would move to next: Period plus
+// itself shifted right, or less that if Negate is set. onesComplement, true for
+// pulse 1, subtracts one more. A target below zero is 0; without that check it
+// would wrap to $FFFF, and muted would silence the channel.
 func (p *Pulse) targetPeriod(sweep Sweep, onesComplement bool) uint16 {
 	change := p.Period >> sweep.Shift
 	target := p.Period + change
@@ -116,6 +130,10 @@ func (p *Pulse) targetPeriod(sweep Sweep, onesComplement bool) uint16 {
 	return target
 }
 
+// updatePeriod is a half-frame clock: it moves Period to the sweep's target if
+// the divider is at 0, the sweep is enabled with a non-zero shift, and it isn't
+// muting the channel. It must run before the same clock's clockDivider. Timer
+// is left alone, as in writePeriodLow.
 func (p *Pulse) updatePeriod(sweep Sweep, onesComplement bool) {
 	target := p.targetPeriod(sweep, onesComplement)
 	if sweep.Divider == 0 && sweep.Enabled && sweep.Shift != 0 && !p.muted(target) {
