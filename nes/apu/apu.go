@@ -28,7 +28,7 @@ const (
 	Pulse2TimerRegister     Register = 0x06 // $4006: as $4002, for pulse 2
 	Pulse2LengthRegister    Register = 0x07 // $4007: as $4003, for pulse 2
 	TriangleControlRegister Register = 0x08 // $4008: write, the length counter's halt bit (bit 7)
-	TrianbleTimerRegister   Register = 0x0A
+	TriangleTimerRegister   Register = 0x0A
 	TriangleLengthRegister  Register = 0x0B // $400B: write, the triangle's length counter load (bits 7-3)
 	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise, which has no duty
 	NoiseLengthRegister     Register = 0x0F // $400F: write, noise's length counter load (bits 7-3); any write restarts the envelope
@@ -303,7 +303,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case TriangleControlRegister:
 		a.TriangleLength.setHalt(v, triangleHaltBit)
 		a.TriangleLinear.writeControl(v)
-	case TrianbleTimerRegister:
+	case TriangleTimerRegister:
 	case TriangleLengthRegister:
 		a.TriangleLength.load(v)
 	case NoiseControlRegister:

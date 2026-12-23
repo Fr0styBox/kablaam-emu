@@ -1,7 +1,8 @@
 package apu
 
 const (
-	triangleHaltBit = 0x80
+	triangleReloadValueBits = 0x7F
+	triangleHaltBit         = 0x80
 )
 
 type Triangle struct {
@@ -17,6 +18,5 @@ type LinearCounter struct {
 }
 
 func (l *LinearCounter) writeControl(v byte) {
-	l.ReloadValue = v &^ triangleHaltBit
-
+	l.ReloadValue = v & triangleReloadValueBits
 }
