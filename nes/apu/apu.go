@@ -424,6 +424,7 @@ func (a *APU) Reset() {
 	a.WriteRegister(FrameCounterRegister, a.FrameCounter)
 	a.WriteRegister(StatusRegister, 0x00)
 	a.FrameIRQ = false
+	a.Triangle.Step = 0
 }
 
 // Pulse1Output returns pulse 1's current level, 0-15: its envelope's volume on
@@ -436,4 +437,8 @@ func (a *APU) Pulse1Output() byte {
 // Pulse2Output returns pulse 2's current level, as Pulse1Output does pulse 1's.
 func (a *APU) Pulse2Output() byte {
 	return a.Pulse2.output(a.Pulse2Length.Count, a.Pulse2Envelope.Volume(), a.Pulse2Sweep, pulse2OnesComplement)
+}
+
+func (a *APU) TriangleOutput() byte {
+	return a.Triangle.output()
 }

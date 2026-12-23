@@ -458,3 +458,58 @@ func TestTriangleTimer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestTriangleOutput(t *testing.T) {
+	t.Run("the 32 steps play 15 down to 0, then 0 up to 15", func(t *testing.T) {
+		// The sequence from the nesdev wiki's APU Triangle page. 0 and 15 each
+		// play twice in a row, where it turns round.
+		levels := [32]byte{
+			15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
+			0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+		}
+		for step, want := range levels {
+			a := apu.APU{
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9, Count: 5},
+				Triangle:       apu.Triangle{Period: 0x0FD, Step: byte(step)},
+			}
+			if got := a.TriangleOutput(); got != want {
+				t.Errorf("step %d: TriangleOutput() = %d, want %d", step, got, want)
+			}
+		}
+	})
+
+	// A silent pulse outputs 0, but a silent triangle only stops moving: it
+	// holds the level of the step it stopped on.
+	held := []struct {
+		name  string
+		start apu.APU
+		want  byte
+	}{
+		{
+			name: "a linear count of 0 holds the current step's level",
+			start: apu.APU{
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9},
+				Triangle:       apu.Triangle{Period: 0x0FD, Step: 5},
+			},
+			want: 10,
+		},
+		{
+			name: "a length count of 0 holds the current step's level",
+			start: apu.APU{
+				TriangleLength: apu.LengthCounter{Enabled: true},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9, Count: 5},
+				Triangle:       apu.Triangle{Period: 0x0FD, Step: 20},
+			},
+			want: 4,
+		},
+	}
+	for _, tt := range held {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.start.TriangleOutput(); got != tt.want {
+				t.Errorf("TriangleOutput() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

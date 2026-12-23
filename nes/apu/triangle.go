@@ -13,6 +13,8 @@ type Triangle struct {
 	Step   byte
 }
 
+var triangleOutputs = [32]byte{15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+
 func (t *Triangle) writePeriodLow(v byte) {
 	t.Period &= timerPeriodHighMask
 	t.Period |= uint16(v)
@@ -39,6 +41,10 @@ func (t *Triangle) clockTimer(lengthCount, linearCount byte) {
 		return
 	}
 	t.Step++
+}
+
+func (t *Triangle) output() byte {
+	return triangleOutputs[t.Step]
 }
 
 type LinearCounter struct {
