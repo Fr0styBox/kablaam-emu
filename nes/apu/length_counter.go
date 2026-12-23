@@ -2,15 +2,13 @@ package apu
 
 // The register bits a length counter reads. A length register ($4003,
 // $4007, $400B, $400F) holds the length table index in bits 7-3; except on
-// noise, bits 2-0 are the timer period's high bits, which only the pulses read
-// so far (pulse.go). A control register holds the halt bit: bit 5 for pulse and
-// noise, whose control registers share a layout, and bit 7 for the triangle,
-// where it is also the linear counter's control flag.
+// noise, bits 2-0 are the timer period's high bits (apu.go). A control register
+// holds the halt bit: bit 5 for pulse and noise, whose control registers share a
+// layout, and bit 7 for the triangle, triangleHaltBit in triangle.go.
 const (
 	lengthCounterShift = 3 // the index's lowest bit
 
 	pulse12NoiseHaltBit = 0x20 // bit 5 of $4000, $4004 and $400C
-	triangleHaltBit     = 0x80 // bit 7 of $4008
 )
 
 // LengthCounter is one channel's length counter: the count of half-frame

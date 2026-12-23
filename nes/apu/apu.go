@@ -6,10 +6,12 @@
 // and noise channels, which its half-frame clocks count down; the envelopes
 // of the pulse and noise channels, which its quarter-frame clocks run; the
 // pulse channels' timers and duty waveforms, their sweep units, which the
-// half-frame clocks run, and their output levels; the DMC's sample reader,
-// which fetches sample bytes through a MemoryReader; and the state power-on
-// and reset leave them in. Its IRQ output is the frame and DMC IRQ flags; the
-// Console copies it to the CPU's IRQ line (ADR 0003).
+// half-frame clocks run, and their output levels; the triangle channel's timer,
+// waveform and output level, and its linear counter, which the quarter-frame
+// clocks run; the DMC's sample reader, which fetches sample bytes through a
+// MemoryReader; and the state power-on and reset leave them in. Its IRQ output
+// is the frame and DMC IRQ flags; the Console copies it to the CPU's IRQ line
+// (ADR 0003).
 package apu
 
 // Register numbers one of the APU's registers by its offset from $4000:
@@ -27,8 +29,9 @@ const (
 	Pulse2SweepRegister     Register = 0x05 // $4005: as $4001, for pulse 2
 	Pulse2TimerRegister     Register = 0x06 // $4006: as $4002, for pulse 2
 	Pulse2LengthRegister    Register = 0x07 // $4007: as $4003, for pulse 2
-	TriangleControlRegister Register = 0x08 // $4008: write, the length counter's halt bit (bit 7)
-	TriangleLengthRegister  Register = 0x0B // $400B: write, the triangle's length counter load (bits 7-3)
+	TriangleControlRegister Register = 0x08 // $4008: write, the length counter's halt bit (bit 7), also the linear counter's control flag, and the linear counter's reload value (bits 6-0)
+	TriangleTimerRegister   Register = 0x0A // $400A: as $4002, for the triangle
+	TriangleLengthRegister  Register = 0x0B // $400B: write, the length counter load (bits 7-3) and the timer period's high 3 bits (bits 2-0); any write sets the linear counter's reload flag
 	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise, which has no duty
 	NoiseLengthRegister     Register = 0x0F // $400F: write, noise's length counter load (bits 7-3); any write restarts the envelope
 	DMCControlRegister      Register = 0x10 // $4010: write, the DMC's IRQ enable (bit 7), loop (bit 6) and rate index (bits 3-0)
@@ -82,6 +85,17 @@ const (
 	frameIRQSetThirdCycle  = 0
 )
 
+// The 11-bit timer period of the pulses and the triangle, split over two
+// registers: its low 8 bits are the whole of the timer register ($4002, $4006,
+// $400A), and its high 3 are bits 2-0 of the length register ($4003, $4007,
+// $400B).
+const (
+	timerPeriodHighBits = 0x7                                    // the length register's bits 2-0
+	timerPeriodShift    = 8                                      // where the high bits sit in Period
+	timerPeriodLowMask  = 0xFF                                   // Period's low byte
+	timerPeriodHighMask = timerPeriodLowMask << timerPeriodShift // Period's high byte
+)
+
 // MemoryReader is the memory the DMC fetches its sample bytes from, the CPU's
 // address space: the Console passes its CPU bus to Connect (ADR 0003).
 type MemoryReader interface {
@@ -97,8 +111,8 @@ type APU struct {
 	FrameRestartDelay int  // cycles until a $4017 write restarts the sequence, 1-3; 0 for none pending
 	FrameIRQ          bool // the frame IRQ flag, $4015 bit 6: set at the end of a 4-step sequence, cleared by a $4015 read or the inhibit bit
 
-	// The channels' length counters. The rest of the triangle and noise
-	// channels comes later in milestone 8.
+	// The channels' length counters. The rest of the noise channel comes later
+	// in milestone 8.
 	Pulse1Length   LengthCounter
 	Pulse2Length   LengthCounter
 	TriangleLength LengthCounter
@@ -119,6 +133,11 @@ type APU struct {
 	Pulse1Sweep Sweep
 	Pulse2Sweep Sweep
 
+	// The triangle channel's waveform, and its linear counter, which silences
+	// it as TriangleLength does.
+	Triangle       Triangle
+	TriangleLinear LinearCounter
+
 	DMC DMC // the delta modulation channel; so far its sample reader and output timer
 
 	mem MemoryReader // the DMC's memory, set by Connect; wiring, not state, so PowerOn keeps it
@@ -132,7 +151,7 @@ func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 // Advance runs the APU for cycles CPU cycles, one at a time, so that every
 // event falls on its own cycle even when one call spans many, as an OAM DMA
 // stall does. Each cycle runs the DMC, then the frame counter, then the pulse
-// timers.
+// timers, then the triangle's.
 //
 // It returns how many sample bytes the DMC fetched, so the Console can stall
 // the CPU for each (ADR 0002). The APU doesn't run those stall cycles itself:
@@ -153,6 +172,7 @@ func (a *APU) Advance(cycles int) int {
 		}
 		a.cycleFrame()
 		a.cyclePulses()
+		a.cycleTriangle()
 	}
 	return fetchCount
 }
@@ -214,12 +234,14 @@ func (a *APU) cycleFrame() {
 }
 
 // quarterFrame clocks what the frame counter's quarter-frame steps clock: so
-// far, the three envelopes. Each channel's Halt is also its envelope's loop
-// flag.
+// far, the three envelopes and the triangle's linear counter. Each channel's
+// Halt is also its envelope's loop flag, and the triangle's is its linear
+// counter's control flag.
 func (a *APU) quarterFrame() {
 	a.Pulse1Envelope.clockQuarterFrame(a.Pulse1Length.Halt)
 	a.Pulse2Envelope.clockQuarterFrame(a.Pulse2Length.Halt)
 	a.NoiseEnvelope.clockQuarterFrame(a.NoiseLength.Halt)
+	a.TriangleLinear.clockQuarterFrame(a.TriangleLength.Halt)
 }
 
 // halfFrame clocks what the frame counter's half-frame steps clock: so far,
@@ -255,6 +277,13 @@ func (a *APU) cyclePulses() {
 	a.Pulse2.clockTimer()
 }
 
+// cycleTriangle runs the triangle's timer for one CPU cycle, on the frame
+// counter's restart cycles too. It follows cycleFrame, so a count that reaches 0
+// on this cycle already stops the waveform.
+func (a *APU) cycleTriangle() {
+	a.Triangle.clockTimer(a.TriangleLength.Count, a.TriangleLinear.Count)
+}
+
 // WriteRegister handles a CPU write to reg. A control register write sets its
 // channel's halt bit; on the pulse and noise channels, the envelope's volume
 // bits; and on the pulses, the duty. A length register write loads its
@@ -262,13 +291,15 @@ func (a *APU) cyclePulses() {
 // envelope's Start flag and, on the pulses, sets the period's high bits and
 // restarts the waveform; $4002 and $4006 set the period's low bits. $4001 and
 // $4005 set the pulses' sweeps, which act at the next half-frame, though their
-// muting follows the new bits at once. The triangle's and noise's other bits
-// come later in milestone 8. $4010, $4012 and $4013 set the DMC's registers.
-// A $4015 write enables or disables each
-// channel's length counter, starts the DMC sample or stops it, and clears the
-// DMC IRQ flag. A $4017 write is stored whole and starts the delay to the
-// restart. Its inhibit bit acts at once, clearing the flag; its mode waits for
-// the restart.
+// muting follows the new bits at once. The triangle has no envelope: $4008 also
+// sets its linear counter's reload value, and $400B, enabled or not, sets that
+// counter's Reload flag and the period's high bits, but doesn't restart the
+// waveform; $400A sets the period's low bits. Noise's other bits come later in
+// milestone 8. $4010, $4012 and $4013 set the DMC's registers. A $4015 write
+// enables or disables each channel's length counter, starts the DMC sample or
+// stops it, and clears the DMC IRQ flag. A $4017 write is stored whole and
+// starts the delay to the restart. Its inhibit bit acts at once, clearing the
+// flag; its mode waits for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case Pulse1ControlRegister:
@@ -299,8 +330,13 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.Pulse2.restartWaveform()
 	case TriangleControlRegister:
 		a.TriangleLength.setHalt(v, triangleHaltBit)
+		a.TriangleLinear.writeControl(v)
+	case TriangleTimerRegister:
+		a.Triangle.writePeriodLow(v)
 	case TriangleLengthRegister:
 		a.TriangleLength.load(v)
+		a.Triangle.writePeriodHigh(v)
+		a.TriangleLinear.Reload = true
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 		a.NoiseEnvelope.writeControl(v)
@@ -393,15 +429,17 @@ func (a *APU) PowerOn() {
 // again, so the mode it holds restarts 3 cycles later; $00 is written to
 // $4015, disabling the length counters and zeroing their counts, stopping
 // the DMC sample and clearing the DMC IRQ flag; and the frame IRQ flag is
-// cleared, even when the rewritten value doesn't inhibit it. Each Halt bit,
-// each envelope, each pulse and each sweep is kept: they belong to their
-// channel's own registers, which reset leaves alone (apu_reset
-// len_ctrs_enabled checks the triangle's Halt). As at power-on, the Console
-// runs the cycles before the CPU's first instruction.
+// cleared, even when the rewritten value doesn't inhibit it. The triangle's
+// waveform goes back to step 0, a level of 15 (nesdev wiki, CPU power up state).
+// Each Halt bit, each envelope, each pulse, each sweep and the rest of the
+// triangle is kept: they belong to their channel's own registers, which reset
+// leaves alone (apu_reset len_ctrs_enabled checks the triangle's Halt). As at
+// power-on, the Console runs the cycles before the CPU's first instruction.
 func (a *APU) Reset() {
 	a.WriteRegister(FrameCounterRegister, a.FrameCounter)
 	a.WriteRegister(StatusRegister, 0x00)
 	a.FrameIRQ = false
+	a.Triangle.Step = 0
 }
 
 // Pulse1Output returns pulse 1's current level, 0-15: its envelope's volume on
@@ -414,4 +452,11 @@ func (a *APU) Pulse1Output() byte {
 // Pulse2Output returns pulse 2's current level, as Pulse1Output does pulse 1's.
 func (a *APU) Pulse2Output() byte {
 	return a.Pulse2.output(a.Pulse2Length.Count, a.Pulse2Envelope.Volume(), a.Pulse2Sweep, pulse2OnesComplement)
+}
+
+// TriangleOutput returns the triangle's current level, 0-15: its waveform's
+// current step. Unlike a pulse, a silent triangle holds its last level. Reading
+// it changes nothing.
+func (a *APU) TriangleOutput() byte {
+	return a.Triangle.output()
 }

@@ -29,6 +29,8 @@ func TestPowerOn(t *testing.T) {
 				Pulse2:            apu.Pulse{Duty: 2, Period: 0x5A5, Timer: 14, Step: 3},
 				Pulse1Sweep:       apu.Sweep{Enabled: true, Period: 5, Negate: true, Shift: 2, Reload: true, Divider: 3},
 				Pulse2Sweep:       apu.Sweep{Enabled: true, Period: 6, Negate: true, Shift: 3, Reload: true, Divider: 4},
+				Triangle:          apu.Triangle{Period: 0x3C3, Timer: 17, Step: 21},
+				TriangleLinear:    apu.LinearCounter{ReloadValue: 0x55, Reload: true, Count: 7},
 				DMC: apu.DMC{
 					IRQEnabled:     true,
 					Loop:           true,
@@ -170,6 +172,21 @@ func TestReset(t *testing.T) {
 			run: func(a *apu.APU) { a.Reset() },
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 3
+			},
+		},
+		{
+			// Unlike the pulses' Step, the triangle's goes back to the start of the
+			// waveform, a level of 15 (nesdev wiki, CPU power up state). Period and
+			// the linear counter come from the channel's own registers.
+			name: "reset sets the triangle's Step to 0, leaving its Period and Timer and the linear counter",
+			start: apu.APU{
+				Triangle:       apu.Triangle{Period: 0x3C3, Timer: 17, Step: 21},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 0x55, Reload: true, Count: 7},
+			},
+			run: func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
+				a.Triangle.Step = 0
 			},
 		},
 		{

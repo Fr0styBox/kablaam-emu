@@ -1,14 +1,9 @@
 package apu
 
-// The register bits a pulse channel's waveform reads, and the sequencer's
-// timing. The 11-bit period is split over two registers: its low 8 bits are the
-// whole of $4002 or $4006, and its high 3 are bits 2-0 of $4003 or $4007.
+// The duty bits of a pulse channel's control register, and the sequencer's
+// timing. The timer period's bits are in apu.go, shared with the triangle.
 const (
-	pulseDutyShift      = 6                                      // $4000 and $4004 bits 7-6: the duty
-	pulsePeriodHighBits = 0x7                                    // $4003 and $4007 bits 2-0: the period's high bits
-	pulsePeriodShift    = 8                                      // where the high bits sit in Period
-	pulsePeriodLowMask  = 0xFF                                   // Period's low byte
-	pulsePeriodHighMask = pulsePeriodLowMask << pulsePeriodShift // Period's high byte
+	pulseDutyShift = 6 // $4000 and $4004 bits 7-6: the duty
 
 	pulseCPUCyclesPerTimerClock = 2 // hardware clocks the timer every other CPU cycle
 	pulseWaveformLastStep       = 7 // the step the waveform wraps to 0 after
@@ -60,15 +55,15 @@ func (p *Pulse) writeDuty(v byte) {
 // writePeriodHigh, it leaves Timer alone: a new period takes effect at the next
 // reload.
 func (p *Pulse) writePeriodLow(v byte) {
-	p.Period &= pulsePeriodHighMask
+	p.Period &= timerPeriodHighMask
 	p.Period |= uint16(v)
 }
 
 // writePeriodHigh handles the period's high 3 bits in a length register write.
 // The rest of the byte is the length counter load.
 func (p *Pulse) writePeriodHigh(v byte) {
-	p.Period &= pulsePeriodLowMask
-	p.Period |= uint16(v&pulsePeriodHighBits) << pulsePeriodShift
+	p.Period &= timerPeriodLowMask
+	p.Period |= uint16(v&timerPeriodHighBits) << timerPeriodShift
 }
 
 // restartWaveform goes back to the waveform's first step. A length register

@@ -39,8 +39,11 @@ func TestLengthLoad(t *testing.T) {
 			start: apu.APU{
 				TriangleLength: apu.LengthCounter{Enabled: true, Count: 3},
 			},
-			run:  func(a *apu.APU) { a.WriteRegister(apu.TriangleLengthRegister, 0x50) },
-			want: func(a *apu.APU) { a.TriangleLength.Count = 60 },
+			run: func(a *apu.APU) { a.WriteRegister(apu.TriangleLengthRegister, 0x50) },
+			want: func(a *apu.APU) {
+				a.TriangleLength.Count = 60
+				a.TriangleLinear.Reload = true
+			},
 		},
 		{
 			name: "writing $A0 to $400F loads noise with 48",
@@ -83,7 +86,7 @@ func TestLengthLoad(t *testing.T) {
 				NoiseLength:  apu.LengthCounter{Enabled: true},
 			},
 			run:  func(a *apu.APU) { a.WriteRegister(apu.TriangleLengthRegister, 0x08) },
-			want: func(a *apu.APU) {},
+			want: func(a *apu.APU) { a.TriangleLinear.Reload = true },
 		},
 		{
 			name: "writing $08 to $400F with noise disabled leaves its count 0",
@@ -151,7 +154,10 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $7F to $4008 clears triangle's Halt",
 			start: apu.APU{TriangleLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 31}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.TriangleControlRegister, 0x7F) },
-			want:  func(a *apu.APU) { a.TriangleLength.Halt = false },
+			want: func(a *apu.APU) {
+				a.TriangleLength.Halt = false
+				a.TriangleLinear.ReloadValue = 0x7F
+			},
 		},
 		{
 			name:  "writing $20 to $400C sets noise's Halt",
@@ -209,7 +215,10 @@ func TestLengthHalt(t *testing.T) {
 			name:  "writing $FF to $4008 sets triangle's Halt",
 			start: apu.APU{TriangleLength: apu.LengthCounter{Enabled: true, Count: 32}},
 			run:   func(a *apu.APU) { a.WriteRegister(apu.TriangleControlRegister, 0xFF) },
-			want:  func(a *apu.APU) { a.TriangleLength.Halt = true },
+			want: func(a *apu.APU) {
+				a.TriangleLength.Halt = true
+				a.TriangleLinear.ReloadValue = 0x7F
+			},
 		},
 		{
 			name:  "writing $00 to $4008 clears triangle's Halt",
