@@ -13,8 +13,8 @@ const (
 	pulseCPUCyclesPerTimerClock = 2 // hardware clocks the timer every other CPU cycle
 	pulseWaveformLastStep       = 7 // the step the waveform wraps to 0 after
 
-	pulseMuteOutputPeriodThreshold = 8
-	pulseMaxPeriod                 = 0x7FF
+	pulseMinPeriod = 8
+	pulseMaxPeriod = 0x7FF
 )
 
 // pulseDutyOutputs is the waveform of each duty, by step in the order they are
@@ -89,14 +89,23 @@ func (p *Pulse) clockTimer() {
 // output returns the channel's level, 0-15, from its length counter's count and
 // its envelope's volume: the volume on a high step, or 0 on a low one or once
 // the count has run out.
-func (p *Pulse) output(count, volume, shift byte, negate bool) byte {
-	change := p.Period >> shift
-	target := p.Period + change
-	if negate {
-		target = p.Period - change
-	}
-	if count == 0 || p.Period < pulseMuteOutputPeriodThreshold || target > pulseMaxPeriod {
+func (p *Pulse) output(count, volume byte, sweep Sweep) byte {
+	target := p.targetPeriod(sweep)
+	if p.muted(count, target) {
 		return 0
 	}
 	return pulseDutyOutputs[p.Duty][p.Step] * volume
+}
+
+func (p *Pulse) muted(count byte, target uint16) bool {
+	return count == 0 || p.Period < pulseMinPeriod || target > pulseMaxPeriod
+}
+
+func (p *Pulse) targetPeriod(sweep Sweep) uint16 {
+	change := p.Period >> sweep.Shift
+	target := p.Period + change
+	if sweep.Negate {
+		target = p.Period - change
+	}
+	return target
 }
