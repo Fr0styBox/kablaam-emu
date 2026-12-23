@@ -231,6 +231,7 @@ func (a *APU) quarterFrame() {
 	a.Pulse1Envelope.clockQuarterFrame(a.Pulse1Length.Halt)
 	a.Pulse2Envelope.clockQuarterFrame(a.Pulse2Length.Halt)
 	a.NoiseEnvelope.clockQuarterFrame(a.NoiseLength.Halt)
+	a.TriangleLinear.clockQuarterFrame(a.TriangleLength.Halt)
 }
 
 // halfFrame clocks what the frame counter's half-frame steps clock: so far,

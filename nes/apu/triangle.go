@@ -32,3 +32,17 @@ type LinearCounter struct {
 func (l *LinearCounter) writeControl(v byte) {
 	l.ReloadValue = v & triangleReloadValueBits
 }
+
+func (l *LinearCounter) clockQuarterFrame(halted bool) {
+	if l.Reload {
+		if !halted {
+			l.Reload = false
+		}
+		l.Count = l.ReloadValue
+		return
+
+	}
+	if l.Count > 0 {
+		l.Count--
+	}
+}

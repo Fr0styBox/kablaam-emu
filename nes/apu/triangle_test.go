@@ -101,3 +101,152 @@ func TestTrianglePeriodWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
 }
+
+func TestLinearCounterClock(t *testing.T) {
+	// Unless a row says otherwise: one cycle from FrameCycle 7456 to 7457, the
+	// frame counter's first step, which clocks a quarter-frame and no
+	// half-frame. The triangle's timer is left at zero.
+	tests := []stateTest{
+		{
+			// The length counter silences the channel but doesn't stop this one.
+			name: "Count 5 counts to 4, even with a length count of 0",
+			start: apu.APU{
+				FrameCycle:     7456,
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9, Count: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.TriangleLinear.Count = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			name: "Count 1 counts to 0",
+			start: apu.APU{
+				FrameCycle:     7456,
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9, Count: 1},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.TriangleLinear.Count = 0
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Only Reload loads the count: running out doesn't.
+			name: "Count 0 stays 0 with ReloadValue 9",
+			start: apu.APU{
+				FrameCycle:     7456,
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Halt stops the length counter, not this one. Here it only keeps Reload
+			// set, and Reload is clear.
+			name: "Count 5 counts to 4 with Halt set",
+			start: apu.APU{
+				FrameCycle:     7456,
+				TriangleLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 30},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9, Count: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.TriangleLinear.Count = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// The clock loads the count instead of counting it down, so the result is
+			// 96 and not 95.
+			name: "Reload with Halt clear loads Count from ReloadValue and clears Reload",
+			start: apu.APU{
+				FrameCycle:     7456,
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 96, Reload: true, Count: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.TriangleLinear.Count = 96
+				a.TriangleLinear.Reload = false
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// With Reload kept, every clock loads the count again, so the note
+			// holds until a $4008 write clears Halt.
+			name: "Reload with Halt set loads Count from ReloadValue and keeps Reload",
+			start: apu.APU{
+				FrameCycle:     7456,
+				TriangleLength: apu.LengthCounter{Enabled: true, Halt: true, Count: 30},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 31, Reload: true, Count: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.TriangleLinear.Count = 31
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// 0 is a real value to load, which silences the channel.
+			name: "Reload with ReloadValue 0 sets Count 0 and clears Reload",
+			start: apu.APU{
+				FrameCycle:     7456,
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				TriangleLinear: apu.LinearCounter{Reload: true, Count: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 7457
+				a.TriangleLinear.Count = 0
+				a.TriangleLinear.Reload = false
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+		{
+			// Step 2 is a half-frame and a quarter-frame at once, so the length
+			// counter counts down too.
+			name: "a half-frame clock counts it down once",
+			start: apu.APU{
+				FrameCycle:     14912,
+				TriangleLength: apu.LengthCounter{Enabled: true, Count: 30},
+				TriangleLinear: apu.LinearCounter{ReloadValue: 9, Count: 5},
+			},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 14913
+				a.TriangleLength.Count = 29
+				a.TriangleLinear.Count = 4
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
