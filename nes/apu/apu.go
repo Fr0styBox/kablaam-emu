@@ -344,7 +344,7 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 		a.NoiseEnvelope.writeControl(v)
 	case NoisePeriodRegister:
-		a.Noise.writeControl(v)
+		a.Noise.writePeriod(v)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
 		a.NoiseEnvelope.Start = true

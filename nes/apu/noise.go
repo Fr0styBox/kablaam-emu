@@ -1,8 +1,8 @@
 package apu
 
 const (
-	noisePeriodBits = 0x0F
-	noiseModeBit    = 0x80
+	noisePeriodIndexBits = 0x0F
+	noiseModeBit         = 0x80
 )
 
 type Noise struct {
@@ -12,7 +12,7 @@ type Noise struct {
 	ShiftRegister uint16
 }
 
-func (n *Noise) writeControl(v byte) {
+func (n *Noise) writePeriod(v byte) {
 	n.Mode = v&noiseModeBit != 0
-	n.PeriodIndex = v & noisePeriodBits
+	n.PeriodIndex = v & noisePeriodIndexBits
 }
