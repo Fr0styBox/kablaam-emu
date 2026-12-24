@@ -21,10 +21,11 @@ const (
 )
 
 const (
-	dmcLevelBits     = 0x7F
-	dmcLevelStepSize = 2
-	dmcOutputBit     = 0x01
-	dmcLevelMax      = 127
+	dmcLevelBits      = 0x7F
+	dmcLevelResetBits = 0x7E
+	dmcLevelStepSize  = 2
+	dmcOutputBit      = 0x01
+	dmcLevelMax       = 127
 )
 
 // dmcRateTable is the output timer's period in CPU cycles for each $4010
