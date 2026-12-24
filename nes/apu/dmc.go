@@ -25,7 +25,6 @@ const (
 	dmcLevelStepSize = 2
 	dmcOutputBit     = 0x01
 	dmcLevelMax      = 127
-	dmcLevelMin      = 0
 )
 
 // dmcRateTable is the output timer's period in CPU cycles for each $4010
@@ -156,6 +155,23 @@ func (d *DMC) clockTimer() {
 // starts a new output cycle of 8 clocks, taking the buffer's byte if it is
 // full; with the buffer empty, the cycle is silent.
 func (d *DMC) clockOutput() {
+	d.playBit()
+	d.ShiftRegister >>= 1
+	if d.BitsRemaining > 0 {
+		d.BitsRemaining--
+	} else {
+		d.Sounding = d.BufferFull
+		d.BitsRemaining = 7
+		if d.BufferFull {
+			d.ShiftRegister = d.Buffer
+			d.BufferFull = false
+			d.Buffer = 0
+			return
+		}
+	}
+}
+
+func (d *DMC) playBit() {
 	if d.Sounding {
 		if d.ShiftRegister&dmcOutputBit != 0 {
 			if d.Level+dmcLevelStepSize <= dmcLevelMax {
@@ -164,20 +180,5 @@ func (d *DMC) clockOutput() {
 		} else if d.Level >= dmcLevelStepSize {
 			d.Level -= dmcLevelStepSize
 		}
-
-	}
-	d.ShiftRegister >>= 1
-	if d.BitsRemaining > 0 {
-		d.BitsRemaining--
-	} else {
-		d.BitsRemaining = 7
-		if d.BufferFull {
-			d.ShiftRegister = d.Buffer
-			d.Sounding = true
-			d.BufferFull = false
-			d.Buffer = 0
-			return
-		}
-		d.Sounding = false
 	}
 }
