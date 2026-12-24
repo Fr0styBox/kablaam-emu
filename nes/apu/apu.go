@@ -431,7 +431,7 @@ func (a *APU) IRQ() bool {
 // 4017_timing). The memory Connect set is kept, so a Console can connect
 // before or after power-on.
 func (a *APU) PowerOn() {
-	*a = APU{mem: a.mem}
+	*a = APU{mem: a.mem, Noise: Noise{ShiftRegister: 0x0001}}
 	a.WriteRegister(FrameCounterRegister, 0x00)
 }
 

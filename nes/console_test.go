@@ -1582,7 +1582,7 @@ func TestNew(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7,
 				PPU:         ppu.PPU{Dot: 21, Dots: 21},
-				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // DMC: 16 cycles, one clock
+				APU:         apu.APU{FrameCycle: 6, Noise: apu.Noise{ShiftRegister: 0x0800}, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // noise: a clock every 4 cycles; DMC: 16 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1599,7 +1599,7 @@ func TestNew(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7,
 				PPU:         ppu.PPU{Dot: 21, Dots: 21},
-				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // DMC: 16 cycles, one clock
+				APU:         apu.APU{FrameCycle: 6, Noise: apu.Noise{ShiftRegister: 0x0800}, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // noise: a clock every 4 cycles; DMC: 16 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1615,7 +1615,7 @@ func TestNew(t *testing.T) {
 				RAM:         [0x800]uint8{0x0005: 0x01},
 				Cycles:      7 + 5,
 				PPU:         ppu.PPU{Dot: 36, Dots: 36},
-				APU:         apu.APU{FrameCycle: 11, DMC: apu.DMC{Timer: 407, BitsRemaining: 7}}, // DMC: 21 cycles, one clock
+				APU:         apu.APU{FrameCycle: 11, Noise: apu.Noise{Timer: 3, ShiftRegister: 0x0200}, DMC: apu.DMC{Timer: 407, BitsRemaining: 7}}, // noise: a clock every 4 cycles; DMC: 21 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1630,7 +1630,7 @@ func TestNew(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFD, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7,
 				PPU:         ppu.PPU{Dot: 21, Dots: 21},
-				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // DMC: 16 cycles, one clock
+				APU:         apu.APU{FrameCycle: 6, Noise: apu.Noise{ShiftRegister: 0x0800}, DMC: apu.DMC{Timer: 412, BitsRemaining: 7}}, // noise: a clock every 4 cycles; DMC: 16 cycles, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1685,7 +1685,7 @@ func TestConsoleReset(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xED, P: cpu.FlagC | cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      1007,
 				PPU:         ppu.PPU{Dot: 42, Dots: 42},
-				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // DMC: New's 16 cycles and Reset's 16, one clock
+				APU:         apu.APU{FrameCycle: 6, Noise: apu.Noise{ShiftRegister: 0x0080}, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // noise: a clock every 4 cycles; DMC: New's 16 cycles and Reset's 16, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1706,7 +1706,7 @@ func TestConsoleReset(t *testing.T) {
 				RAM:         [0x800]uint8{0x0005: 0x42},
 				Cycles:      7 + 7,
 				PPU:         ppu.PPU{Dot: 42, Dots: 42},
-				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // DMC: New's 16 cycles and Reset's 16, one clock
+				APU:         apu.APU{FrameCycle: 6, Noise: apu.Noise{ShiftRegister: 0x0080}, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // noise: a clock every 4 cycles; DMC: New's 16 cycles and Reset's 16, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
@@ -1757,7 +1757,7 @@ func TestConsoleReset(t *testing.T) {
 				CPU:         cpu.CPU{SP: 0xFA, P: cpu.FlagU | cpu.FlagI, PC: 0x8123},
 				Cycles:      7 + 7,
 				PPU:         ppu.PPU{Dot: 42, Dots: 42},
-				APU:         apu.APU{FrameCycle: 6, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // DMC: New's 16 cycles and Reset's 16, one clock
+				APU:         apu.APU{FrameCycle: 6, Noise: apu.Noise{ShiftRegister: 0x0080}, DMC: apu.DMC{Timer: 396, BitsRemaining: 7}}, // noise: a clock every 4 cycles; DMC: New's 16 cycles and Reset's 16, one clock
 				Controllers: [2]nes.Controller{{Connected: true}},
 			},
 		},
