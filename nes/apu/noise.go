@@ -1,12 +1,14 @@
 package apu
 
 const (
-	noisePeriodIndexBits   = 0x0F
-	noiseModeBit           = 0x80
+	noisePeriodIndexBits = 0x0F
+	noiseModeBit         = 0x80
+)
+
+const (
 	noiseFeedbackSourceBit = 0x01
 	noiseRandomBitShift    = 1
 	noisePeriodicBitShift  = 6
-	noiseFeedbackShift     = 1
 	noiseFeedbackBitShift  = 14
 )
 
@@ -37,11 +39,11 @@ func (n *Noise) clockTimer() {
 }
 
 func (n *Noise) clockShiftRegister() {
-	feedbackBit := (n.ShiftRegister >> noiseRandomBitShift) & 0x01
+	otherBit := noiseRandomBitShift
 	if n.Mode {
-		feedbackBit = (n.ShiftRegister >> noisePeriodicBitShift) & 0x01
+		otherBit = noisePeriodicBitShift
 	}
-	feedback := n.ShiftRegister&noiseFeedbackSourceBit ^ feedbackBit
-	n.ShiftRegister >>= noiseFeedbackShift
+	feedback := (n.ShiftRegister ^ n.ShiftRegister>>otherBit) & noiseFeedbackSourceBit
+	n.ShiftRegister >>= 1
 	n.ShiftRegister |= feedback << noiseFeedbackBitShift
 }
