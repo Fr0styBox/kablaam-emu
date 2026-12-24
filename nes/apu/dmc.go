@@ -21,7 +21,7 @@ const (
 )
 
 const (
-	dmcMaxLevelBits = 0x7F
+	dmcLevelBits = 0x7F
 )
 
 // dmcRateTable is the output timer's period in CPU cycles for each $4010
@@ -75,12 +75,12 @@ type DMC struct {
 	// The output timer and the output unit's bit counter.
 	Timer         int // CPU cycles until the next output clock; at 0 the next cycle clocks and reloads the period minus 1
 	BitsRemaining int // output clocks left in the current output cycle, 7 to 0; a clock at 0 starts the next one
-
-	IRQ bool // the DMC IRQ flag, $4015 bit 7: set at the end of a non-looping sample with IRQEnabled; cleared by a $4015 write or a $4010 write with bit 7 clear
-
 	Level         byte
 	ShiftRegister byte
 	Sounding      bool
+
+	IRQ bool // the DMC IRQ flag, $4015 bit 7: set at the end of a non-looping sample with IRQEnabled; cleared by a $4015 write or a $4010 write with bit 7 clear
+
 }
 
 // writeControl handles a $4010 write. A new rate takes effect at the timer's
@@ -92,6 +92,10 @@ func (d *DMC) writeControl(v byte) {
 	if !d.IRQEnabled {
 		d.IRQ = false
 	}
+}
+
+func (d *DMC) writeLevel(v byte) {
+	d.Level = v & dmcLevelBits
 }
 
 // startSample starts the sample from $4012 and $4013 as they are now, unless
@@ -157,8 +161,4 @@ func (d *DMC) clockOutput() {
 			d.Buffer = 0
 		}
 	}
-}
-
-func (d *DMC) writeLevel(v byte) {
-	d.Level = v & dmcMaxLevelBits
 }
