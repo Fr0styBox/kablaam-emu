@@ -842,6 +842,7 @@ func TestDMCDMA(t *testing.T) {
 				c.APU.DMC.BytesRemaining = 2
 				c.APU.DMC.Timer = 53 - 4
 				c.APU.DMC.BitsRemaining = 7
+				c.APU.DMC.ShiftRegister, c.APU.DMC.Sounding = 0x11, true
 			},
 			cycles: 2 + 4,
 		},
@@ -922,6 +923,7 @@ func TestDMCDMA(t *testing.T) {
 				c.APU.DMC.BytesRemaining = 2
 				c.APU.DMC.Timer = 427 - 221
 				c.APU.DMC.BitsRemaining = 7
+				c.APU.DMC.ShiftRegister, c.APU.DMC.Sounding = 0x11, true
 			},
 			cycles: 4 + 513 + 4,
 		},
@@ -932,7 +934,10 @@ func TestDMCDMA(t *testing.T) {
 			// cycle 442 takes $5A and fetches $C001. Both land inside the
 			// STA's 4 cycles and the 513 stall, so the Step stalls 8: 525
 			// cycles. The last clock is on cycle 496, BitsRemaining 7 to 6,
-			// and the 29 cycles after it count Timer from 53 to 24. 525
+			// and the 29 cycles after it count Timer from 53 to 24. That clock
+			// plays $5A's bit 0, leaving $2D. Level is back at 0: $11 takes it
+			// to 2 twice, each time followed by a 0 bit, and $5A's 0 bit can't
+			// lower it. 525
 			// cycles is 1575 Dots, 4 Scanlines of 341 and 211 Dots more.
 			name: "an OAM DMA spanning two fetches at rate $F adds 8 cycles",
 			start: nes.Console{
@@ -956,6 +961,7 @@ func TestDMCDMA(t *testing.T) {
 				c.APU.DMC.BytesRemaining = 1
 				c.APU.DMC.Timer = 53 - 29
 				c.APU.DMC.BitsRemaining = 6
+				c.APU.DMC.ShiftRegister, c.APU.DMC.Sounding = 0x2D, true
 			},
 			cycles: 4 + 513 + 8,
 		},
@@ -988,6 +994,7 @@ func TestDMCDMA(t *testing.T) {
 				c.APU.DMC.BytesRemaining = 0
 				c.APU.DMC.Timer = 53 - 7
 				c.APU.DMC.BitsRemaining = 7
+				c.APU.DMC.ShiftRegister, c.APU.DMC.Sounding = 0x5A, true
 			},
 			cycles: 2 + 4 + 4,
 		},

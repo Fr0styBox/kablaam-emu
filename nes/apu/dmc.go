@@ -156,24 +156,28 @@ func (d *DMC) clockTimer() {
 // starts a new output cycle of 8 clocks, taking the buffer's byte if it is
 // full; with the buffer empty, the cycle is silent.
 func (d *DMC) clockOutput() {
-	if d.BitsRemaining > 0 {
-		if d.Sounding {
-			if d.ShiftRegister&dmcOutputBit != 0 {
-				if d.Level+dmcLevelStepSize <= dmcLevelMax {
-					d.Level += dmcLevelStepSize
-				}
-			} else if d.Level >= dmcLevelStepSize {
-				d.Level -= dmcLevelStepSize
+	if d.Sounding {
+		if d.ShiftRegister&dmcOutputBit != 0 {
+			if d.Level+dmcLevelStepSize <= dmcLevelMax {
+				d.Level += dmcLevelStepSize
 			}
-
+		} else if d.Level >= dmcLevelStepSize {
+			d.Level -= dmcLevelStepSize
 		}
-		d.ShiftRegister >>= 1
+
+	}
+	d.ShiftRegister >>= 1
+	if d.BitsRemaining > 0 {
 		d.BitsRemaining--
 	} else {
 		d.BitsRemaining = 7
 		if d.BufferFull {
+			d.ShiftRegister = d.Buffer
+			d.Sounding = true
 			d.BufferFull = false
 			d.Buffer = 0
+			return
 		}
+		d.Sounding = false
 	}
 }
