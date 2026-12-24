@@ -6,13 +6,13 @@ const (
 )
 
 const (
-	noiseFeedbackSourceBit = 0x01
-	noiseRandomBitShift    = 1
-	noisePeriodicBitShift  = 6
-	noiseFeedbackBitShift  = 14
+	noiseShiftRegisterPowerOn = 0x0001
+	noiseFeedbackSourceBit    = 0x01
+	noiseRandomBitShift       = 1
+	noisePeriodicBitShift     = 6
+	noiseFeedbackBitShift     = 14
+	noiseMuteBit              = 0x01
 )
-
-const noiseMuteBit = 0x01
 
 var noisePeriods = [16]int{
 	4, 8, 16, 32, 64, 96, 128, 160,
