@@ -305,10 +305,10 @@ func (a *APU) cycleNoise() {
 // counter's Reload flag and the period's high bits, but doesn't restart the
 // waveform; $400A sets the period's low bits. $400E sets noise's mode and period,
 // and no write restarts its waveform. $4010, $4012 and $4013 set the DMC's
-// registers. A $4015 write enables or disables each channel's length counter, starts the DMC sample or
-// stops it, and clears the DMC IRQ flag. A $4017 write is stored whole and
-// starts the delay to the restart. Its inhibit bit acts at once, clearing the
-// flag; its mode waits for the restart.
+// registers. A $4015 write enables or disables each channel's length counter,
+// starts the DMC sample or stops it, and clears the DMC IRQ flag. A $4017 write
+// is stored whole and starts the delay to the restart. Its inhibit bit acts at
+// once, clearing the flag; its mode waits for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case Pulse1ControlRegister:
@@ -427,10 +427,10 @@ func (a *APU) IRQ() bool {
 // Replay can power-cycle a running Console: every field zero but noise's shift
 // register, which starts at 1 (nesdev wiki, APU Noise), then $00 written to
 // $4017, so the 4-step sequence with the frame IRQ enabled restarts 3 cycles
-// later. The length counters start disabled and not halted. On hardware the write comes 9-12 cycles before the CPU's first
-// instruction; running those cycles is the Console's job (apu_reset
-// 4017_timing). The memory Connect set is kept, so a Console can connect
-// before or after power-on.
+// later. The length counters start disabled and not halted. On hardware the
+// write comes 9-12 cycles before the CPU's first instruction; running those
+// cycles is the Console's job (apu_reset 4017_timing). The memory Connect set is
+// kept, so a Console can connect before or after power-on.
 func (a *APU) PowerOn() {
 	*a = APU{mem: a.mem, Noise: Noise{ShiftRegister: noiseShiftRegisterPowerOn}}
 	a.WriteRegister(FrameCounterRegister, 0x00)
