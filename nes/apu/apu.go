@@ -176,6 +176,7 @@ func (a *APU) Advance(cycles int) int {
 		a.cycleFrame()
 		a.cyclePulses()
 		a.cycleTriangle()
+		a.cycleNoise()
 	}
 	return fetchCount
 }
@@ -285,6 +286,10 @@ func (a *APU) cyclePulses() {
 // on this cycle already stops the waveform.
 func (a *APU) cycleTriangle() {
 	a.Triangle.clockTimer(a.TriangleLength.Count, a.TriangleLinear.Count)
+}
+
+func (a *APU) cycleNoise() {
+	a.Noise.clockTimer()
 }
 
 // WriteRegister handles a CPU write to reg. A control register write sets its
