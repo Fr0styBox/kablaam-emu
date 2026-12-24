@@ -9,9 +9,10 @@
 // half-frame clocks run, and their output levels; the triangle channel's timer,
 // waveform and output level, and its linear counter, which the quarter-frame
 // clocks run; the noise channel's timer, shift register and output level; the
-// DMC's sample reader, which fetches sample bytes through a MemoryReader; and
-// the state power-on and reset leave them in. Its IRQ output is the frame and
-// DMC IRQ flags; the Console copies it to the CPU's IRQ line (ADR 0003).
+// DMC's sample reader, which fetches sample bytes through a MemoryReader, and
+// its output level, which each sample bit moves up or down; and the state
+// power-on and reset leave them in. Its IRQ output is the frame and DMC IRQ
+// flags; the Console copies it to the CPU's IRQ line (ADR 0003).
 package apu
 
 // Register numbers one of the APU's registers by its offset from $4000:
@@ -36,7 +37,7 @@ const (
 	NoisePeriodRegister     Register = 0x0E // $400E: write, noise's mode (bit 7) and the index of its timer period (bits 3-0)
 	NoiseLengthRegister     Register = 0x0F // $400F: write, noise's length counter load (bits 7-3); any write restarts the envelope
 	DMCControlRegister      Register = 0x10 // $4010: write, the DMC's IRQ enable (bit 7), loop (bit 6) and rate index (bits 3-0)
-	DMCLevelRegister        Register = 0x11
+	DMCLevelRegister        Register = 0x11 // $4011: write, the DMC's output level (bits 6-0), set at once
 	DMCAddressRegister      Register = 0x12 // $4012: write, the DMC sample's start address, in 64-byte steps from $C000
 	DMCLengthRegister       Register = 0x13 // $4013: write, the DMC sample's length, in 16-byte steps plus one byte
 	StatusRegister          Register = 0x15 // $4015: write, the channel enables; read, which counters are non-zero, whether a DMC sample is playing, and the IRQ flags
@@ -141,7 +142,7 @@ type APU struct {
 
 	Noise Noise // the noise channel's waveform: timer and shift register
 
-	DMC DMC // the delta modulation channel; so far its sample reader and output timer
+	DMC DMC // the delta modulation channel: sample reader, output timer and output level
 
 	mem MemoryReader // the DMC's memory, set by Connect; wiring, not state, so PowerOn keeps it
 }
@@ -306,10 +307,11 @@ func (a *APU) cycleNoise() {
 // counter's Reload flag and the period's high bits, but doesn't restart the
 // waveform; $400A sets the period's low bits. $400E sets noise's mode and period,
 // and no write restarts its waveform. $4010, $4012 and $4013 set the DMC's
-// registers. A $4015 write enables or disables each channel's length counter,
-// starts the DMC sample or stops it, and clears the DMC IRQ flag. A $4017 write
-// is stored whole and starts the delay to the restart. Its inhibit bit acts at
-// once, clearing the flag; its mode waits for the restart.
+// registers, and $4011 its output level, at once. A $4015 write enables or
+// disables each channel's length counter, starts the DMC sample or stops it, and
+// clears the DMC IRQ flag. A $4017 write is stored whole and starts the delay to
+// the restart. Its inhibit bit acts at once, clearing the flag; its mode waits
+// for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case Pulse1ControlRegister:
@@ -444,12 +446,13 @@ func (a *APU) PowerOn() {
 // $4015, disabling the length counters and zeroing their counts, stopping
 // the DMC sample and clearing the DMC IRQ flag; and the frame IRQ flag is
 // cleared, even when the rewritten value doesn't inhibit it. The triangle's
-// waveform goes back to step 0, a level of 15 (nesdev wiki, CPU power up state).
-// Each Halt bit, each envelope, each pulse, each sweep and the rest of the
-// triangle is kept: they belong to their channel's own registers, which reset
-// leaves alone (apu_reset len_ctrs_enabled checks the triangle's Halt). Noise is
-// kept too, its shift register included (nesdev wiki, APU Noise). As at
-// power-on, the Console runs the cycles before the CPU's first instruction.
+// waveform goes back to step 0, a level of 15, and the DMC's output level keeps
+// only its bit 0 (nesdev wiki, CPU power up state). Each Halt bit, each
+// envelope, each pulse, each sweep and the rest of the triangle is kept: they
+// belong to their channel's own registers, which reset leaves alone (apu_reset
+// len_ctrs_enabled checks the triangle's Halt). Noise is kept too, its shift
+// register included (nesdev wiki, APU Noise). As at power-on, the Console runs
+// the cycles before the CPU's first instruction.
 func (a *APU) Reset() {
 	a.WriteRegister(FrameCounterRegister, a.FrameCounter)
 	a.WriteRegister(StatusRegister, 0x00)
@@ -484,6 +487,9 @@ func (a *APU) NoiseOutput() byte {
 	return a.Noise.output(a.NoiseLength.Count, a.NoiseEnvelope.Volume())
 }
 
+// DMCOutput returns the DMC's current level, 0-127, where the other channels stop
+// at 15. Like the triangle, a silent DMC holds its last level. Reading it changes
+// nothing.
 func (a *APU) DMCOutput() byte {
 	return a.DMC.output()
 }
