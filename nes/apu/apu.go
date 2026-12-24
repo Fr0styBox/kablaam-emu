@@ -455,7 +455,7 @@ func (a *APU) Reset() {
 	a.WriteRegister(StatusRegister, 0x00)
 	a.FrameIRQ = false
 	a.Triangle.Step = 0
-	a.DMC.Level &^= dmcLevelResetBits
+	a.DMC.Level &= dmcLevelResetKeepBit
 }
 
 // Pulse1Output returns pulse 1's current level, 0-15: its envelope's volume on
