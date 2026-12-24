@@ -36,6 +36,7 @@ const (
 	NoisePeriodRegister     Register = 0x0E // $400E: write, noise's mode (bit 7) and the index of its timer period (bits 3-0)
 	NoiseLengthRegister     Register = 0x0F // $400F: write, noise's length counter load (bits 7-3); any write restarts the envelope
 	DMCControlRegister      Register = 0x10 // $4010: write, the DMC's IRQ enable (bit 7), loop (bit 6) and rate index (bits 3-0)
+	DMCLevelRegister        Register = 0x11
 	DMCAddressRegister      Register = 0x12 // $4012: write, the DMC sample's start address, in 64-byte steps from $C000
 	DMCLengthRegister       Register = 0x13 // $4013: write, the DMC sample's length, in 16-byte steps plus one byte
 	StatusRegister          Register = 0x15 // $4015: write, the channel enables; read, which counters are non-zero, whether a DMC sample is playing, and the IRQ flags
@@ -356,6 +357,8 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 		a.NoiseEnvelope.Start = true
 	case DMCControlRegister:
 		a.DMC.writeControl(v)
+	case DMCLevelRegister:
+		a.DMC.writeLevel(v)
 	case DMCAddressRegister:
 		a.DMC.SampleAddress = v
 	case DMCLengthRegister:

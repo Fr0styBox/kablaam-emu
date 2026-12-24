@@ -101,6 +101,37 @@ func TestDMCSampleRegisters(t *testing.T) {
 	}
 }
 
+func TestDMCLevelWrite(t *testing.T) {
+	tests := []stateTest{
+		{
+			// The level is 7 bits, so bit 7 mustn't reach it. The write acts at
+			// once, and a byte that is playing carries on from the new level.
+			name: "writing $FF to $4011 sets Level $7F, leaving the timer and the output unit",
+			start: apu.APU{DMC: apu.DMC{
+				Buffer:        0xA5,
+				BufferFull:    true,
+				Timer:         100,
+				BitsRemaining: 3,
+				ShiftRegister: 0x5A,
+				Sounding:      true,
+			}},
+			run:  func(a *apu.APU) { a.WriteRegister(apu.DMCLevelRegister, 0xFF) },
+			want: func(a *apu.APU) { a.DMC.Level = 0x7F },
+		},
+		{
+			// Every level bit goes from 1 to 0, and bit 7 is set alone, so it
+			// mustn't count for anything.
+			name:  "writing $80 to $4011 over $7F sets Level 0",
+			start: apu.APU{DMC: apu.DMC{Level: 0x7F}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.DMCLevelRegister, 0x80) },
+			want:  func(a *apu.APU) { a.DMC.Level = 0 },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
 func TestDMCStart(t *testing.T) {
 	tests := []stateTest{
 		{
