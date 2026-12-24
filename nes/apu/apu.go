@@ -461,30 +461,6 @@ func (a *APU) Reset() {
 	a.DMC.Level &= dmcLevelResetKeepBit
 }
 
-type Outputs struct {
-	Pulse1   byte
-	Pulse2   byte
-	Triangle byte
-	Noise    byte
-	DMC      byte
-}
-
-func Mix(o Outputs) float32 {
-	pulse := 95.88 / (8128/(float32(o.Pulse1)+float32(o.Pulse2)) + 100)
-	tnd := 159.79 / (1/(float32(o.Triangle)/8227+float32(o.Noise)/12241+float32(o.DMC)/22638) + 100)
-	return pulse + tnd
-}
-
-func (a *APU) Outputs() Outputs {
-	return Outputs{
-		Pulse1:   a.Pulse1Output(),
-		Pulse2:   a.Pulse2Output(),
-		Triangle: a.TriangleOutput(),
-		Noise:    a.NoiseOutput(),
-		DMC:      a.DMCOutput(),
-	}
-}
-
 // Pulse1Output returns pulse 1's current level, 0-15: its envelope's volume on
 // a high step of its waveform, or 0 on a low one, while its length counter's
 // count is 0, or while its sweep mutes it. Reading it changes nothing.
