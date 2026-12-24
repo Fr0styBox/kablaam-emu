@@ -940,6 +940,60 @@ func TestDMCOutputCycle(t *testing.T) {
 	}
 }
 
+func TestDMCOutput(t *testing.T) {
+	tests := []struct {
+		name  string
+		start apu.APU
+		want  byte
+	}{
+		{
+			// All 7 bits: the other channels' outputs are only 4 bits wide.
+			name: "outputs Level $7F while sounding",
+			start: apu.APU{DMC: apu.DMC{
+				BytesRemaining: 5,
+				Timer:          100,
+				BitsRemaining:  3,
+				Level:          0x7F,
+				ShiftRegister:  0x5A,
+				Sounding:       true,
+			}},
+			want: 0x7F,
+		},
+		{
+			// Unlike a pulse or noise, a silent DMC holds its level instead of
+			// dropping to 0. Games play sound through $4011 alone this way.
+			name:  "outputs Level $55 while silent",
+			start: apu.APU{DMC: apu.DMC{Timer: 100, BitsRemaining: 3, Level: 0x55}},
+			want:  0x55,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.start.DMCOutput(); got != tt.want {
+				t.Errorf("DMCOutput() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+
+	// $35 is 00110101, so its bits come out 1 0 1 0 1 1 0 0. High bit first,
+	// they would be 0 0 1 1 0 1 0 1.
+	t.Run("byte $35 from Level 50 plays low bit first", func(t *testing.T) {
+		a := apu.APU{DMC: apu.DMC{Rate: 0xF, Buffer: 0x35, BufferFull: true, Level: 50}}
+		a.Advance(1) // the output unit takes the byte; none of it has played yet
+		if got := a.DMCOutput(); got != 50 {
+			t.Errorf("before the first bit: DMCOutput() = %d, want 50", got)
+		}
+		// Rate $F clocks every 54 cycles. The two clocks after the byte's 8 are
+		// silent, since the buffer is empty.
+		for i, want := range []byte{52, 50, 52, 50, 52, 54, 52, 50, 50, 50} {
+			a.Advance(54)
+			if got := a.DMCOutput(); got != want {
+				t.Errorf("after clock %d: DMCOutput() = %d, want %d", i+1, got, want)
+			}
+		}
+	})
+}
+
 func TestDMCRateTable(t *testing.T) {
 	// The NTSC periods in CPU cycles, from the NESdev wiki's DMC page.
 	periods := [16]int{428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54}

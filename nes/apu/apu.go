@@ -482,3 +482,7 @@ func (a *APU) TriangleOutput() byte {
 func (a *APU) NoiseOutput() byte {
 	return a.Noise.output(a.NoiseLength.Count, a.NoiseEnvelope.Volume())
 }
+
+func (a *APU) DMCOutput() byte {
+	return a.DMC.output()
+}

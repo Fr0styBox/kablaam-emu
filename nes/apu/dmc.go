@@ -182,3 +182,7 @@ func (d *DMC) playBit() {
 		}
 	}
 }
+
+func (d *DMC) output() byte {
+	return d.Level
+}
