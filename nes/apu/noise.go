@@ -12,7 +12,7 @@ const (
 	noiseFeedbackBitShift  = 14
 )
 
-const noiseOutputBit = 0x01
+const noiseMuteBit = 0x01
 
 var noisePeriods = [16]int{
 	4, 8, 16, 32, 64, 96, 128, 160,
@@ -51,7 +51,7 @@ func (n *Noise) clockShiftRegister() {
 }
 
 func (n *Noise) output(count, volume byte) byte {
-	if count == 0 || n.ShiftRegister&noiseOutputBit != 0 {
+	if count == 0 || n.ShiftRegister&noiseMuteBit != 0 {
 		return 0
 	}
 	return volume
