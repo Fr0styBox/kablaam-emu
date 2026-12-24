@@ -13,6 +13,9 @@
 // its output level, which each sample bit moves up or down; and the state
 // power-on and reset leave them in. Its IRQ output is the frame and DMC IRQ
 // flags; the Console copies it to the CPU's IRQ line (ADR 0003).
+//
+// Outputs returns the five channels' current levels, and Mix turns them into
+// one mono level (ADR 0006). The APU itself never mixes.
 package apu
 
 // Register numbers one of the APU's registers by its offset from $4000:
