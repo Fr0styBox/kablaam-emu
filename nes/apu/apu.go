@@ -33,6 +33,7 @@ const (
 	TriangleTimerRegister   Register = 0x0A // $400A: as $4002, for the triangle
 	TriangleLengthRegister  Register = 0x0B // $400B: write, the length counter load (bits 7-3) and the timer period's high 3 bits (bits 2-0); any write sets the linear counter's reload flag
 	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise, which has no duty
+	NoisePeriodRegister     Register = 0x0E
 	NoiseLengthRegister     Register = 0x0F // $400F: write, noise's length counter load (bits 7-3); any write restarts the envelope
 	DMCControlRegister      Register = 0x10 // $4010: write, the DMC's IRQ enable (bit 7), loop (bit 6) and rate index (bits 3-0)
 	DMCAddressRegister      Register = 0x12 // $4012: write, the DMC sample's start address, in 64-byte steps from $C000
@@ -137,6 +138,8 @@ type APU struct {
 	// it as TriangleLength does.
 	Triangle       Triangle
 	TriangleLinear LinearCounter
+
+	Noise Noise
 
 	DMC DMC // the delta modulation channel; so far its sample reader and output timer
 
@@ -340,6 +343,8 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 		a.NoiseEnvelope.writeControl(v)
+	case NoisePeriodRegister:
+		a.Noise.writeControl(v)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
 		a.NoiseEnvelope.Start = true
