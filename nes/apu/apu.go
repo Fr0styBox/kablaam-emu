@@ -8,10 +8,10 @@
 // pulse channels' timers and duty waveforms, their sweep units, which the
 // half-frame clocks run, and their output levels; the triangle channel's timer,
 // waveform and output level, and its linear counter, which the quarter-frame
-// clocks run; the DMC's sample reader, which fetches sample bytes through a
-// MemoryReader; and the state power-on and reset leave them in. Its IRQ output
-// is the frame and DMC IRQ flags; the Console copies it to the CPU's IRQ line
-// (ADR 0003).
+// clocks run; the noise channel's timer, shift register and output level; the
+// DMC's sample reader, which fetches sample bytes through a MemoryReader; and
+// the state power-on and reset leave them in. Its IRQ output is the frame and
+// DMC IRQ flags; the Console copies it to the CPU's IRQ line (ADR 0003).
 package apu
 
 // Register numbers one of the APU's registers by its offset from $4000:
@@ -33,6 +33,7 @@ const (
 	TriangleTimerRegister   Register = 0x0A // $400A: as $4002, for the triangle
 	TriangleLengthRegister  Register = 0x0B // $400B: write, the length counter load (bits 7-3) and the timer period's high 3 bits (bits 2-0); any write sets the linear counter's reload flag
 	NoiseControlRegister    Register = 0x0C // $400C: as $4000, for noise, which has no duty
+	NoisePeriodRegister     Register = 0x0E // $400E: write, noise's mode (bit 7) and the index of its timer period (bits 3-0)
 	NoiseLengthRegister     Register = 0x0F // $400F: write, noise's length counter load (bits 7-3); any write restarts the envelope
 	DMCControlRegister      Register = 0x10 // $4010: write, the DMC's IRQ enable (bit 7), loop (bit 6) and rate index (bits 3-0)
 	DMCAddressRegister      Register = 0x12 // $4012: write, the DMC sample's start address, in 64-byte steps from $C000
@@ -111,8 +112,7 @@ type APU struct {
 	FrameRestartDelay int  // cycles until a $4017 write restarts the sequence, 1-3; 0 for none pending
 	FrameIRQ          bool // the frame IRQ flag, $4015 bit 6: set at the end of a 4-step sequence, cleared by a $4015 read or the inhibit bit
 
-	// The channels' length counters. The rest of the noise channel comes later
-	// in milestone 8.
+	// The channels' length counters.
 	Pulse1Length   LengthCounter
 	Pulse2Length   LengthCounter
 	TriangleLength LengthCounter
@@ -138,6 +138,8 @@ type APU struct {
 	Triangle       Triangle
 	TriangleLinear LinearCounter
 
+	Noise Noise // the noise channel's waveform: timer and shift register
+
 	DMC DMC // the delta modulation channel; so far its sample reader and output timer
 
 	mem MemoryReader // the DMC's memory, set by Connect; wiring, not state, so PowerOn keeps it
@@ -151,7 +153,7 @@ func (a *APU) Connect(mem MemoryReader) { a.mem = mem }
 // Advance runs the APU for cycles CPU cycles, one at a time, so that every
 // event falls on its own cycle even when one call spans many, as an OAM DMA
 // stall does. Each cycle runs the DMC, then the frame counter, then the pulse
-// timers, then the triangle's.
+// timers, then the triangle's, then noise's.
 //
 // It returns how many sample bytes the DMC fetched, so the Console can stall
 // the CPU for each (ADR 0002). The APU doesn't run those stall cycles itself:
@@ -173,6 +175,7 @@ func (a *APU) Advance(cycles int) int {
 		a.cycleFrame()
 		a.cyclePulses()
 		a.cycleTriangle()
+		a.cycleNoise()
 	}
 	return fetchCount
 }
@@ -284,6 +287,12 @@ func (a *APU) cycleTriangle() {
 	a.Triangle.clockTimer(a.TriangleLength.Count, a.TriangleLinear.Count)
 }
 
+// cycleNoise runs noise's timer for one CPU cycle, on the frame counter's restart
+// cycles too.
+func (a *APU) cycleNoise() {
+	a.Noise.clockTimer()
+}
+
 // WriteRegister handles a CPU write to reg. A control register write sets its
 // channel's halt bit; on the pulse and noise channels, the envelope's volume
 // bits; and on the pulses, the duty. A length register write loads its
@@ -294,12 +303,12 @@ func (a *APU) cycleTriangle() {
 // muting follows the new bits at once. The triangle has no envelope: $4008 also
 // sets its linear counter's reload value, and $400B, enabled or not, sets that
 // counter's Reload flag and the period's high bits, but doesn't restart the
-// waveform; $400A sets the period's low bits. Noise's other bits come later in
-// milestone 8. $4010, $4012 and $4013 set the DMC's registers. A $4015 write
-// enables or disables each channel's length counter, starts the DMC sample or
-// stops it, and clears the DMC IRQ flag. A $4017 write is stored whole and
-// starts the delay to the restart. Its inhibit bit acts at once, clearing the
-// flag; its mode waits for the restart.
+// waveform; $400A sets the period's low bits. $400E sets noise's mode and period,
+// and no write restarts its waveform. $4010, $4012 and $4013 set the DMC's
+// registers. A $4015 write enables or disables each channel's length counter,
+// starts the DMC sample or stops it, and clears the DMC IRQ flag. A $4017 write
+// is stored whole and starts the delay to the restart. Its inhibit bit acts at
+// once, clearing the flag; its mode waits for the restart.
 func (a *APU) WriteRegister(reg Register, v byte) {
 	switch reg {
 	case Pulse1ControlRegister:
@@ -340,6 +349,8 @@ func (a *APU) WriteRegister(reg Register, v byte) {
 	case NoiseControlRegister:
 		a.NoiseLength.setHalt(v, pulse12NoiseHaltBit)
 		a.NoiseEnvelope.writeControl(v)
+	case NoisePeriodRegister:
+		a.Noise.writePeriod(v)
 	case NoiseLengthRegister:
 		a.NoiseLength.load(v)
 		a.NoiseEnvelope.Start = true
@@ -413,15 +424,15 @@ func (a *APU) IRQ() bool {
 }
 
 // PowerOn sets the APU to its state at power-on, from any state, since a
-// Replay can power-cycle a running Console: every field zero, then $00
-// written to $4017, so the 4-step sequence with the frame IRQ enabled
-// restarts 3 cycles later. The length counters start disabled and not
-// halted. On hardware the write comes 9-12 cycles before the CPU's first
-// instruction; running those cycles is the Console's job (apu_reset
-// 4017_timing). The memory Connect set is kept, so a Console can connect
-// before or after power-on.
+// Replay can power-cycle a running Console: every field zero but noise's shift
+// register, which starts at 1 (nesdev wiki, APU Noise), then $00 written to
+// $4017, so the 4-step sequence with the frame IRQ enabled restarts 3 cycles
+// later. The length counters start disabled and not halted. On hardware the
+// write comes 9-12 cycles before the CPU's first instruction; running those
+// cycles is the Console's job (apu_reset 4017_timing). The memory Connect set is
+// kept, so a Console can connect before or after power-on.
 func (a *APU) PowerOn() {
-	*a = APU{mem: a.mem}
+	*a = APU{mem: a.mem, Noise: Noise{ShiftRegister: noiseShiftRegisterPowerOn}}
 	a.WriteRegister(FrameCounterRegister, 0x00)
 }
 
@@ -433,7 +444,8 @@ func (a *APU) PowerOn() {
 // waveform goes back to step 0, a level of 15 (nesdev wiki, CPU power up state).
 // Each Halt bit, each envelope, each pulse, each sweep and the rest of the
 // triangle is kept: they belong to their channel's own registers, which reset
-// leaves alone (apu_reset len_ctrs_enabled checks the triangle's Halt). As at
+// leaves alone (apu_reset len_ctrs_enabled checks the triangle's Halt). Noise is
+// kept too, its shift register included (nesdev wiki, APU Noise). As at
 // power-on, the Console runs the cycles before the CPU's first instruction.
 func (a *APU) Reset() {
 	a.WriteRegister(FrameCounterRegister, a.FrameCounter)
@@ -459,4 +471,11 @@ func (a *APU) Pulse2Output() byte {
 // it changes nothing.
 func (a *APU) TriangleOutput() byte {
 	return a.Triangle.output()
+}
+
+// NoiseOutput returns noise's current level, 0-15: its envelope's volume while bit
+// 0 of its shift register is clear, or 0 while it is set or while its length
+// counter's count is 0. Reading it changes nothing.
+func (a *APU) NoiseOutput() byte {
+	return a.Noise.output(a.NoiseLength.Count, a.NoiseEnvelope.Volume())
 }

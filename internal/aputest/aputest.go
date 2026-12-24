@@ -21,4 +21,11 @@ func IdleChannels(want *apu.APU, cycles int) {
 			*p = idle
 		}
 	}
+
+	// A zero noise channel has PeriodIndex 0, a period of 4 cycles, so Timer
+	// goes 3, 2, 1, 0 and round again. Its shift register is clocked but stays
+	// 0, since the bits it feeds back are all 0.
+	if want.Noise == (apu.Noise{}) {
+		want.Noise.Timer = (4 - cycles%4) % 4
+	}
 }

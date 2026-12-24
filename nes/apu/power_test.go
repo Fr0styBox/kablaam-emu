@@ -10,8 +10,10 @@ func TestPowerOn(t *testing.T) {
 	tests := []stateTest{
 		{
 			// Every field starts non-zero, so a power-on that misses one
-			// leaves it behind.
-			name: "power-on from a running APU leaves the zero APU with a $00 write pending",
+			// leaves it behind. Noise's shift register can't start at 0: the bits
+			// it feeds back would all be 0, so it would stay there and the channel
+			// would never make noise.
+			name: "power-on from a running APU leaves the zero APU with a $00 write pending and ShiftRegister 1",
 			start: apu.APU{
 				FrameCounter:      0xC0,
 				FiveStep:          true,
@@ -31,6 +33,7 @@ func TestPowerOn(t *testing.T) {
 				Pulse2Sweep:       apu.Sweep{Enabled: true, Period: 6, Negate: true, Shift: 3, Reload: true, Divider: 4},
 				Triangle:          apu.Triangle{Period: 0x3C3, Timer: 17, Step: 21},
 				TriangleLinear:    apu.LinearCounter{ReloadValue: 0x55, Reload: true, Count: 7},
+				Noise:             apu.Noise{Mode: true, PeriodIndex: 0xA, Timer: 19, ShiftRegister: 0x2A5A},
 				DMC: apu.DMC{
 					IRQEnabled:     true,
 					Loop:           true,
@@ -48,7 +51,7 @@ func TestPowerOn(t *testing.T) {
 			},
 			run: func(a *apu.APU) { a.PowerOn() },
 			want: func(a *apu.APU) {
-				*a = apu.APU{FrameRestartDelay: 3}
+				*a = apu.APU{FrameRestartDelay: 3, Noise: apu.Noise{ShiftRegister: 0x0001}}
 			},
 		},
 		{
@@ -66,10 +69,10 @@ func TestPowerOn(t *testing.T) {
 			cycles: 1,
 			want: func(a *apu.APU) {
 				// One cycle after power-on: the $00 write's restart delay counts
-				// 3 to 2 as FrameCycle steps 0 to 1, and the zero DMC clocks
-				// (Timer 427, BitsRemaining 7) before the reader fills the buffer
-				// from the 1-byte sample.
-				*a = apu.APU{FrameRestartDelay: 2, FrameCycle: 1, DMC: apu.DMC{
+				// 3 to 2 as FrameCycle steps 0 to 1, noise's shift register clocks
+				// once, and the zero DMC clocks (Timer 427, BitsRemaining 7) before
+				// the reader fills the buffer from the 1-byte sample.
+				*a = apu.APU{FrameRestartDelay: 2, FrameCycle: 1, Noise: apu.Noise{Timer: 3, ShiftRegister: 0x4000}, DMC: apu.DMC{
 					Address:       0xC001,
 					Buffer:        0xA5,
 					BufferFull:    true,
@@ -187,6 +190,19 @@ func TestReset(t *testing.T) {
 			want: func(a *apu.APU) {
 				a.FrameRestartDelay = 3
 				a.Triangle.Step = 0
+			},
+		},
+		{
+			// Unlike power-on, reset doesn't restart the shift register (nesdev wiki,
+			// APU Noise), and Mode and PeriodIndex come from the channel's own
+			// register.
+			name: "reset leaves the noise channel's Mode, PeriodIndex, Timer and ShiftRegister",
+			start: apu.APU{
+				Noise: apu.Noise{Mode: true, PeriodIndex: 0xA, Timer: 19, ShiftRegister: 0x2A5A},
+			},
+			run: func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
 			},
 		},
 		{
