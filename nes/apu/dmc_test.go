@@ -101,6 +101,37 @@ func TestDMCSampleRegisters(t *testing.T) {
 	}
 }
 
+func TestDMCLevelWrite(t *testing.T) {
+	tests := []stateTest{
+		{
+			// The level is 7 bits, so bit 7 mustn't reach it. The write acts at
+			// once, and a byte that is playing carries on from the new level.
+			name: "writing $FF to $4011 sets Level $7F, leaving the timer and the output unit",
+			start: apu.APU{DMC: apu.DMC{
+				Buffer:        0xA5,
+				BufferFull:    true,
+				Timer:         100,
+				BitsRemaining: 3,
+				ShiftRegister: 0x5A,
+				Sounding:      true,
+			}},
+			run:  func(a *apu.APU) { a.WriteRegister(apu.DMCLevelRegister, 0xFF) },
+			want: func(a *apu.APU) { a.DMC.Level = 0x7F },
+		},
+		{
+			// Every level bit goes from 1 to 0, and bit 7 is set alone, so it
+			// mustn't count for anything.
+			name:  "writing $80 to $4011 over $7F sets Level 0",
+			start: apu.APU{DMC: apu.DMC{Level: 0x7F}},
+			run:   func(a *apu.APU) { a.WriteRegister(apu.DMCLevelRegister, 0x80) },
+			want:  func(a *apu.APU) { a.DMC.Level = 0 },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
 func TestDMCStart(t *testing.T) {
 	tests := []stateTest{
 		{
@@ -520,6 +551,8 @@ func TestDMCOutputTimer(t *testing.T) {
 				a.DMC.BufferFull = false
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
+				a.DMC.ShiftRegister = 0xA5
+				a.DMC.Sounding = true
 			},
 		},
 		{
@@ -544,13 +577,14 @@ func TestDMCOutputTimer(t *testing.T) {
 				a.DMC.Buffer = 0x3C
 				a.DMC.Timer = 427
 				a.DMC.BitsRemaining = 7
+				a.DMC.ShiftRegister = 0xA5
+				a.DMC.Sounding = true
 			},
 			wantReads: []uint16{0xC000},
 		},
 		{
 			// An empty buffer gives the output unit no byte: the output cycle
-			// is silent, but it still runs its 8 clocks. Silence isn't part of
-			// the state yet (the output level comes with the mixer).
+			// is silent, Sounding staying false, but it still runs its 8 clocks.
 			name: "BitsRemaining 0 with an empty buffer starts a silent output cycle",
 			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
 				Timer:         0,
@@ -614,6 +648,8 @@ func TestDMCOutputTimer(t *testing.T) {
 				a.DMC.BufferFull = true
 				a.DMC.Timer = 53
 				a.DMC.BitsRemaining = 7
+				a.DMC.ShiftRegister = 0x11
+				a.DMC.Sounding = true
 			},
 			wantReads: []uint16{0xC000, 0xC001},
 		},
@@ -621,6 +657,341 @@ func TestDMCOutputTimer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
 	}
+}
+
+func TestDMCOutputLevel(t *testing.T) {
+	// Unless a row says otherwise: one cycle that clocks the output unit in the
+	// middle of an output cycle that is playing a byte.
+	tests := []stateTest{
+		{
+			name: "bit 0 set takes Level 50 to 52 and shifts $01 to $00",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         50,
+				ShiftRegister: 0x01,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.Level = 52
+				a.DMC.ShiftRegister = 0x00
+			},
+		},
+		{
+			// Every other bit is set, so only bit 0 may pick the direction, and the
+			// shift brings a 0 in at the top.
+			name: "bit 0 clear takes Level 50 to 48 and shifts $FE to $7F",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         50,
+				ShiftRegister: 0xFE,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.Level = 48
+				a.DMC.ShiftRegister = 0x7F
+			},
+		},
+		{
+			// The last level a step up fits from.
+			name: "bit 0 set takes Level 125 to 127",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         125,
+				ShiftRegister: 0x01,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.Level = 127
+				a.DMC.ShiftRegister = 0x00
+			},
+		},
+		{
+			// 128 is out of range, so the level doesn't move at all: it isn't
+			// clamped to 127.
+			name: "bit 0 set leaves Level 126, still shifting",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         126,
+				ShiftRegister: 0x03,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.ShiftRegister = 0x01
+			},
+		},
+		{
+			name: "bit 0 set leaves Level 127",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         127,
+				ShiftRegister: 0x01,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.ShiftRegister = 0x00
+			},
+		},
+		{
+			// The last level a step down fits from.
+			name: "bit 0 clear takes Level 2 to 0",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         2,
+				ShiftRegister: 0x02,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.Level = 0
+				a.DMC.ShiftRegister = 0x01
+			},
+		},
+		{
+			// As at the top: not clamped to 0, and not wrapped to 255.
+			name: "bit 0 clear leaves Level 1, still shifting",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         1,
+				ShiftRegister: 0x02,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.ShiftRegister = 0x01
+			},
+		},
+		{
+			name: "bit 0 clear leaves Level 0",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         0,
+				ShiftRegister: 0x02,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+				a.DMC.ShiftRegister = 0x01
+			},
+		},
+		{
+			// Silence isn't a run of 0 bits, which would step the level down. The
+			// register is empty, as the last byte's 8 shifts leave it.
+			name: "a silent output cycle leaves Level 50",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 3,
+				Level:         50,
+				ShiftRegister: 0x00,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 2
+			},
+		},
+		{
+			// The level moves once per output clock, not once per CPU cycle.
+			name: "a cycle that only counts Timer down leaves Level and ShiftRegister",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         5,
+				BitsRemaining: 3,
+				Level:         50,
+				ShiftRegister: 0xA5,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 4
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
+func TestDMCOutputCycle(t *testing.T) {
+	// One cycle that clocks the output unit at BitsRemaining 0, where one output
+	// cycle ends and the next begins.
+	tests := []stateTest{
+		{
+			// The byte's bit 0 is set, so playing it on this clock already would
+			// move the level: it waits for the next one.
+			name: "a silent channel with a full buffer takes the byte and sets Sounding, leaving Level",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Buffer:        0x5B,
+				BufferFull:    true,
+				Timer:         0,
+				BitsRemaining: 0,
+				Level:         50,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Buffer = 0
+				a.DMC.BufferFull = false
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+				a.DMC.ShiftRegister = 0x5B
+				a.DMC.Sounding = true
+			},
+		},
+		{
+			// The old byte's last bit is a 1 and the new byte's first a 0, so a
+			// clock that plays the wrong one steps the level down, and one that
+			// plays neither leaves it.
+			name: "the old byte's last bit plays before the buffer's byte is taken",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Buffer:        0xA4,
+				BufferFull:    true,
+				Timer:         0,
+				BitsRemaining: 0,
+				Level:         50,
+				ShiftRegister: 0x01,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Buffer = 0
+				a.DMC.BufferFull = false
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+				a.DMC.Level = 52
+				a.DMC.ShiftRegister = 0xA4
+			},
+		},
+		{
+			// The sample has run out: its last bit still plays, and the output
+			// cycle that starts here is silent.
+			name: "with an empty buffer the last bit plays, then Sounding clears",
+			start: apu.APU{FrameCycle: 100, DMC: apu.DMC{
+				Timer:         0,
+				BitsRemaining: 0,
+				Level:         70,
+				ShiftRegister: 0x01,
+				Sounding:      true,
+			}},
+			run:    func(a *apu.APU) { a.Advance(1) },
+			cycles: 1,
+			want: func(a *apu.APU) {
+				a.FrameCycle = 101
+				a.DMC.Timer = 427
+				a.DMC.BitsRemaining = 7
+				a.DMC.Level = 72
+				a.DMC.ShiftRegister = 0x00
+				a.DMC.Sounding = false
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkState(t, tt) })
+	}
+}
+
+func TestDMCOutput(t *testing.T) {
+	tests := []struct {
+		name  string
+		start apu.APU
+		want  byte
+	}{
+		{
+			// All 7 bits: the other channels' outputs are only 4 bits wide.
+			name: "outputs Level $7F while sounding",
+			start: apu.APU{DMC: apu.DMC{
+				BytesRemaining: 5,
+				Timer:          100,
+				BitsRemaining:  3,
+				Level:          0x7F,
+				ShiftRegister:  0x5A,
+				Sounding:       true,
+			}},
+			want: 0x7F,
+		},
+		{
+			// Unlike a pulse or noise, a silent DMC holds its level instead of
+			// dropping to 0. Games play sound through $4011 alone this way.
+			name:  "outputs Level $55 while silent",
+			start: apu.APU{DMC: apu.DMC{Timer: 100, BitsRemaining: 3, Level: 0x55}},
+			want:  0x55,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.start.DMCOutput(); got != tt.want {
+				t.Errorf("DMCOutput() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+
+	// $35 is 00110101, so its bits come out 1 0 1 0 1 1 0 0. High bit first,
+	// they would be 0 0 1 1 0 1 0 1.
+	t.Run("byte $35 from Level 50 plays low bit first", func(t *testing.T) {
+		a := apu.APU{DMC: apu.DMC{Rate: 0xF, Buffer: 0x35, BufferFull: true, Level: 50}}
+		a.Advance(1) // the output unit takes the byte; none of it has played yet
+		if got := a.DMCOutput(); got != 50 {
+			t.Errorf("before the first bit: DMCOutput() = %d, want 50", got)
+		}
+		// Rate $F clocks every 54 cycles. The two clocks after the byte's 8 are
+		// silent, since the buffer is empty.
+		for i, want := range []byte{52, 50, 52, 50, 52, 54, 52, 50, 50, 50} {
+			a.Advance(54)
+			if got := a.DMCOutput(); got != want {
+				t.Errorf("after clock %d: DMCOutput() = %d, want %d", i+1, got, want)
+			}
+		}
+	})
 }
 
 func TestDMCRateTable(t *testing.T) {

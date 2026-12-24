@@ -46,6 +46,9 @@ func TestPowerOn(t *testing.T) {
 					BufferFull:     true,
 					Timer:          20,
 					BitsRemaining:  5,
+					Level:          0x55,
+					ShiftRegister:  0x5A,
+					Sounding:       true,
 					IRQ:            true,
 				},
 			},
@@ -209,7 +212,7 @@ func TestReset(t *testing.T) {
 			// As a $4015 write of $00: the sample stops and the DMC IRQ clears.
 			// The $4010-$4013 values, the buffer and the output unit carry on,
 			// so the timer keeps running and the buffered byte still plays.
-			name: "reset clears BytesRemaining and the DMC IRQ, leaving the rest of the DMC",
+			name: "reset clears BytesRemaining and the DMC IRQ and takes Level $7E to 0, leaving the rest of the DMC",
 			start: apu.APU{DMC: apu.DMC{
 				IRQEnabled:     true,
 				Loop:           true,
@@ -222,6 +225,9 @@ func TestReset(t *testing.T) {
 				BufferFull:     true,
 				Timer:          20,
 				BitsRemaining:  5,
+				Level:          0x7E,
+				ShiftRegister:  0x5A,
+				Sounding:       true,
 				IRQ:            true,
 			}},
 			run: func(a *apu.APU) { a.Reset() },
@@ -229,6 +235,18 @@ func TestReset(t *testing.T) {
 				a.FrameRestartDelay = 3
 				a.DMC.BytesRemaining = 0
 				a.DMC.IRQ = false
+				a.DMC.Level = 0
+			},
+		},
+		{
+			// Reset keeps only bit 0 of the level (nesdev wiki, CPU power up
+			// state). It isn't a $4011 write of $00, which would clear bit 0 too.
+			name:  "reset takes Level $7F to 1",
+			start: apu.APU{DMC: apu.DMC{Level: 0x7F}},
+			run:   func(a *apu.APU) { a.Reset() },
+			want: func(a *apu.APU) {
+				a.FrameRestartDelay = 3
+				a.DMC.Level = 1
 			},
 		},
 	}
