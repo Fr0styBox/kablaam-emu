@@ -470,3 +470,7 @@ func (a *APU) Pulse2Output() byte {
 func (a *APU) TriangleOutput() byte {
 	return a.Triangle.output()
 }
+
+func (a *APU) NoiseOutput() byte {
+	return a.Noise.output(a.NoiseLength.Count, a.NoiseEnvelope.Volume())
+}

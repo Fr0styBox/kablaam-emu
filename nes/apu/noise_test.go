@@ -250,3 +250,57 @@ func TestNoiseShiftRegister(t *testing.T) {
 		})
 	}
 }
+
+func TestNoiseOutput(t *testing.T) {
+	tests := []struct {
+		name  string
+		start apu.APU
+		want  byte
+	}{
+		{
+			// Decay differs from Period, so an output that takes the wrong one fails.
+			name: "bit 0 clear with every other bit set outputs the constant volume",
+			start: apu.APU{
+				NoiseLength:   apu.LengthCounter{Enabled: true, Count: 30},
+				NoiseEnvelope: apu.Envelope{ConstantVolume: true, Period: 11, Decay: 6},
+				Noise:         apu.Noise{PeriodIndex: 0x8, Timer: 5, ShiftRegister: 0x7FFE},
+			},
+			want: 11,
+		},
+		{
+			name: "bit 0 set with every other bit clear outputs 0",
+			start: apu.APU{
+				NoiseLength:   apu.LengthCounter{Enabled: true, Count: 30},
+				NoiseEnvelope: apu.Envelope{ConstantVolume: true, Period: 11, Decay: 6},
+				Noise:         apu.Noise{PeriodIndex: 0x8, Timer: 5, ShiftRegister: 0x0001},
+			},
+			want: 0,
+		},
+		{
+			name: "bit 0 clear outputs the decay level when ConstantVolume is clear",
+			start: apu.APU{
+				NoiseLength:   apu.LengthCounter{Enabled: true, Count: 30},
+				NoiseEnvelope: apu.Envelope{Period: 11, Decay: 6},
+				Noise:         apu.Noise{PeriodIndex: 0x8, Timer: 5, ShiftRegister: 0x7FFE},
+			},
+			want: 6,
+		},
+		{
+			// Enabled stays set, as when the counter has run down by itself.
+			name: "a length count of 0 outputs 0",
+			start: apu.APU{
+				NoiseLength:   apu.LengthCounter{Enabled: true},
+				NoiseEnvelope: apu.Envelope{ConstantVolume: true, Period: 11, Decay: 6},
+				Noise:         apu.Noise{PeriodIndex: 0x8, Timer: 5, ShiftRegister: 0x7FFE},
+			},
+			want: 0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.start.NoiseOutput(); got != tt.want {
+				t.Errorf("NoiseOutput() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
