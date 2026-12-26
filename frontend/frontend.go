@@ -1,7 +1,7 @@
 // Package frontend is the window the Core plays in (ADR 0007). It runs one
 // Frame per 60 Hz tick (ADR 0006) and draws the PPU's frame buffer through the
 // shared palette. Port 1's controller reads the keyboard and gamepads (controller.go).
-// Audio arrives in milestone 8.
+// The Console's sound goes to the audio pipeline a Frame at a time (sound.go).
 //
 // The catch-up ADR 0006 asks for, extra Frames when emulation falls behind,
 // is Ebitengine's: its clock counts the real time since the last frame and
@@ -28,6 +28,7 @@ import (
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/apu"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
 
@@ -48,6 +49,9 @@ type Game struct {
 	// Console is the running NES, for Tooling such as the Debugger to read.
 	// It is nil when the ROM didn't load.
 	Console *nes.Console
+
+	// Muted is the channels left out of the sound; none to begin with.
+	Muted Mutes
 
 	loadErr   error              // why the ROM didn't load; nil if it did
 	chars     []rune             // the characters typed this tick, reused from tick to tick
@@ -73,6 +77,10 @@ type Game struct {
 	replayMessage string    // how the last Record, Play or Stop went, for the Input tab's row
 	playCheck     playCheck // what the Input tab's Play button last found out about its file
 
+	speaker Speaker       // where the sound goes; nil for silence (sound.go)
+	batch   []apu.Outputs // the channels' levels, one entry per CPU cycle since the tick's Frame began
+	levels  []float32     // the batch mixed, reused from Frame to Frame
+
 	title      string    // the window's title, which windowTitle adds to while recording
 	shownTitle string    // the title the window was last given
 	log        io.Writer // where the Game prints a recording's checkpoints; stderr
@@ -91,7 +99,7 @@ func NewGame(rom []byte) *Game {
 		return g
 	}
 	g.cart = cart
-	g.Console = nes.New(cart)
+	g.powerOn()
 	g.romHash, _ = testroms.HeaderlessSHA256(rom) // a ROM that loaded hashes
 	g.debugger.ReplayActions = g.replayActions()
 	return g
@@ -116,12 +124,12 @@ func (g *Game) Err() error {
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
 // Update runs one Frame through the Debugger's run control, which runs
-// nothing while paused and steps on the run control keys. Then it slides
-// the Debugger's trays a tick, opening or shutting them on
-// debugger.ToggleKey, and while any tray shows, it lays out the panels from
-// the state the Frame left, so they match the picture Draw shows. Last it
-// colours the picture, so a step made from the panels shows at once, part
-// of a Frame and all.
+// nothing while paused and steps on the run control keys, and plays the
+// Frame's sound. Then it slides the Debugger's trays a tick, opening or
+// shutting them on debugger.ToggleKey, and while any tray shows, it lays out
+// the panels from the state the Frame left, so they match the picture Draw
+// shows. Last it colours the picture, so a step made from the panels shows at
+// once, part of a Frame and all.
 //
 // Update keeps no clock of its own: catching up is Ebitengine calling it
 // several times before one Draw (see the package doc), and each call runs
@@ -146,7 +154,7 @@ func (g *Game) Update() error {
 		g.Console.Controllers[0].Buttons = buttons
 		g.record(buttons)
 		g.runKeys()
-		g.debugger.Run.RunFrame(g.Console)
+		g.runFrame()
 	}
 	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
 		g.ToggleDebugger()

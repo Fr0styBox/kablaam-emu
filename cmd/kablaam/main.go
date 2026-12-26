@@ -2,9 +2,10 @@
 //
 //	go run ./cmd/kablaam path/to/game.nes
 //
-// It is video only for now: no input until milestone 7, no audio until
-// milestone 8. A ROM that doesn't load, or an opcode the CPU doesn't
-// implement, is shown in the window, which stays open until it is closed.
+// It plays the game's sound on the default audio device, and falls silent while
+// the game is paused or stepped. Without a device it plays on in silence. A ROM
+// that doesn't load, or an opcode the CPU doesn't implement, is shown in the
+// window, which stays open until it is closed.
 //
 // F1 slides the Debugger's trays open around the picture, and shut again:
 // the CPU's on the left, the PPU's on the right, and the control row and
@@ -73,7 +74,7 @@
 // judged here; the test harness does that.
 //
 // With -tone, it plays no ROM but a 440 Hz test tone, through the same audio
-// pipeline the Console's audio will use, at 60 Frames a second (milestone 8):
+// pipeline the Console's audio uses, at 60 Frames a second (milestone 8):
 //
 //	go run ./cmd/kablaam -tone
 //
@@ -124,6 +125,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
+	"github.com/seanscott00/kablaam-emu/frontend/audio"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 )
@@ -317,15 +319,30 @@ func recordRun(o options, game *frontend.Game) error {
 }
 
 // runWindow plays game in the window. A recording still going when the window
-// closes, one started from the Input tab too, is written then.
+// closes, one started from the Input tab too, is written then, even when an
+// error closed it, such as the audio device failing.
 func runWindow(game *frontend.Game) error {
-	if err := ebiten.RunGame(game); err != nil {
-		return err
+	err := runWithSound(game)
+	if game.Recording() { // otherwise F7 or Stop wrote it already
+		err = errors.Join(err, game.StopRecording())
 	}
-	if game.Recording() {
-		return game.StopRecording()
+	return err
+}
+
+// runWithSound runs game in the window until it closes, with its sound on the
+// audio device. If the player can't be made, that is reported and the game runs
+// silent. Ebitengine opens the device itself only once the window runs: with no
+// device it plays to nowhere, and any other failure ends RunGame with its error.
+func runWithSound(game *frontend.Game) error {
+	pipeline := audio.NewPipeline()
+	out, err := audio.NewOutput(pipeline)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "no sound: open the audio device:", err)
+		return ebiten.RunGame(game)
 	}
-	return nil // F7 or Stop wrote it already
+	defer out.Close()
+	game.PlaySound(pipeline)
+	return ebiten.RunGame(game)
 }
 
 // playRun plays the Replay in o.play on game, in the window. It refuses, and
@@ -348,7 +365,7 @@ func playRun(o options, rom []byte, game *frontend.Game) error {
 	if err := game.Play(filepath.Base(o.play), hash, r); err != nil {
 		return err
 	}
-	return ebiten.RunGame(game)
+	return runWithSound(game)
 }
 
 // run opens the window and plays rom, or takes the screenshot o asks for.

@@ -3,7 +3,7 @@ package audio
 import "math"
 
 // Tone is a test source: a sine wave at the CPU rate, standing in for the
-// Core's mixed level until the Core's audio batch exists.
+// Core's mixed level.
 type Tone struct {
 	freq, amp float64
 	n         uint64 // how many samples have been made
