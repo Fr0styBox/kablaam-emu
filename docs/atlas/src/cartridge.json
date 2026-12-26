@@ -1,0 +1,341 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Inside an NROM cartridge (mapper 0)",
+    "locale": "en",
+    "output": "docs/atlas/cartridge.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": {
+          "label": "NES chips and logic"
+        },
+        "database": {
+          "label": "Memory"
+        },
+        "cloud": {
+          "label": "Cartridge"
+        },
+        "messagebus": {
+          "label": "Clocks and signals"
+        },
+        "external": {
+          "label": "Outside the console"
+        },
+        "security": {
+          "label": "Interrupts and flags"
+        },
+        "frontend": {
+          "label": "The Frontend on your PC"
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "id": "file",
+      "type": "external",
+      "label": "ROM file",
+      "sublabel": "iNES format",
+      "explanation": "On the real NES: not a thing: the game is the chips on the board.\n\nIn kablaam-emu: a dump of those chips behind a 16-byte header.",
+      "sources": [
+        {
+          "path": "nes/cartridge/ines.go",
+          "line": 8,
+          "end_line": 34
+        }
+      ],
+      "pos": [
+        40,
+        220
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "load",
+      "type": "backend",
+      "label": "Loader",
+      "sublabel": "reads the header",
+      "explanation": "On the real NES: no equivalent.\n\nIn kablaam-emu: checks the header, finds the mapper number, and builds that board. Anything but mapper 0 is refused with a clear error for now.",
+      "sources": [
+        {
+          "path": "nes/cartridge/ines.go",
+          "line": 61,
+          "end_line": 82
+        },
+        {
+          "path": "nes/cartridge/ines.go",
+          "line": 91,
+          "end_line": 127
+        }
+      ],
+      "pos": [
+        300,
+        220
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "prg",
+      "type": "cloud",
+      "label": "PRG-ROM",
+      "sublabel": "16 or 32 KiB program",
+      "explanation": "On the real NES: the game's code and data. A 16 KiB chip appears twice, so the vectors at the top are always there.\n\nIn kablaam-emu: a slice of the file, with the address wrapped to its size for the same effect.",
+      "sources": [
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 36,
+          "end_line": 50
+        }
+      ],
+      "pos": [
+        600,
+        60
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "wram",
+      "type": "database",
+      "label": "PRG-RAM",
+      "sublabel": "8 KiB",
+      "explanation": "On the real NES: rare on NROM boards. Other boards add a battery to it for saved games.\n\nIn kablaam-emu: always present, because test ROMs report their results there.",
+      "sources": [
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 12,
+          "end_line": 14
+        },
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 52,
+          "end_line": 59
+        }
+      ],
+      "pos": [
+        600,
+        180
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "chr",
+      "type": "cloud",
+      "label": "CHR",
+      "sublabel": "8 KiB of tile shapes",
+      "explanation": "On the real NES: a ROM chip, or RAM on boards whose games draw their own tiles.\n\nIn kablaam-emu: ROM from the file, or CHR-RAM when the header says there is none.",
+      "sources": [
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 61,
+          "end_line": 80
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "background.html",
+          "label": "How tiles become a picture",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        600,
+        300
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "mirror",
+      "type": "messagebus",
+      "label": "Mirroring",
+      "sublabel": "horizontal or vertical",
+      "explanation": "On the real NES: a solder pad on the board decides how the PPU's two nametables repeat. Vertical suits games that scroll sideways.\n\nIn kablaam-emu: one header bit, fixed for NROM. MMC1 will change it while running.",
+      "sources": [
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 30,
+          "end_line": 34
+        },
+        {
+          "path": "nes/ppu/memory.go",
+          "line": 26,
+          "end_line": 40
+        }
+      ],
+      "pos": [
+        600,
+        420
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "cpu",
+      "type": "backend",
+      "label": "CPU",
+      "sublabel": "$6000-$FFFF",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 111,
+          "end_line": 114
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "The CPU's memory map",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        960,
+        120
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "ppu",
+      "type": "backend",
+      "label": "PPU",
+      "sublabel": "$0000-$1FFF",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 62,
+          "end_line": 84
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "ppu.html",
+          "label": "Inside the PPU",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        960,
+        360
+      ],
+      "size": [
+        150,
+        70
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "The cartridge board",
+      "wraps": [
+        "prg",
+        "wram",
+        "chr",
+        "mirror"
+      ],
+      "pad": 22
+    }
+  ],
+  "connections": [
+    {
+      "id": "file-to-load",
+      "from": "file",
+      "to": "load",
+      "label": "bytes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "load-to-prg",
+      "from": "load",
+      "to": "prg"
+    },
+    {
+      "id": "load-to-chr",
+      "from": "load",
+      "to": "chr"
+    },
+    {
+      "id": "load-to-mirror",
+      "from": "load",
+      "to": "mirror"
+    },
+    {
+      "id": "prg-to-cpu",
+      "from": "prg",
+      "to": "cpu",
+      "label": "program"
+    },
+    {
+      "id": "wram-to-cpu",
+      "from": "wram",
+      "to": "cpu",
+      "label": "read / write"
+    },
+    {
+      "id": "chr-to-ppu",
+      "from": "chr",
+      "to": "ppu",
+      "label": "tile shapes"
+    },
+    {
+      "id": "mirror-to-ppu",
+      "from": "mirror",
+      "to": "ppu",
+      "label": "nametable layout"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "What a mapper is",
+      "items": [
+        "The CPU can see only 32 KiB of program at once, and the PPU 8 KiB of tiles",
+        "Bigger games add a chip that swaps banks in and out. NROM has none, so everything is always visible"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "The seam for what comes next",
+      "items": [
+        "Every board is a Mapper with six methods, and the rest of the console never asks which one",
+        "MMC1 and MMC3 are planned; Zelda, Metroid, Final Fantasy and Super Mario Bros. 3 need them"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "A12",
+      "items": [
+        "The sixth method tells the board when the PPU switches pattern tables",
+        "MMC3 will count those to find the Scanline. NROM ignores it"
+      ]
+    }
+  ]
+}

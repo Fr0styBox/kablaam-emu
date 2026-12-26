@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "diagram_type": "waterfall",
+  "meta": {
+    "title": "One Frame: 262 Scanlines in 16.6 ms",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "output": "docs/atlas/frame.html",
+    "subtitle": "Calculated from the NTSC clock (5.37 million Dots a second), not recorded from a run.",
+    "evidence": "illustrative",
+    "unit": "ms"
+  },
+  "spans": [
+    {
+      "id": "frame",
+      "name": "One Frame",
+      "start": 0,
+      "end": 16.639,
+      "detail": "262 Scanlines of 341 Dots, about 29,780 CPU cycles. Every other Frame is one Dot shorter while rendering is on.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 16,
+          "end_line": 27
+        },
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 195,
+          "end_line": 197
+        }
+      ]
+    },
+    {
+      "id": "visible",
+      "name": "Scanlines 0-239: drawing",
+      "start": 0,
+      "end": 15.242,
+      "detail": "The 240 lines you see. A game must mostly leave the PPU alone.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 138,
+          "end_line": 148
+        }
+      ],
+      "parent": "frame",
+      "service": "PPU"
+    },
+    {
+      "id": "idle",
+      "name": "Scanline 240: idle",
+      "start": 15.242,
+      "end": 15.306,
+      "detail": "One line where nothing happens.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 307,
+          "end_line": 316
+        }
+      ],
+      "parent": "frame",
+      "service": "PPU"
+    },
+    {
+      "id": "vblank",
+      "name": "Scanlines 241-260: vblank",
+      "start": 15.306,
+      "end": 16.576,
+      "detail": "The beam returns to the top. NMI fires at Scanline 241, Dot 1, if the game enabled it.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 128,
+          "end_line": 136
+        }
+      ],
+      "parent": "frame",
+      "service": "PPU"
+    },
+    {
+      "id": "dma",
+      "name": "Typical: OAM DMA",
+      "start": 15.356,
+      "end": 15.642,
+      "detail": "513 or 514 CPU cycles to load all 64 sprites. The game chooses when, usually first thing in its NMI handler.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 200,
+          "end_line": 208
+        }
+      ],
+      "parent": "vblank",
+      "service": "CPU"
+    },
+    {
+      "id": "prerender",
+      "name": "Scanline 261: pre-render",
+      "start": 16.576,
+      "end": 16.639,
+      "detail": "Clears vblank, sprite 0 hit and sprite overflow, and copies the scroll position for the next Frame.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 132,
+          "end_line": 136
+        },
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 232,
+          "end_line": 236
+        }
+      ],
+      "parent": "frame",
+      "service": "PPU"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "The rhythm of every NES game",
+      "items": [
+        "Vblank is about 1.3 ms, the only long gap when the picture can be changed freely",
+        "A game does its drawing there, then runs its logic while the next picture appears"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "In kablaam-emu",
+      "items": [
+        "The Frontend runs one Frame per 60 Hz tick (ADR 0006)",
+        "The real console runs at about 60.1 Frames a second, so the game plays a fraction slow"
+      ]
+    }
+  ]
+}

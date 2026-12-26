@@ -1,0 +1,561 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Inside the NES: how kablaam-emu rebuilds the console",
+    "locale": "en",
+    "output": "docs/atlas/nes.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": {
+          "label": "NES chips and logic"
+        },
+        "database": {
+          "label": "Memory"
+        },
+        "cloud": {
+          "label": "Cartridge"
+        },
+        "messagebus": {
+          "label": "Clocks and signals"
+        },
+        "external": {
+          "label": "Outside the console"
+        },
+        "security": {
+          "label": "Interrupts and flags"
+        },
+        "frontend": {
+          "label": "The Frontend on your PC"
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "id": "player",
+      "type": "external",
+      "label": "You",
+      "sublabel": "keyboard or gamepad",
+      "sources": [
+        {
+          "path": "frontend/controller.go",
+          "line": 82,
+          "end_line": 111
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "controller.html",
+          "label": "How a button press reaches the game",
+          "diagram_type": "sequence"
+        }
+      ],
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "pads",
+      "type": "backend",
+      "label": "Controller ports",
+      "sublabel": "8 buttons, one at a time",
+      "explanation": "On the real NES: each controller holds a small shift register. The game tells it to take a snapshot of the buttons, then reads them out one bit at a time.\n\nIn kablaam-emu: a Controller struct with the same shift register. The Frontend sets the held buttons before each Frame, and the game reads them through $4016 and $4017 exactly as it would on hardware.",
+      "sources": [
+        {
+          "path": "nes/controller.go",
+          "line": 48,
+          "end_line": 81
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "controller.html",
+          "label": "Reading a controller",
+          "diagram_type": "sequence"
+        }
+      ],
+      "pos": [
+        40,
+        220
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "clock",
+      "type": "messagebus",
+      "label": "The heartbeat",
+      "sublabel": "1 CPU cycle = 3 Dots",
+      "explanation": "On the real NES: one master crystal drives every chip. The PPU's clock runs three times as fast as the CPU's, and everything happens at once.\n\nIn kablaam-emu: there is no crystal. Console.Step runs one whole CPU instruction, then lets the PPU and the APU catch up by exactly the time it took. None of the five Target games needs finer timing than that.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 193,
+          "end_line": 226
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "heartbeat.html",
+          "label": "One heartbeat, step by step",
+          "diagram_type": "sequence"
+        }
+      ],
+      "pos": [
+        560,
+        60
+      ],
+      "size": [
+        170,
+        70
+      ]
+    },
+    {
+      "id": "cpu",
+      "type": "backend",
+      "label": "CPU",
+      "sublabel": "6502 core",
+      "explanation": "On the real NES: a 6502 without its decimal mode, built into a chip called the 2A03 together with the sound hardware. It runs the game's program.\n\nIn kablaam-emu: the nes/cpu package: all 151 official opcodes, each making the same bus accesses as the real chip, so counting the accesses gives the cycle count.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 9,
+          "end_line": 26
+        },
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 276,
+          "end_line": 301
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cpu.html",
+          "label": "How the CPU runs one instruction",
+          "diagram_type": "workflow"
+        },
+        {
+          "href": "heartbeat.html",
+          "label": "How it keeps time with the other chips",
+          "diagram_type": "sequence"
+        }
+      ],
+      "pos": [
+        300,
+        220
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "bus",
+      "type": "messagebus",
+      "label": "CPU bus",
+      "sublabel": "the memory map",
+      "explanation": "On the real NES: 16 address wires and 8 data wires. Decoder logic looks at the address and wakes up the one chip that should answer.\n\nIn kablaam-emu: cpuBus.Read and cpuBus.Write: one switch on the address that calls the right component. It is the only way the CPU touches anything.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 89,
+          "end_line": 152
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "What lives at each address",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        300,
+        400
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "ram",
+      "type": "database",
+      "label": "Work RAM",
+      "sublabel": "2 KiB",
+      "explanation": "On the real NES: a 2 KiB chip that appears four times in a row between $0000 and $1FFF, because two address wires are left unconnected.\n\nIn kablaam-emu: a 2048-byte array, with the address masked to 11 bits to give the same four copies.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 52
+        },
+        {
+          "path": "nes/console.go",
+          "line": 105,
+          "end_line": 106
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "Where RAM sits in the memory map",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        40,
+        400
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "apu",
+      "type": "backend",
+      "label": "APU",
+      "sublabel": "5 sound channels",
+      "explanation": "On the real NES: the audio half of the 2A03 chip: two pulse waves, a triangle, noise, and a channel that plays samples from the cartridge.\n\nIn kablaam-emu: the nes/apu package, stepped once per CPU cycle, with every counter and shift register of the original.",
+      "sources": [
+        {
+          "path": "nes/apu/apu.go",
+          "line": 111,
+          "end_line": 151
+        },
+        {
+          "path": "nes/apu/apu.go",
+          "line": 174,
+          "end_line": 186
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "apu.html",
+          "label": "The five channels and the mixer",
+          "diagram_type": "architecture"
+        },
+        {
+          "href": "pulse.html",
+          "label": "Inside a pulse channel",
+          "diagram_type": "dataflow"
+        },
+        {
+          "href": "dmc.html",
+          "label": "Inside the sample channel",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        560,
+        220
+      ],
+      "size": [
+        170,
+        70
+      ]
+    },
+    {
+      "id": "ppu",
+      "type": "backend",
+      "label": "PPU",
+      "sublabel": "the picture chip",
+      "explanation": "On the real NES: the 2C02, a separate processor that builds the picture dot by dot, in step with the TV's beam.\n\nIn kablaam-emu: the nes/ppu package. It keeps exact Scanline and Dot time, but draws each Scanline whole as the line begins.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 78,
+          "end_line": 107
+        },
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 126,
+          "end_line": 187
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "ppu.html",
+          "label": "Inside the PPU",
+          "diagram_type": "architecture"
+        },
+        {
+          "href": "background.html",
+          "label": "How the background is drawn",
+          "diagram_type": "dataflow"
+        },
+        {
+          "href": "sprites.html",
+          "label": "How sprites are drawn",
+          "diagram_type": "dataflow"
+        },
+        {
+          "href": "frame.html",
+          "label": "One Frame on the clock"
+        },
+        {
+          "href": "scanline.html",
+          "label": "One Scanline on the clock"
+        }
+      ],
+      "pos": [
+        560,
+        400
+      ],
+      "size": [
+        170,
+        70
+      ]
+    },
+    {
+      "id": "cart",
+      "type": "cloud",
+      "label": "Cartridge",
+      "sublabel": "NROM (mapper 0)",
+      "explanation": "On the real NES: a circuit board with the game's program on one ROM chip and its graphics on another, wired straight into both the CPU's and the PPU's address space.\n\nIn kablaam-emu: a Mapper interface. NROM, the simplest board, is the one built so far. MMC1 and MMC3 will plug into the same interface.",
+      "sources": [
+        {
+          "path": "nes/cartridge/cartridge.go",
+          "line": 15,
+          "end_line": 22
+        },
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 12,
+          "end_line": 19
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cartridge.html",
+          "label": "Inside an NROM cartridge",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        430,
+        580
+      ],
+      "size": [
+        170,
+        70
+      ]
+    },
+    {
+      "id": "tv",
+      "type": "frontend",
+      "label": "TV picture",
+      "sublabel": "256 x 240 pixels",
+      "explanation": "On the real NES: the PPU sends an analogue video signal to a television.\n\nIn kablaam-emu: the PPU fills a frame buffer with NES colour numbers, and the Frontend turns them into RGB and draws them in a window at 3x.",
+      "sources": [
+        {
+          "path": "frontend/frontend.go",
+          "line": 240,
+          "end_line": 276
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "From frame buffer to window",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        930,
+        400
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "speaker",
+      "type": "frontend",
+      "label": "Speaker",
+      "sublabel": "48,000 samples/s",
+      "explanation": "On the real NES: an analogue mixer and three simple filters feed the TV's speaker.\n\nIn kablaam-emu: the Frontend mixes the five channel levels, applies the same three filters, and squeezes about 1.79 million levels a second down to 48,000.",
+      "sources": [
+        {
+          "path": "frontend/sound.go",
+          "line": 101,
+          "end_line": 113
+        },
+        {
+          "path": "frontend/audio/pipeline.go",
+          "line": 43,
+          "end_line": 57
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "From channel levels to speaker",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        930,
+        220
+      ],
+      "size": [
+        160,
+        70
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "2A03: CPU and APU in one chip",
+      "wraps": [
+        "cpu",
+        "apu"
+      ],
+      "pad": 18
+    }
+  ],
+  "connections": [
+    {
+      "id": "player-to-pads",
+      "from": "player",
+      "to": "pads",
+      "label": "holds buttons"
+    },
+    {
+      "id": "clock-to-cpu",
+      "from": "clock",
+      "to": "cpu",
+      "label": "one instruction",
+      "variant": "dashed"
+    },
+    {
+      "id": "clock-to-apu",
+      "from": "clock",
+      "to": "apu",
+      "label": "1 step",
+      "variant": "dashed"
+    },
+    {
+      "id": "clock-to-ppu",
+      "from": "clock",
+      "to": "ppu",
+      "label": "3 Dots per cycle",
+      "variant": "dashed"
+    },
+    {
+      "id": "cpu-to-bus",
+      "from": "cpu",
+      "to": "bus",
+      "label": "read / write",
+      "variant": "emphasis"
+    },
+    {
+      "id": "bus-to-ram",
+      "from": "bus",
+      "to": "ram",
+      "label": "$0000"
+    },
+    {
+      "id": "bus-to-pads",
+      "from": "bus",
+      "to": "pads",
+      "label": "$4016-17"
+    },
+    {
+      "id": "bus-to-apu",
+      "from": "bus",
+      "to": "apu",
+      "label": "$4000-17"
+    },
+    {
+      "id": "bus-to-ppu",
+      "from": "bus",
+      "to": "ppu",
+      "label": "$2000-07"
+    },
+    {
+      "id": "bus-to-cart",
+      "from": "bus",
+      "to": "cart",
+      "label": "program"
+    },
+    {
+      "id": "ppu-to-cart",
+      "from": "ppu",
+      "to": "cart",
+      "label": "tile graphics"
+    },
+    {
+      "id": "apu-to-cpu",
+      "from": "apu",
+      "to": "cpu",
+      "label": "IRQ",
+      "variant": "security"
+    },
+    {
+      "id": "ppu-to-cpu",
+      "from": "ppu",
+      "to": "cpu",
+      "label": "NMI",
+      "variant": "security"
+    },
+    {
+      "id": "ppu-to-tv",
+      "from": "ppu",
+      "to": "tv",
+      "label": "picture",
+      "variant": "emphasis"
+    },
+    {
+      "id": "apu-to-speaker",
+      "from": "apu",
+      "to": "speaker",
+      "label": "sound",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "How to read this atlas",
+      "items": [
+        "Click a part, then Explain, to compare the real chip with the emulated one",
+        "The same panel lists the diagrams inside that part. A part with only one opens it at once; Alt-click shows its panel instead",
+        "Back to parent returns to the diagram you came from"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "The guiding idea",
+      "items": [
+        "Copy what a game can observe, not how the circuits do it (ADR 0001)",
+        "Exact where a game would notice, simpler everywhere else"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Where the build stands",
+      "items": [
+        "Milestone 8: Super Mario Bros. is playable, with picture and sound",
+        "Cartridges with extra mapper chips (MMC1, MMC3) come next"
+      ]
+    }
+  ]
+}

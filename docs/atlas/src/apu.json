@@ -1,0 +1,409 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Inside the APU: five channels and a mixer",
+    "locale": "en",
+    "output": "docs/atlas/apu.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": {
+          "label": "NES chips and logic"
+        },
+        "database": {
+          "label": "Memory"
+        },
+        "cloud": {
+          "label": "Cartridge"
+        },
+        "messagebus": {
+          "label": "Clocks and signals"
+        },
+        "external": {
+          "label": "Outside the console"
+        },
+        "security": {
+          "label": "Interrupts and flags"
+        },
+        "frontend": {
+          "label": "The Frontend on your PC"
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "id": "regs",
+      "type": "messagebus",
+      "label": "Registers",
+      "sublabel": "$4000-$4017",
+      "explanation": "On the real NES: the CPU sets notes by writing pitch, volume and length. The APU then plays them on its own.\n\nIn kablaam-emu: WriteRegister sends each byte to its channel's fields.",
+      "sources": [
+        {
+          "path": "nes/apu/apu.go",
+          "line": 318,
+          "end_line": 389
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "Where they sit in the memory map",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "frame",
+      "type": "messagebus",
+      "label": "Frame counter",
+      "sublabel": "4 or 5 steps",
+      "explanation": "On the real NES: a slow clock, about 240 times a second, that shapes notes over time without the CPU's help.\n\nIn kablaam-emu: counts CPU cycles and fires quarter-frame and half-frame clocks at the hardware's cycle numbers.",
+      "sources": [
+        {
+          "path": "nes/apu/apu.go",
+          "line": 70,
+          "end_line": 92
+        },
+        {
+          "path": "nes/apu/apu.go",
+          "line": 197,
+          "end_line": 270
+        }
+      ],
+      "pos": [
+        40,
+        310
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "p",
+      "type": "backend",
+      "label": "Pulse 1 and 2",
+      "sublabel": "melody and harmony",
+      "explanation": "On the real NES: two square-wave voices with four tones, a volume fade and a pitch slide.\n\nIn kablaam-emu: two Pulse structs, each with its own envelope, sweep and length counter.",
+      "sources": [
+        {
+          "path": "nes/apu/pulse.go",
+          "line": 35,
+          "end_line": 46
+        },
+        {
+          "path": "nes/apu/apu.go",
+          "line": 467,
+          "end_line": 477
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "pulse.html",
+          "label": "Inside a pulse channel",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        370,
+        60
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "t",
+      "type": "backend",
+      "label": "Triangle",
+      "sublabel": "usually the bass",
+      "explanation": "On the real NES: a stepped triangle wave with no volume control: it is on or off.\n\nIn kablaam-emu: a 32-step table. When silenced it holds its last level rather than dropping to 0, as on the hardware, to avoid a click.",
+      "sources": [
+        {
+          "path": "nes/apu/triangle.go",
+          "line": 11,
+          "end_line": 28
+        },
+        {
+          "path": "nes/apu/triangle.go",
+          "line": 45,
+          "end_line": 70
+        }
+      ],
+      "pos": [
+        370,
+        220
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "n",
+      "type": "backend",
+      "label": "Noise",
+      "sublabel": "drums, explosions",
+      "explanation": "On the real NES: a 15-bit shift register makes a stream of bits that sounds random. A short mode sounds like a metallic buzz.\n\nIn kablaam-emu: the same register and feedback, so it makes the same bits in the same order.",
+      "sources": [
+        {
+          "path": "nes/apu/noise.go",
+          "line": 28,
+          "end_line": 40
+        },
+        {
+          "path": "nes/apu/noise.go",
+          "line": 61,
+          "end_line": 81
+        }
+      ],
+      "pos": [
+        370,
+        380
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "d",
+      "type": "backend",
+      "label": "DMC",
+      "sublabel": "recorded samples",
+      "explanation": "On the real NES: plays tiny recordings straight from the cartridge, one bit at a time, briefly halting the CPU for each byte.\n\nIn kablaam-emu: the same chain of reader, buffer and output unit, with each fetch costing a fixed 4 cycles.",
+      "sources": [
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 55,
+          "end_line": 90
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "dmc.html",
+          "label": "Inside the sample channel",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        370,
+        540
+      ],
+      "size": [
+        180,
+        70
+      ]
+    },
+    {
+      "id": "mix",
+      "type": "backend",
+      "label": "Mixer",
+      "sublabel": "not a plain sum",
+      "explanation": "On the real NES: two resistor networks combine the channels, so loud channels squash quiet ones a little.\n\nIn kablaam-emu: Mix uses the standard formulas for those networks: pulses in one group, the other three in a second. The Core exports it, and the Frontend calls it.",
+      "sources": [
+        {
+          "path": "nes/apu/mixer.go",
+          "line": 29,
+          "end_line": 40
+        },
+        {
+          "path": "frontend/sound.go",
+          "line": 101,
+          "end_line": 113
+        }
+      ],
+      "pos": [
+        730,
+        220
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "spk",
+      "type": "frontend",
+      "label": "Speaker",
+      "sublabel": "filtered, 48 kHz",
+      "sources": [
+        {
+          "path": "frontend/audio/pipeline.go",
+          "line": 43,
+          "end_line": 57
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "From channel levels to speaker",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        1050,
+        220
+      ],
+      "size": [
+        140,
+        70
+      ]
+    },
+    {
+      "id": "irq",
+      "type": "security",
+      "label": "IRQ line",
+      "sublabel": "to the CPU",
+      "explanation": "On the real NES: the frame counter and the DMC can each interrupt the CPU.\n\nIn kablaam-emu: the two flags are ORed together, and the Console copies the result to the CPU after every Step.",
+      "sources": [
+        {
+          "path": "nes/apu/apu.go",
+          "line": 427,
+          "end_line": 432
+        },
+        {
+          "path": "nes/console.go",
+          "line": 243,
+          "end_line": 248
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "heartbeat.html",
+          "label": "How it reaches the CPU",
+          "diagram_type": "sequence"
+        }
+      ],
+      "pos": [
+        730,
+        540
+      ],
+      "size": [
+        160,
+        70
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "regs-to-p",
+      "from": "regs",
+      "to": "p",
+      "label": "notes"
+    },
+    {
+      "id": "regs-to-frame",
+      "from": "regs",
+      "to": "frame",
+      "label": "$4017"
+    },
+    {
+      "id": "frame-to-p",
+      "from": "frame",
+      "to": "p",
+      "label": "volume, sweep, length",
+      "variant": "dashed"
+    },
+    {
+      "id": "frame-to-t",
+      "from": "frame",
+      "to": "t",
+      "label": "length",
+      "variant": "dashed"
+    },
+    {
+      "id": "frame-to-n",
+      "from": "frame",
+      "to": "n",
+      "label": "volume, length",
+      "variant": "dashed"
+    },
+    {
+      "id": "p-to-mix",
+      "from": "p",
+      "to": "mix",
+      "label": "0-15 each",
+      "variant": "emphasis"
+    },
+    {
+      "id": "t-to-mix",
+      "from": "t",
+      "to": "mix",
+      "label": "0-15",
+      "variant": "emphasis"
+    },
+    {
+      "id": "n-to-mix",
+      "from": "n",
+      "to": "mix",
+      "label": "0-15",
+      "variant": "emphasis"
+    },
+    {
+      "id": "d-to-mix",
+      "from": "d",
+      "to": "mix",
+      "label": "0-127",
+      "variant": "emphasis"
+    },
+    {
+      "id": "d-to-irq",
+      "from": "d",
+      "to": "irq",
+      "label": "sample ended",
+      "variant": "security"
+    },
+    {
+      "id": "mix-to-spk",
+      "from": "mix",
+      "to": "spk",
+      "label": "one level",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Set and forget",
+      "items": [
+        "A game writes a note's pitch, volume shape and length once, and the APU plays it out",
+        "All five channels take register writes; the diagram draws only the pulses' arrow"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "About 1.8 million levels a second",
+      "items": [
+        "The Core records all five channel levels after every CPU cycle, and never mixes them itself",
+        "That is how the Debugger can mute one channel without touching the emulation"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Two sources of IRQ",
+      "items": [
+        "The end of a DMC sample, shown here",
+        "The end of the frame counter's 4-step sequence, unless the game switches it off"
+      ]
+    }
+  ]
+}

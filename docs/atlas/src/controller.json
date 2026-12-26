@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How a button press reaches the game",
+    "locale": "en",
+    "output": "docs/atlas/controller.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Game's access"
+        },
+        "emphasis": {
+          "label": "Your input"
+        },
+        "return": {
+          "label": "Answer"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "you",
+      "type": "external",
+      "label": "You",
+      "sublabel": "keys or gamepad",
+      "sources": [
+        {
+          "path": "frontend/controller.go",
+          "line": 9,
+          "end_line": 23
+        }
+      ]
+    },
+    {
+      "id": "fe",
+      "type": "frontend",
+      "label": "Frontend",
+      "sublabel": "once per Frame",
+      "explanation": "On the real NES: no equivalent: the buttons are wired straight to the pad's chip.\n\nIn kablaam-emu: polls the keyboard and gamepads at the start of each Frame. Left with Right, or Up with Down, cancel out, since a real D-pad can't press both.",
+      "sources": [
+        {
+          "path": "frontend/controller.go",
+          "line": 68,
+          "end_line": 111
+        },
+        {
+          "path": "frontend/frontend.go",
+          "line": 156,
+          "end_line": 163
+        }
+      ]
+    },
+    {
+      "id": "pad",
+      "type": "backend",
+      "label": "Controller",
+      "sublabel": "shift register",
+      "explanation": "On the real NES: a 4021 shift register chip inside the pad.\n\nIn kablaam-emu: one byte. Bit 0 is the next button out, and 1s come in behind the eighth.",
+      "sources": [
+        {
+          "path": "nes/controller.go",
+          "line": 48,
+          "end_line": 81
+        }
+      ]
+    },
+    {
+      "id": "game",
+      "type": "cloud",
+      "label": "Game",
+      "sublabel": "on the CPU",
+      "explanation": "On the real NES: nearly every game reads the pads once a Frame, in or just after vblank.\n\nIn kablaam-emu: the same program, unchanged. It cannot tell a Replay from a person.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 99,
+          "end_line": 104
+        },
+        {
+          "path": "nes/console.go",
+          "line": 123,
+          "end_line": 131
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cpu.html",
+          "label": "How the CPU runs its code",
+          "diagram_type": "workflow"
+        },
+        {
+          "href": "memory-map.html",
+          "label": "Where $4016 sits",
+          "diagram_type": "architecture"
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 262,
+      "label": "Before the Frame"
+    },
+    {
+      "from": 272,
+      "to": 372,
+      "label": "Snapshot"
+    },
+    {
+      "from": 382,
+      "to": 610,
+      "label": "Read out"
+    }
+  ],
+  "messages": [
+    {
+      "id": "press",
+      "from": "you",
+      "to": "fe",
+      "y": 175,
+      "label": "hold Right and A",
+      "variant": "emphasis"
+    },
+    {
+      "id": "set",
+      "from": "fe",
+      "to": "pad",
+      "y": 235,
+      "label": "set held buttons",
+      "variant": "emphasis"
+    },
+    {
+      "id": "strobe1",
+      "from": "game",
+      "to": "pad",
+      "y": 285,
+      "label": "write 1 to $4016"
+    },
+    {
+      "id": "strobe0",
+      "from": "game",
+      "to": "pad",
+      "y": 335,
+      "label": "write 0: hold it"
+    },
+    {
+      "id": "read1",
+      "from": "game",
+      "to": "pad",
+      "y": 395,
+      "label": "read $4016"
+    },
+    {
+      "id": "a",
+      "from": "pad",
+      "to": "game",
+      "y": 445,
+      "label": "1: A is held",
+      "variant": "return"
+    },
+    {
+      "id": "read8",
+      "from": "game",
+      "to": "pad",
+      "y": 505,
+      "label": "read 7 more times"
+    },
+    {
+      "id": "rest",
+      "from": "pad",
+      "to": "game",
+      "y": 565,
+      "label": "0 0 0 0 0 0 1: Right",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Always the same order",
+      "items": [
+        "A, B, Select, Start, Up, Down, Left, Right",
+        "Eight buttons down one wire is why the plug needs so few pins"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Why this makes Replays possible",
+      "items": [
+        "The buttons are the only thing that comes in from outside, and they change only between Frames",
+        "Record them per Frame and the same game plays out again, exactly"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "The second port",
+      "items": [
+        "Pad 2 reads the same way at $4017",
+        "Port 2 is empty in the Frontend, and an empty port reads 0"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Drawing the sprites: 64 stored, 8 per line",
+    "locale": "en",
+    "output": "docs/atlas/sprites.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "ppu.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Lookup"
+        },
+        "emphasis": {
+          "label": "Towards the pixel"
+        },
+        "security": {
+          "label": "Flag the game can read"
+        },
+        "database": {
+          "label": "Memory"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Load"
+    },
+    {
+      "label": "Choose 8"
+    },
+    {
+      "label": "Hold"
+    },
+    {
+      "label": "Draw"
+    },
+    {
+      "label": "Result"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "page",
+      "type": "database",
+      "label": "Sprite list",
+      "sublabel": "256 bytes of RAM",
+      "explanation": "On the real NES: a game prepares its sprites in work RAM, usually at $0200, then copies them all during vblank.\n\nIn kablaam-emu: one $4014 write copies the page through $2004.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 132,
+          "end_line": 142
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "OAM DMA in the memory map",
+          "diagram_type": "architecture"
+        }
+      ],
+      "stage": 0,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "oam",
+      "type": "database",
+      "label": "OAM",
+      "sublabel": "64 sprites",
+      "explanation": "On the real NES: sprite memory inside the PPU. Each sprite is 4 bytes: Y, tile, attributes, X.\n\nIn kablaam-emu: a 256-byte array in the same layout.",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 19,
+          "end_line": 35
+        }
+      ],
+      "stage": 0,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "eval",
+      "type": "backend",
+      "label": "Evaluation",
+      "sublabel": "who is on this line?",
+      "explanation": "On the real NES: runs across Dots 65-256 of every visible Scanline, looking for the next line's sprites.\n\nIn kablaam-emu: runs all at once on Dot 256, where the hardware's search ends. Sprites are taken in OAM order.",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 187,
+          "end_line": 220
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "scanline.html",
+          "label": "When this happens"
+        }
+      ],
+      "stage": 1,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "overflow",
+      "type": "security",
+      "label": "Overflow flag",
+      "sublabel": "a ninth sprite",
+      "explanation": "On the real NES: meant to say more than 8 sprites are on a line, but a hardware bug makes it unreliable.\n\nIn kablaam-emu: set correctly when a ninth is in range. Copying the bug is deferred.",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 184,
+          "end_line": 212
+        }
+      ],
+      "stage": 1,
+      "row": 3,
+      "width": 130
+    },
+    {
+      "id": "sec",
+      "type": "database",
+      "label": "Secondary OAM",
+      "sublabel": "8 slots",
+      "explanation": "On the real NES: 32 bytes for the sprites chosen for the next line.\n\nIn kablaam-emu: the same 32 bytes, with unused slots filled with $FF.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 98
+        },
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 250,
+          "end_line": 259
+        }
+      ],
+      "stage": 2,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "chr",
+      "type": "database",
+      "label": "Pattern table",
+      "sublabel": "sprite shapes",
+      "explanation": "On the real NES: the same kind of tile shapes the background uses, 8x8 or 8x16.\n\nIn kablaam-emu: two reads per sprite, for the row this Scanline crosses.",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 86,
+          "end_line": 111
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cartridge.html",
+          "label": "Where the shapes are stored",
+          "diagram_type": "architecture"
+        }
+      ],
+      "stage": 3,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "opaque",
+      "type": "backend",
+      "label": "Opaque map",
+      "sublabel": "from background",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 53,
+          "end_line": 58
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "background.html",
+          "label": "How the background is drawn",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "stage": 3,
+      "row": 3,
+      "width": 130
+    },
+    {
+      "id": "mux",
+      "type": "backend",
+      "label": "Priority",
+      "sublabel": "who wins the pixel?",
+      "explanation": "On the real NES: eight counters race: the lowest slot with a visible pixel wins, and only then is it compared with the background.\n\nIn kablaam-emu: the same two-step rule, so a sprite hidden behind the background still hides the sprites after it.",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 115,
+          "end_line": 161
+        }
+      ],
+      "stage": 3,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "fb",
+      "type": "database",
+      "label": "Frame buffer",
+      "sublabel": "over background",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 160
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "From frame buffer to window",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "stage": 4,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "hit",
+      "type": "security",
+      "label": "Sprite 0 hit",
+      "sublabel": "the split-screen trick",
+      "explanation": "On the real NES: a flag set when sprite 0 first overlaps the background. Super Mario Bros. waits for it to know its status bar is drawn, then changes the scroll.\n\nIn kablaam-emu: the draw works out the exact Dot, and the flag goes up when the beam gets there.",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 149,
+          "end_line": 155
+        },
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 150,
+          "end_line": 156
+        }
+      ],
+      "stage": 4,
+      "row": 3,
+      "width": 130
+    }
+  ],
+  "flows": [
+    {
+      "id": "page-to-oam",
+      "from": "page",
+      "to": "oam",
+      "label": "DMA copy",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        140,
+        214
+      ]
+    },
+    {
+      "id": "oam-to-eval",
+      "from": "oam",
+      "to": "eval",
+      "label": "Y positions",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "eval-to-overflow",
+      "from": "eval",
+      "to": "overflow",
+      "label": "more than 8",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        362,
+        385
+      ]
+    },
+    {
+      "id": "eval-to-sec",
+      "from": "eval",
+      "to": "sec",
+      "label": "first 8",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "sec-to-mux",
+      "from": "sec",
+      "to": "mux",
+      "label": "up to 8",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "chr-to-mux",
+      "from": "chr",
+      "to": "mux",
+      "label": "tile row",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        783,
+        214
+      ]
+    },
+    {
+      "id": "opaque-to-mux",
+      "from": "opaque",
+      "to": "mux",
+      "label": "solid here?",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "straight",
+      "labelAt": [
+        698,
+        385
+      ]
+    },
+    {
+      "id": "mux-to-fb",
+      "from": "mux",
+      "to": "fb",
+      "label": "colour",
+      "variant": "emphasis"
+    },
+    {
+      "id": "mux-to-hit",
+      "from": "mux",
+      "to": "hit",
+      "label": "slot 0 overlap",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Why sprites flicker",
+      "items": [
+        "The ninth sprite on a line is simply not drawn",
+        "Games reorder their sprites every Frame so a different one is missing each time"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "One line behind",
+      "items": [
+        "Each line finds the sprites for the next, so a sprite appears one line below its Y, and none can appear on Scanline 0"
+      ]
+    }
+  ]
+}

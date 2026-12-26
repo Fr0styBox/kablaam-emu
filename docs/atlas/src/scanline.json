@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "diagram_type": "waterfall",
+  "meta": {
+    "title": "One Scanline: 341 Dots in 63.5 microseconds",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "output": "docs/atlas/scanline.html",
+    "subtitle": "Calculated from the NTSC clock (5.37 million Dots a second), not recorded from a run.",
+    "evidence": "illustrative",
+    "unit": "us"
+  },
+  "spans": [
+    {
+      "id": "line",
+      "name": "One Scanline",
+      "start": 0,
+      "end": 63.509,
+      "detail": "341 Dots, about 114 CPU cycles: room for some 30 to 40 instructions.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 21,
+          "end_line": 22
+        }
+      ]
+    },
+    {
+      "id": "draw",
+      "name": "Emulator: draw the whole line",
+      "start": 0,
+      "end": 0.186,
+      "detail": "Dot 0. All 256 pixels at once, where the hardware makes one per Dot (ADR 0002).",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 138,
+          "end_line": 148
+        }
+      ],
+      "parent": "line",
+      "service": "kablaam-emu"
+    },
+    {
+      "id": "tiles",
+      "name": "Background tiles",
+      "start": 0.186,
+      "end": 47.865,
+      "detail": "Dots 1-256. 32 groups of 8 Dots, one tile each. V steps right after each group.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 214,
+          "end_line": 228
+        }
+      ],
+      "parent": "line",
+      "service": "Background"
+    },
+    {
+      "id": "eval",
+      "name": "Find the next line's sprites",
+      "start": 47.678,
+      "end": 47.865,
+      "detail": "Dot 256 in the emulator. The hardware searches over Dots 65-256.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 158,
+          "end_line": 163
+        }
+      ],
+      "parent": "line",
+      "service": "Sprites"
+    },
+    {
+      "id": "down",
+      "name": "V moves down a row",
+      "start": 47.678,
+      "end": 47.865,
+      "detail": "Dot 256.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 229,
+          "end_line": 231
+        }
+      ],
+      "parent": "line",
+      "service": "Scroll"
+    },
+    {
+      "id": "copy",
+      "name": "V returns to the left edge",
+      "start": 47.865,
+      "end": 48.051,
+      "detail": "Dot 257. T's horizontal scroll goes back into V, so scroll changes take effect here.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 232,
+          "end_line": 234
+        }
+      ],
+      "parent": "line",
+      "service": "Scroll"
+    },
+    {
+      "id": "sprites",
+      "name": "Sprite tiles",
+      "start": 47.865,
+      "end": 59.784,
+      "detail": "Dots 257-320. 8 groups, one for each sprite slot, even an empty one.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 246,
+          "end_line": 251
+        }
+      ],
+      "parent": "line",
+      "service": "Sprites"
+    },
+    {
+      "id": "prefetch",
+      "name": "Next line's first two tiles",
+      "start": 59.784,
+      "end": 62.764,
+      "detail": "Dots 321-336.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 29,
+          "end_line": 41
+        }
+      ],
+      "parent": "line",
+      "service": "Background"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Why the exact Dot matters",
+      "items": [
+        "Split-screen effects change the scroll in the middle of a Frame",
+        "The change has to land on the right Scanline, so the PPU's events keep their real Dots even though pixels are drawn a line at a time"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Ready for later",
+      "items": [
+        "The switch from background to sprite tiles moves an address line, A12, that MMC3 cartridges count to find the Scanline",
+        "The PPU already reports it; NROM ignores it"
+      ]
+    }
+  ]
+}
