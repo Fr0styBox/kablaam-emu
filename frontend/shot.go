@@ -18,7 +18,8 @@ import (
 //
 // The capture is what Draw put on the screen: the picture, any error over
 // it, and the Debugger's trays if Debugger is set, but not the window's
-// frame. The Game still takes input while the Shot runs, so a key pressed in
+// frame. It leaves out PAUSED, which would otherwise be in every capture,
+// since a Shot pauses to take it. The Game still takes input while the Shot runs, so a key pressed in
 // its window, or the mouse over its panels, can change the picture.
 //
 // A breakpoint that stops emulation before Frame captures it stopped there
@@ -70,6 +71,7 @@ func (s *Shot) Update() error {
 		s.started = true
 		s.Game.debugger.Grid = s.Grid
 		s.Game.tabs = s.Tabs
+		s.Game.noPausedOSD = true
 		if s.InputTab {
 			s.Game.debugger.OpenInput()
 		}

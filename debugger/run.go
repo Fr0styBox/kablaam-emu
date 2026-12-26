@@ -53,6 +53,7 @@ const (
 	PausedAtBreakpoint               // the next instruction's PC is a breakpoint
 	PausedAtFrame                    // the Frame RunToFrame ran to has started
 	PausedAfterReset                 // Reset reset the Console
+	PausedAtReplayEnd                // the Replay being played finished
 )
 
 // String names r, as the constant does.
@@ -68,6 +69,8 @@ func (r Reason) String() string {
 		return "PausedAtFrame"
 	case PausedAfterReset:
 		return "PausedAfterReset"
+	case PausedAtReplayEnd:
+		return "PausedAtReplayEnd"
 	default:
 		return fmt.Sprintf("Reason(%d)", int(r))
 	}
@@ -88,6 +91,7 @@ func (r Reason) String() string {
 type RunControl struct {
 	state       State
 	reason      Reason
+	held        bool   // whether EndReplay's pause holds against every action until NextTick
 	toFrame     uint64 // the Frame RunToFrame runs to, while running; 0 means none, since Frame 0 is never ahead
 	breakpoints map[uint16]bool
 	err         error     // the CPU's error that stopped emulation
@@ -181,7 +185,7 @@ func (r *RunControl) StepFrame(c *nes.Console) {
 // RunToFrame runs the Console, a Frame per RunFrame, until Frame n starts,
 // then pauses. It does nothing if Frame n has started already.
 func (r *RunControl) RunToFrame(c *nes.Console, n uint64) {
-	if r.state == Stopped || n <= c.PPU.Frame {
+	if r.held || r.state == Stopped || n <= c.PPU.Frame {
 		return
 	}
 	r.state, r.toFrame = Running, n
@@ -197,10 +201,29 @@ func (r *RunControl) Pause() {
 // Resume runs Frames again, if run control is paused. It doesn't keep a
 // RunToFrame the pause interrupted.
 func (r *RunControl) Resume() {
-	if r.state == Paused {
+	if r.state == Paused && !r.held {
 		r.state = Running
 	}
 }
+
+// EndReplay pauses because the Replay being played has finished, whether run
+// control was running or paused already. A stop on the CPU's error stays a
+// stop.
+//
+// The pause holds until NextTick: resuming, stepping and RunToFrame do
+// nothing. A key or a click that lands on the same tick would otherwise move
+// the Console on, and replace the reason, before the window had shown it.
+func (r *RunControl) EndReplay() {
+	if r.state == Stopped {
+		return
+	}
+	r.pause(PausedAtReplayEnd)
+	r.held = true
+}
+
+// NextTick lets go of a pause EndReplay is holding, so resuming and stepping
+// work again. The Frontend calls it as each tick begins.
+func (r *RunControl) NextTick() { r.held = false }
 
 // TogglePause pauses if running and resumes if paused. PauseKey calls it.
 func (r *RunControl) TogglePause() {
@@ -244,6 +267,8 @@ func (r *RunControl) Status(c *nes.Console) string {
 		return fmt.Sprintf("Paused: breakpoint at $%04X.", c.CPU.PC)
 	case PausedAtFrame:
 		return fmt.Sprintf("Paused: reached Frame %d.", c.PPU.Frame)
+	case PausedAtReplayEnd:
+		return "Paused: the Replay finished."
 	case PausedAfterReset:
 		return fmt.Sprintf("Paused after a reset. PC came from the reset vector at $%04X.", resetVector)
 	default:
@@ -290,7 +315,7 @@ func (r *RunControl) Breakpoints() []uint16 {
 
 // step pauses, for a step, and runs until done.
 func (r *RunControl) step(c *nes.Console, size string, done func() bool) {
-	if r.state == Stopped {
+	if r.held || r.state == Stopped {
 		return
 	}
 	r.pause(PausedAfterStep)

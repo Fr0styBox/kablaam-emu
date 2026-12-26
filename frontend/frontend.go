@@ -68,6 +68,8 @@ type Game struct {
 	shifted   int                // how far left the window has moved to make room for the left tray
 	rulerFade int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
 
+	noPausedOSD bool // leaves PAUSED off the picture, for a Shot (osd.go)
+
 	recorder    *Recorder // the recording of this run; nil when not recording (record.go)
 	recordStart uint64    // the PPU Frame the recording counts from
 
@@ -144,6 +146,7 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error makes Ebitengine close the window, and the window is where the
 // error is shown.
 func (g *Game) Update() error {
+	g.debugger.Run.NextTick()
 	if g.Console != nil {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
 			_ = g.StopRecording() // the Input tab's row says how it went,
@@ -247,7 +250,8 @@ func (g *Game) colour() {
 
 // Draw draws the last Frame at Scale, and the Debugger's trays around it as
 // far as they are out, with the picture outlined. With the trays shut, the
-// error that stopped emulation, if any, is written over the picture.
+// error that stopped emulation, if any, is written over the picture, or
+// PAUSED while it is paused.
 //
 // Everything is drawn onto a canvas with the trays all the way open, and
 // the screen shows the part of it the trays' slide has reached, centred on
@@ -278,6 +282,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	if err := g.Err(); err != nil && !g.drawer.showing() {
 		ebitenutil.DebugPrintAt(g.canvas, err.Error(), debugger.SideTrayWidth, 0)
 	}
+	g.drawPausedOSD()
 	if g.drawer.showing() {
 		g.debugger.DrawPictureOutline(g.canvas, pictureRect)
 		g.debugger.Draw(g.canvas)
