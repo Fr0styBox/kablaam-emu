@@ -33,9 +33,10 @@ type player struct {
 // pause and step keys work, so a Replay can be watched step by step: the
 // presses still apply once per Frame, as each Frame begins, however the
 // Console was paused or stepped. The Debugger's Reset is dimmed, since a
-// Replay can't reproduce it. When the last press's Frame begins, Playing
-// turns false and the keyboard and gamepads work again: the Console carries
-// on from where the Replay left it.
+// Replay can't reproduce it. When the last press's Frame begins, the press is
+// applied, Playing turns false and emulation pauses there, before the Frame
+// runs, with PausedAtReplayEnd as its reason. The keyboard and gamepads work
+// again, so resuming takes over from where the Replay left the Console.
 //
 // name is the Replay's file name, which the Debugger's Input tab shows.
 // romHash is the headerless SHA-256 of the ROM the Game was made with. Play
@@ -66,7 +67,7 @@ func (g *Game) Playing() bool { return g.player != nil }
 
 // play applies the presses due at the start of this Frame and returns the
 // buttons port 1 holds for it. When it applies the last press, the Replay is
-// over.
+// over, and it pauses emulation.
 func (g *Game) play() nes.Buttons {
 	p := g.player
 	frame := p.base + int(g.Console.PPU.Frame-p.start)
@@ -84,6 +85,7 @@ func (g *Game) play() nes.Buttons {
 	}
 	if p.next == len(p.replay.Presses) {
 		g.player = nil
+		g.debugger.Run.EndReplay()
 	}
 	return p.held
 }

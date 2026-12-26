@@ -17,6 +17,7 @@ func TestTypeRoles(t *testing.T) {
 		{widget.Label, 15, 24},
 		{widget.Value, 15, 24},
 		{widget.Caption, 12, 16},
+		{widget.OSD, 33, 42},
 	}
 	for _, tc := range tests {
 		t.Run(tc.role.String(), func(t *testing.T) {

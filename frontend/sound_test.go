@@ -79,7 +79,7 @@ func TestSoundPlaysOnAfterTheConsoleIsReplaced(t *testing.T) {
 		replace func(t *testing.T, g *frontend.Game)
 	}{
 		{"a Replay's power cycle", func(t *testing.T, g *frontend.Game) {
-			r := &replay.Replay{ROMHash: recordHash, Presses: []replay.Press{{Frame: 0, Kind: replay.Power}}}
+			r := &replay.Replay{ROMHash: recordHash, Presses: []replay.Press{{Frame: 0, Kind: replay.Power}, {Frame: 9, Kind: replay.Checkpoint, Label: "final"}}}
 			if err := g.Play(replayName, recordHash, r); err != nil {
 				t.Fatalf("Play: %v", err)
 			}
@@ -150,7 +150,7 @@ func TestOnlyWhatRunsAsAFrameIsHeard(t *testing.T) {
 	t.Run("a Replay's reset, inside the tick, is not heard", func(t *testing.T) {
 		const resetCycles = 7
 		g, s := newSoundGame(dmcAt64)
-		r := &replay.Replay{ROMHash: recordHash, Presses: []replay.Press{{Frame: 0, Kind: replay.Reset}}}
+		r := &replay.Replay{ROMHash: recordHash, Presses: []replay.Press{{Frame: 0, Kind: replay.Reset}, {Frame: 9, Kind: replay.Checkpoint, Label: "final"}}}
 		if err := g.Play(replayName, recordHash, r); err != nil {
 			t.Fatalf("Play: %v", err)
 		}

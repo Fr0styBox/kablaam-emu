@@ -37,6 +37,14 @@ var (
 	Ch4 = hex(0x7CC46A) // green: the cartridge and controllers
 )
 
+// The TV's on-screen display: what a TV of the time writes over its picture,
+// such as the channel number, and PAUSED. The green is a terminal's, and isn't
+// Ch4, which is a chip's.
+var (
+	OSDGreen  = hex(0x33FF66)
+	OSDShadow = hex(0x0B1A10) // one font pixel down and right of the text
+)
+
 // Layout and shape, in window pixels.
 const (
 	Unit       = 8 // the layout unit, an NES tile; padding inside a panel

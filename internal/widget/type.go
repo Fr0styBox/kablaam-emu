@@ -12,13 +12,15 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
-// The fonts, both SIL OFL, with their licences beside them in fonts/. Each
-// is a variable font: one file holds every weight.
+// The fonts, all SIL OFL, with their licences beside them in fonts/. The two
+// Atkinson Hyperlegibles are variable fonts: one file holds every weight.
 var (
 	//go:embed fonts/AtkinsonHyperlegibleNext-wght.ttf
 	nextTTF []byte
 	//go:embed fonts/AtkinsonHyperlegibleMono-wght.ttf
 	monoTTF []byte
+	//go:embed fonts/DepartureMono-Regular.otf
+	departureOTF []byte
 )
 
 // Role is a type role from the design's type table.
@@ -29,6 +31,7 @@ const (
 	Label               // panel and field names, buttons: Next Regular 15/24
 	Value               // anything read in columns: Mono Regular 15/24
 	Caption             // units, the explain line's second sentence: Next Regular 12/16
+	OSD                 // the TV's on-screen display, drawn by DrawOSD: Departure Mono 33/42
 	roles
 )
 
@@ -43,24 +46,33 @@ func (r Role) String() string {
 		return "Value"
 	case Caption:
 		return "Caption"
+	case OSD:
+		return "OSD"
 	default:
 		return fmt.Sprintf("Role(%d)", int(r))
 	}
 }
 
-// The type roles' line heights: every role's but Caption's is lineHeight.
+// The type roles' line heights: every role's but Caption's and OSD's is
+// lineHeight.
 const (
 	lineHeight        = 3 * Unit
 	captionLineHeight = 2 * Unit
+	osdLineHeight     = 14 * OSDPixel // the font's own, its ascent and descent
 )
 
 // LineHeight is the height of r's line box. Text sits on the 8 px grid by
-// its line box, not its baseline.
+// its line box, not its baseline. OSD text is off the grid: DrawOSD places it
+// by its capitals.
 func (r Role) LineHeight() float64 {
-	if r == Caption {
+	switch r {
+	case Caption:
 		return captionLineHeight
+	case OSD:
+		return osdLineHeight
+	default:
+		return lineHeight
 	}
-	return lineHeight
 }
 
 // The weights picked from the variable fonts' wght axis.
@@ -85,6 +97,7 @@ var faces = sync.OnceValue(func() [roles]*text.GoTextFace {
 		Label:   face(next, 15, regular),
 		Value:   face(mono, 15, regular),
 		Caption: face(next, 12, regular),
+		OSD:     {Source: mustSource(departureOTF), Size: osdSize},
 	}
 })
 

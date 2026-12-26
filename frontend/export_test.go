@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
 // SetWindow swaps the OS window for w, so the external tests can see how the
@@ -63,3 +64,11 @@ func (g *Game) SetLog(w io.Writer) { g.log = w }
 // MarkCheckpoint marks a checkpoint at the Frame the recording has reached,
 // as F6 does.
 func (g *Game) MarkCheckpoint() { g.markCheckpoint() }
+
+// PausedOSDShows reports whether Draw writes PAUSED over the picture.
+func (g *Game) PausedOSDShows() bool { return g.pausedOSDShows() }
+
+// PausedOSDRect returns where in the canvas the word PAUSED goes.
+func PausedOSDRect() image.Rectangle {
+	return widget.OSDRect(pausedOSDText, pausedOSDRight, pausedOSDTop)
+}

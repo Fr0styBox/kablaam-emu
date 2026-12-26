@@ -50,6 +50,8 @@ The shared frame (every System):
 
 The room (Console view only): `#121417`, the dark of a room with the TV on. It is the background around the TV art, and nothing else uses it.
 
+The TV's on-screen display (OSD), over the picture only: osd green `#33FF66`, a CPU terminal's, with an osd shadow of `#0B1A10`, one font pixel down and right, so it reads over a white picture too. It isn't ch4, which is a chip's.
+
 The four channels (the shared slots; each System says which chip sits on which):
 
 | Channel | Hex | NES | Game Boy |
@@ -75,13 +77,13 @@ Rules for channel colours:
 | Label | Atkinson Hyperlegible Next Regular | 15 / 24 | Panel names, field names, buttons, messages |
 | Value | Atkinson Hyperlegible Mono Regular | 15 / 24 | Anything read in columns: hex, registers, disassembly, addresses, counters |
 | Caption | Atkinson Hyperlegible Next Regular | 12 / 16 | Units, scale readout, the explain line's second sentence |
-| OSD | Departure Mono, at whole multiples of 11 px | 22 or 33 | The TV's on-screen display only (channel number, volume) |
+| OSD | Departure Mono, at whole multiples of 11 px | 33 / 42 | The TV's on-screen display only (channel number, PAUSED, volume), in osd green with its shadow |
 
 - Atkinson Hyperlegible was drawn for low-vision readers by the Braille Institute: 0/O, 1/l/I and 8/B are all distinct, which matters when most of what you read is hex. Both families are SIL OFL, so they can be embedded in the binary.
 - Mono only where columns must line up. Labels next to values are proportional, so the panels don't read as a terminal.
 - Hardware names are written as the hardware names them (`PPUCTRL $2000`, `LCDC $FF40`). Everything else is sentence case. No tracked-out all-caps labels.
 - Numbers: hex with `$`, decimal without. Counters (Cycles, Frame) right-aligned in their field, so the digits that change stay in one place.
-- Departure Mono is a pixel face drawn on an 11 px grid, so at 22 or 33 px it is sharp with no anti-aliasing, like a real TV's OSD.
+- Departure Mono is a pixel face drawn on an 11 px grid, so at 33 px it is sharp with no anti-aliasing, like a real TV's OSD, and each of its pixels is the size of an NES pixel in a 3x picture.
 
 ### Layout
 
@@ -170,7 +172,7 @@ Built when a second System exists; v1 starts at the NES's idle TV. The Systems a
 
 ### 4.2 NES idle TV (channel 3)
 
-The Frontend's first screen. Room-coloured background, the TV art centred and as large as fits. The TV shows channel 3 with no signal: snow, and the channel number in the OSD face, top right of the screen, as a real TV shows it for a few seconds after changing channel (here it stays).
+The Frontend's first screen. Room-coloured background, the TV art centred and as large as fits. The TV shows channel 3 with no signal: snow, and the channel number in the OSD's face, green and shadow (section 2), top right of the screen, as a real TV shows it for a few seconds after changing channel (here it stays).
 
 One prompt over the snow, centred because it is the only thing on the screen. The control strip at the bottom is shown here as if the mouse just moved.
 
@@ -278,7 +280,7 @@ The picture fills the TV's screen at whatever scale fits (the shader smooths non
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Paused in the Console view: the picture holds, and a small plate at the top of the TV's screen says `Paused. Press P or Resume to carry on.` with `[ Resume ]`. No dimming: you can still study the picture.
+Paused in the Console view: the picture holds, and the TV's OSD says `PAUSED`, like a paused VCR's, in the channel number's place and style (4.2): its top right corner 12 NES pixels in from the picture's. It appears and goes at once, with no blink or fade, whatever the reason for the pause, a Replay that finished included. No dimming: you can still study the picture. A stop on an error shows the error instead, and screenshots (`-shot`) leave `PAUSED` out.
 
 ### 4.6 Display settings
 
@@ -416,7 +418,9 @@ Same layout. What changes:
   - `Paused: breakpoint at $C7A9.`
   - `Paused: reached Frame 1300.`
   - `Paused after one instruction.` / `...one Scanline.` / `...one Frame.`
+  - `Paused: the Replay finished.`
   - `Paused by you.`
+- There is no `PAUSED` over the picture (4.5): the message says it. It goes as the trays start to open, and comes back once they are fully shut.
 - The picture gets a 1 px silk outline in its well (where it was rule-coloured): a small, steady "this is held" without covering anything.
 - The value flash plays once for each step; nothing pulses while paused.
 

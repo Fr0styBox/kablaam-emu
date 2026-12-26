@@ -7,6 +7,9 @@
 // that doesn't load, or an opcode the CPU doesn't implement, is shown in the
 // window, which stays open until it is closed.
 //
+// While the game is paused, PAUSED shows at the picture's top right, unless the
+// Debugger is open, where the control row says it, and why.
+//
 // F1 slides the Debugger's trays open around the picture, and shut again:
 // the CPU's on the left, the PPU's on the right, and the control row and
 // video memory below. The CPU's tray shows the registers, the Disassembly
@@ -70,8 +73,9 @@
 // work, so the Replay can be watched step by step: its presses still apply
 // once per Frame, as each Frame begins. The Debugger's Reset is dimmed, since
 // a Replay can't reproduce it. When the Replay's last event is reached, the
-// controls work again and the game carries on from there. Checkpoints are not
-// judged here; the test harness does that.
+// game pauses on that Frame, and the keyboard and gamepads work again: F5
+// resumes, to take over from there, and the step keys step. Checkpoints are
+// not judged here; the test harness does that.
 //
 // With -tone, it plays no ROM but a 440 Hz test tone, through the same audio
 // pipeline the Console's audio uses, at 60 Frames a second (milestone 8):
@@ -88,7 +92,7 @@
 // It runs the ROM to the start of Frame -frames (60 if not given), pauses
 // there, and saves the window's contents as a PNG: the picture, any error
 // over it, and with -debugger the trays all the way open, but not the
-// window's frame. It counts Frames, not seconds, so the same command gives
+// window's frame, and not PAUSED. It counts Frames, not seconds, so the same command gives
 // the same picture each time, and it runs them as fast as it can rather than
 // at 60 a second. The window opens without taking focus. The flags go before
 // the ROM.
