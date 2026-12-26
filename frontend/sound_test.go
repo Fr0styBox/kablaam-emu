@@ -147,6 +147,23 @@ func TestOnlyWhatRunsAsAFrameIsHeard(t *testing.T) {
 		})
 	}
 
+	t.Run("a Replay's reset, inside the tick, is not heard", func(t *testing.T) {
+		const resetCycles = 7
+		g, s := newSoundGame(dmcAt64)
+		r := &replay.Replay{ROMHash: recordHash, Presses: []replay.Press{{Frame: 0, Kind: replay.Reset}}}
+		if err := g.Play(replayName, recordHash, r); err != nil {
+			t.Fatalf("Play: %v", err)
+		}
+		before := g.Console.Cycles
+		updateOnce(t, g)
+		if len(s.frames) != 1 {
+			t.Fatalf("%d Frames pushed, want 1", len(s.frames))
+		}
+		if got, want := len(s.frames[0]), int(g.Console.Cycles-before)-resetCycles; got != want {
+			t.Errorf("%d levels pushed, want %d: the tick's cycles without the reset's %d", got, want, resetCycles)
+		}
+	})
+
 	t.Run("a Frame a breakpoint cuts short is heard as far as it ran", func(t *testing.T) {
 		g, s := newSoundGame(dmcAt64)
 		g.RunControl().AddBreakpoint(loopAddr)
@@ -211,10 +228,11 @@ func TestSoundReachesThePipeline(t *testing.T) {
 
 	runFrames(t, g, ticks)
 
-	// One Frame is about 800 device samples: 48,000 a second over 60 Frames.
+	// 48,000 device samples a second, over 60 Frames.
 	// Rate control moves that by at most 0.5%, and the resampler holds back a
 	// few samples.
-	const want, slack = ticks * 800, 100
+	const samplesPerFrame = 800
+	const want, slack = ticks * samplesPerFrame, 100
 	if got := p.Fill(); got < want-slack || got > want+slack {
 		t.Errorf("the pipeline holds %d samples after %d Frames, want about %d", got, ticks, want)
 	}

@@ -319,19 +319,20 @@ func recordRun(o options, game *frontend.Game) error {
 }
 
 // runWindow plays game in the window. A recording still going when the window
-// closes, one started from the Input tab too, is written then.
+// closes, one started from the Input tab too, is written then, even when an
+// error closed it, such as the audio device failing.
 func runWindow(game *frontend.Game) error {
-	if err := runWithSound(game); err != nil {
-		return err
+	err := runWithSound(game)
+	if game.Recording() { // otherwise F7 or Stop wrote it already
+		err = errors.Join(err, game.StopRecording())
 	}
-	if game.Recording() {
-		return game.StopRecording()
-	}
-	return nil // F7 or Stop wrote it already
+	return err
 }
 
 // runWithSound runs game in the window until it closes, with its sound on the
-// audio device. A device that won't open is reported, and the game runs silent.
+// audio device. If the player can't be made, that is reported and the game runs
+// silent. Ebitengine opens the device itself only once the window runs: with no
+// device it plays to nowhere, and any other failure ends RunGame with its error.
 func runWithSound(game *frontend.Game) error {
 	pipeline := audio.NewPipeline()
 	out, err := audio.NewOutput(pipeline)

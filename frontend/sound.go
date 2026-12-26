@@ -41,8 +41,8 @@ func (m Mutes) Apply(o apu.Outputs) apu.Outputs {
 	return o
 }
 
-// PlaySound sends the Console's sound to s from the next Frame on. A Game
-// starts silent, with no Speaker, as a Shot keeps it.
+// PlaySound sends the Console's sound to s from the next Frame on, or nowhere
+// if s is nil. A Game starts silent, with no Speaker, as a Shot keeps it.
 func (g *Game) PlaySound(s Speaker) { g.speaker = s }
 
 // powerOn puts a new Console in the Game, with the cartridge plugged in, and
@@ -54,16 +54,18 @@ func (g *Game) powerOn() {
 
 // runFrame runs the tick's Frame through run control and plays its sound.
 //
-// It empties the batch first, so what the Debugger's steps and resets
-// collected since the last Frame is never played: stepping is silent.
+// It empties the batch first, so what was collected outside a Frame is never
+// played: the Debugger's steps and resets, which are silent, and a Replay's
+// reset.
 func (g *Game) runFrame() {
 	g.batch = g.batch[:0]
 	g.debugger.Run.RunFrame(g.Console)
 	g.playBatch()
 }
 
-// playBatch mixes the batch, without the Muted channels, and pushes it to the Speaker. Paused, the batch is
-// empty and nothing is pushed, so the pipeline runs dry and fades out.
+// playBatch mixes the batch, without the Muted channels, and pushes it to the
+// Speaker. Paused, the batch is empty and nothing is pushed, so the pipeline
+// runs dry and fades out.
 func (g *Game) playBatch() {
 	if g.speaker == nil || len(g.batch) == 0 {
 		return
