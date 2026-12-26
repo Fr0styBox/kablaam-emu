@@ -2003,6 +2003,34 @@ func TestRunFrame(t *testing.T) {
 			},
 		},
 		{
+			// The same Frame of JMPs, with the triangle moving a step every
+			// cycle, so an entry lost or repeated anywhere shifts all the
+			// levels after it. 29,781 steps end 21 past the start. On the
+			// way the frame counter clocks 3 quarter-frames and 1
+			// half-frame, too few to silence the triangle.
+			name: "a whole Frame appends one entry per CPU cycle",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{
+					TriangleLength: apu.LengthCounter{Enabled: true, Count: 10},
+					TriangleLinear: apu.LinearCounter{Count: 10},
+				},
+				PPU: ppu.PPU{Frame: 5},
+			},
+			program: []uint8{0x4C, 0x00, 0x80}, // JMP $8000
+			want: func(c *nes.Console) {
+				c.Cycles = 29781
+				c.APU.FrameCycle = 29781
+				c.APU.Triangle.Step = 21
+				c.APU.TriangleLength.Count = 10 - 1
+				c.APU.TriangleLinear.Count = 10 - 3
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 89343, 6
+				c.APU.DMC.Timer = 179
+				c.APU.DMC.BitsRemaining = 2
+			},
+			wantBatch: triangleEntries(29781),
+		},
+		{
 			// $02 is an unofficial opcode the CPU doesn't implement. The NOP
 			// before it runs and stays run; the CPU leaves itself unchanged
 			// on the error, so a RunFrame that kept stepping would never

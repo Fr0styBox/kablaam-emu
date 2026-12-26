@@ -154,6 +154,10 @@ type runFrameTest struct {
 	program []uint8 // placed in the cartridge at start.CPU.PC
 	want    func(c *nes.Console)
 	wantErr *cpu.UnknownOpcodeError // the error RunFrame should return; nil means none
+
+	// The audio entries RunFrame should append. Only a row that sets it
+	// attaches a batch, so the other rows run with none.
+	wantBatch []apu.Outputs
 }
 
 // checkRunFrame connects tt.start to a fake cartridge holding tt.program, runs
@@ -168,7 +172,11 @@ func checkRunFrame(t *testing.T, tt runFrameTest) {
 
 	got := tt.start
 	got.Connect(cart)
-	// Copied after Connect, so the wiring Connect sets up matches.
+	var batch []apu.Outputs
+	if tt.wantBatch != nil {
+		got.CollectAudio(&batch)
+	}
+	// Copied after Connect and CollectAudio, so the wiring they set up matches.
 	want := got
 	if tt.want != nil {
 		tt.want(&want)
@@ -177,6 +185,7 @@ func checkRunFrame(t *testing.T, tt runFrameTest) {
 
 	err := got.RunFrame()
 	checkErr(t, "RunFrame", err, tt.wantErr)
+	checkBatch(t, batch, tt.wantBatch)
 	if got != want {
 		t.Errorf("Console mismatch:\n%s", consoleDiff(got, want))
 	}
