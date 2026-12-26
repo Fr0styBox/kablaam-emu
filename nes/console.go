@@ -205,16 +205,14 @@ func (c *Console) Step() (int, error) {
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
 	// Each pass runs one fetch's stall, and the fetches that stall holds join
 	// the count.
-	dmcFetchCount := c.apuAdvance(cycles)
-
+	dmcFetchCount := c.advanceAPU(cycles)
 	for dmcFetchCount > 0 {
 		dmcFetchCount--
 		cycles += dmcStallCycles
 		c.Cycles += uint64(dmcStallCycles)
 
 		c.PPU.Advance(dmcStallCycles * dotsPerCPUCycle)
-		dmcFetchCount += c.apuAdvance(dmcStallCycles)
-
+		dmcFetchCount += c.advanceAPU(dmcStallCycles)
 	}
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
@@ -223,7 +221,7 @@ func (c *Console) Step() (int, error) {
 	return cycles, nil
 }
 
-func (c *Console) apuAdvance(cycles int) int {
+func (c *Console) advanceAPU(cycles int) int {
 	dmcFetchCount := 0
 	for range cycles {
 		dmcFetchCount += c.APU.Advance(1)
