@@ -45,6 +45,7 @@ The coordinator checks a report against the diff or the repo before passing it o
 
 For an agent working a Tooling issue in a wave, on top of `docs/agents/tooling-issues.md`:
 
+- **Fetch the test data before the full check.** `testdata/cache` is gitignored, so a new worktree starts without it and the full `scripts/check.sh` fails. Run `go run ./cmd/fetchtestdata` in the worktree first: about 620 MB, a minute or so. `-short` runs don't need it.
 - **Name test helpers for your feature.** Put new ones in a file named for it, with names that carry it (`newViewConsole`, not `newConsole`). Parallel branches in one package then never define the same helper, a clash git doesn't flag.
 - **Review your own diff** in place of `/code-review`, which would launch agents of its own. Review the committed diff against both the repo's standards and the issue's text, and say in the PR body that you did.
 - **Finish background commands before reporting**, the CI watch included. A running one keeps the worktree locked.
