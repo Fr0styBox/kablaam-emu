@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "From chips to your screen and speakers",
+    "locale": "en",
+    "output": "docs/atlas/output.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Control"
+        },
+        "emphasis": {
+          "label": "Picture or sound"
+        },
+        "dashed": {
+          "label": "Feedback"
+        },
+        "database": {
+          "label": "Buffer"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "From the Core"
+    },
+    {
+      "label": "Convert"
+    },
+    {
+      "label": "Shape"
+    },
+    {
+      "label": "Smooth"
+    },
+    {
+      "label": "You"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fb",
+      "type": "backend",
+      "label": "Frame buffer",
+      "sublabel": "256 x 240 numbers",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 102,
+          "end_line": 105
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "ppu.html",
+          "label": "Inside the PPU",
+          "diagram_type": "architecture"
+        }
+      ],
+      "stage": 0,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "rgb",
+      "type": "frontend",
+      "label": "NES to RGB",
+      "sublabel": "64-colour table",
+      "explanation": "On the real NES: the PPU makes a video signal directly, so its colours have no exact RGB values and vary by TV.\n\nIn kablaam-emu: a fixed table of 64 colours, dimmed where the emphasis bits say so.",
+      "sources": [
+        {
+          "path": "internal/palette/palette.go",
+          "line": 26,
+          "end_line": 54
+        }
+      ],
+      "stage": 1,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "scale",
+      "type": "frontend",
+      "label": "Scale up",
+      "sublabel": "3x, sharp pixels",
+      "sources": [
+        {
+          "path": "frontend/frontend.go",
+          "line": 267,
+          "end_line": 276
+        }
+      ],
+      "stage": 2,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "window",
+      "type": "external",
+      "label": "Window",
+      "sublabel": "60 a second",
+      "explanation": "On the real NES: a CRT television, which blurred and blended the pixels.\n\nIn kablaam-emu: an Ebitengine window. A TV-style view is planned.",
+      "sources": [
+        {
+          "path": "frontend/frontend.go",
+          "line": 262,
+          "end_line": 298
+        }
+      ],
+      "stage": 4,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "levels",
+      "type": "backend",
+      "label": "Channel levels",
+      "sublabel": "5 per CPU cycle",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 228,
+          "end_line": 241
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "apu.html",
+          "label": "Inside the APU",
+          "diagram_type": "architecture"
+        }
+      ],
+      "stage": 0,
+      "row": 2,
+      "width": 130
+    },
+    {
+      "id": "mix",
+      "type": "frontend",
+      "label": "Mute and mix",
+      "sublabel": "one level per cycle",
+      "explanation": "On the real NES: a pair of resistor networks.\n\nIn kablaam-emu: the Core's mixing formula, called by the Frontend after it drops any muted channels.",
+      "sources": [
+        {
+          "path": "frontend/sound.go",
+          "line": 101,
+          "end_line": 113
+        },
+        {
+          "path": "nes/apu/mixer.go",
+          "line": 29,
+          "end_line": 40
+        }
+      ],
+      "stage": 1,
+      "row": 2,
+      "width": 130
+    },
+    {
+      "id": "filter",
+      "type": "frontend",
+      "label": "Filter, resample",
+      "sublabel": "1.79 MHz to 48 kHz",
+      "explanation": "On the real NES: three simple analogue filters soften the sound.\n\nIn kablaam-emu: two high-pass filters at 90 and 440 Hz, a low-pass at 14 kHz, then a resampler down to the sound card's rate.",
+      "sources": [
+        {
+          "path": "frontend/audio/pipeline.go",
+          "line": 29,
+          "end_line": 57
+        },
+        {
+          "path": "frontend/audio/constants.go",
+          "line": 26,
+          "end_line": 41
+        }
+      ],
+      "stage": 2,
+      "row": 2,
+      "width": 130
+    },
+    {
+      "id": "ring",
+      "type": "database",
+      "label": "Ring buffer",
+      "sublabel": "about 50 ms",
+      "explanation": "On the real NES: nothing: the sound is live.\n\nIn kablaam-emu: samples wait here, because the game makes them a Frame at a time and the sound card takes them whenever it likes. If it runs dry, the sound fades out instead of clicking.",
+      "sources": [
+        {
+          "path": "frontend/audio/ring.go",
+          "line": 12,
+          "end_line": 63
+        },
+        {
+          "path": "frontend/audio/underrun.go",
+          "line": 24,
+          "end_line": 33
+        }
+      ],
+      "stage": 3,
+      "row": 2,
+      "width": 130
+    },
+    {
+      "id": "rate",
+      "type": "frontend",
+      "label": "Rate control",
+      "sublabel": "at most 0.5%",
+      "explanation": "On the real NES: not needed.\n\nIn kablaam-emu: the buffer's fill gently speeds up or slows down the resampling, too little to hear, so picture and sound never drift apart.",
+      "sources": [
+        {
+          "path": "frontend/audio/ratecontrol.go",
+          "line": 3,
+          "end_line": 16
+        }
+      ],
+      "stage": 2,
+      "row": 4,
+      "width": 130
+    },
+    {
+      "id": "speaker",
+      "type": "external",
+      "label": "Speakers",
+      "sublabel": "48,000 a second",
+      "sources": [
+        {
+          "path": "frontend/audio/device.go",
+          "line": 13,
+          "end_line": 34
+        }
+      ],
+      "stage": 4,
+      "row": 2,
+      "width": 130
+    }
+  ],
+  "flows": [
+    {
+      "id": "fb-to-rgb",
+      "from": "fb",
+      "to": "rgb",
+      "label": "colour 0-63",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "rgb-to-scale",
+      "from": "rgb",
+      "to": "scale",
+      "label": "RGB",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "scale-to-window",
+      "from": "scale",
+      "to": "window",
+      "label": "picture",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "levels-to-mix",
+      "from": "levels",
+      "to": "mix",
+      "label": "5 levels",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "mix-to-filter",
+      "from": "mix",
+      "to": "filter",
+      "label": "1 level",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "filter-to-ring",
+      "from": "filter",
+      "to": "ring",
+      "label": "samples",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "ring-to-speaker",
+      "from": "ring",
+      "to": "speaker",
+      "label": "samples",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "ring-to-rate",
+      "from": "ring",
+      "to": "rate",
+      "label": "how full?",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "right",
+      "via": [
+        [
+          745,
+          613
+        ]
+      ],
+      "labelAt": [
+        675,
+        596
+      ]
+    },
+    {
+      "id": "rate-to-filter",
+      "from": "rate",
+      "to": "filter",
+      "label": "ratio",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "straight",
+      "labelAt": [
+        562,
+        499
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Two clocks that disagree",
+      "items": [
+        "The picture runs on a 60 Hz tick and the sound card runs on its own crystal",
+        "The picture leads, and the sound bends to follow (ADR 0006)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Outside the emulation",
+      "items": [
+        "Everything after the first column is the Frontend: it reads the Core and never changes how it runs"
+      ]
+    }
+  ]
+}

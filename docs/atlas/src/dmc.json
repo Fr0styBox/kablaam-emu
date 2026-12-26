@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Inside the sample channel (DMC)",
+    "locale": "en",
+    "output": "docs/atlas/dmc.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "apu.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Setting or refill"
+        },
+        "emphasis": {
+          "label": "The sample's path"
+        },
+        "security": {
+          "label": "Effect on the CPU"
+        },
+        "database": {
+          "label": "Memory"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Cartridge"
+    },
+    {
+      "label": "Fetch"
+    },
+    {
+      "label": "Wait"
+    },
+    {
+      "label": "Play"
+    },
+    {
+      "label": "Out"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rom",
+      "type": "database",
+      "label": "Sample bytes",
+      "sublabel": "$C000 and up",
+      "explanation": "On the real NES: recordings live in the game's program ROM, up to about 4 KiB each.\n\nIn kablaam-emu: read through the CPU's own bus.",
+      "sources": [
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 110,
+          "end_line": 119
+        },
+        {
+          "path": "nes/console.go",
+          "line": 154,
+          "end_line": 164
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "What the CPU bus reaches",
+          "diagram_type": "architecture"
+        }
+      ],
+      "stage": 0,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "reader",
+      "type": "backend",
+      "label": "Memory reader",
+      "sublabel": "a byte when needed",
+      "explanation": "On the real NES: fetches a byte whenever the buffer is empty.\n\nIn kablaam-emu: the same. Looping samples start again at the end.",
+      "sources": [
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 121,
+          "end_line": 146
+        }
+      ],
+      "stage": 1,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "stall",
+      "type": "security",
+      "label": "CPU stall",
+      "sublabel": "4 cycles a byte",
+      "explanation": "On the real NES: the CPU and the reader share one bus, so the CPU is halted for 1 to 4 cycles.\n\nIn kablaam-emu: always 4 cycles. The PPU and the APU run on through the stall.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 210,
+          "end_line": 220
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "heartbeat.html",
+          "label": "How the stall is paid",
+          "diagram_type": "sequence"
+        }
+      ],
+      "stage": 1,
+      "row": 3,
+      "width": 130
+    },
+    {
+      "id": "irq",
+      "type": "security",
+      "label": "End of sample",
+      "sublabel": "can raise an IRQ",
+      "sources": [
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 137,
+          "end_line": 144
+        }
+      ],
+      "stage": 2,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "buf",
+      "type": "database",
+      "label": "Buffer",
+      "sublabel": "one byte",
+      "explanation": "On the real NES: holds the next byte so playback never has a gap.\n\nIn kablaam-emu: the same single byte, and a flag for whether it is full.",
+      "sources": [
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 78,
+          "end_line": 80
+        }
+      ],
+      "stage": 2,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "shift",
+      "type": "backend",
+      "label": "Output unit",
+      "sublabel": "8 bits, one by one",
+      "explanation": "On the real NES: shifts the byte out at one of 16 speeds.\n\nIn kablaam-emu: the same, timed by a table of periods from 428 down to 54 CPU cycles a bit.",
+      "sources": [
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 33,
+          "end_line": 53
+        },
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 160,
+          "end_line": 179
+        }
+      ],
+      "stage": 3,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "level",
+      "type": "backend",
+      "label": "Level",
+      "sublabel": "0-127",
+      "explanation": "On the real NES: each bit nudges the output: 1 goes up by 2, 0 goes down by 2. That is delta modulation.\n\nIn kablaam-emu: the same, and steps that would pass the ends are skipped. A game can also set the level directly through $4011.",
+      "sources": [
+        {
+          "path": "nes/apu/dmc.go",
+          "line": 181,
+          "end_line": 200
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "How it reaches the speaker",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "stage": 4,
+      "row": 1,
+      "width": 130
+    }
+  ],
+  "flows": [
+    {
+      "id": "rom-to-reader",
+      "from": "rom",
+      "to": "reader",
+      "label": "8 bits",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "reader-to-stall",
+      "from": "reader",
+      "to": "stall",
+      "label": "steals the bus",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        370,
+        385
+      ]
+    },
+    {
+      "id": "reader-to-irq",
+      "from": "reader",
+      "to": "irq",
+      "label": "last byte",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "left",
+      "via": [
+        [
+          315,
+          157
+        ]
+      ],
+      "labelAt": [
+        410,
+        140
+      ]
+    },
+    {
+      "id": "reader-to-buf",
+      "from": "reader",
+      "to": "buf",
+      "label": "refill",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "buf-to-shift",
+      "from": "buf",
+      "to": "shift",
+      "label": "next byte",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "shift-to-level",
+      "from": "shift",
+      "to": "level",
+      "label": "up or down 2",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Sound that costs time",
+      "items": [
+        "It is the only channel that reads memory, so it is the only one that slows the game down",
+        "On hardware its timing can even disturb controller reads; that is not emulated"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Tiny recordings",
+      "items": [
+        "One bit per sample: a second at the fastest rate, about 33,000 bits, takes around 4 KiB"
+      ]
+    }
+  ]
+}

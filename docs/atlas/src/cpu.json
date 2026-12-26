@@ -1,0 +1,312 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How the CPU runs one instruction",
+    "locale": "en",
+    "output": "docs/atlas/cpu.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": {
+          "label": "NES chips and logic"
+        },
+        "database": {
+          "label": "Memory"
+        },
+        "cloud": {
+          "label": "Cartridge"
+        },
+        "messagebus": {
+          "label": "Clocks and signals"
+        },
+        "external": {
+          "label": "Outside the console"
+        },
+        "security": {
+          "label": "Interrupts and flags"
+        },
+        "frontend": {
+          "label": "The Frontend on your PC"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "int",
+      "label": "Something needs attention",
+      "variant": "exception"
+    },
+    {
+      "id": "run",
+      "label": "The normal path"
+    }
+  ],
+  "mainPath": [
+    "reset",
+    "poll",
+    "fetch",
+    "decode",
+    "operate",
+    "done"
+  ],
+  "nodes": [
+    {
+      "id": "reset",
+      "type": "security",
+      "label": "Reset pending?",
+      "sublabel": "checked first",
+      "explanation": "On the real NES: the reset button pulls a pin on the CPU low, and the chip restarts from a fixed address.\n\nIn kablaam-emu: Console.Reset sets a flag that the next Step takes before anything else. Power-on is the same thing done to a zeroed CPU.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 245,
+          "end_line": 265
+        }
+      ],
+      "lane": "run",
+      "col": 0
+    },
+    {
+      "id": "poll",
+      "type": "security",
+      "label": "Interrupt waiting?",
+      "sublabel": "NMI, then IRQ",
+      "explanation": "On the real NES: the CPU watches its interrupt pins near the end of every instruction.\n\nIn kablaam-emu: one function, pollInterrupt, checks between instructions. NMI always wins; IRQ is ignored while the I flag is set. The quirk where CLI, SEI and PLP act one instruction late is kept.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 215,
+          "end_line": 235
+        }
+      ],
+      "lane": "run",
+      "col": 1
+    },
+    {
+      "id": "fetch",
+      "type": "backend",
+      "label": "Fetch opcode",
+      "sublabel": "the byte at PC",
+      "explanation": "On the real NES: the program counter goes out on the address wires, and the cartridge or RAM answers with one byte.\n\nIn kablaam-emu: fetch reads through the bus and moves PC on by one.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 88,
+          "end_line": 94
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "Where that byte comes from",
+          "diagram_type": "architecture"
+        }
+      ],
+      "lane": "run",
+      "col": 2
+    },
+    {
+      "id": "decode",
+      "type": "backend",
+      "label": "Look it up",
+      "sublabel": "256-entry table",
+      "explanation": "On the real NES: a small internal ROM called the PLA turns the opcode into control signals, one set per cycle.\n\nIn kablaam-emu: a table with an entry for each of the 151 official opcodes, pairing an addressing mode with an operation. The Debugger's disassembler reads the same table.",
+      "sources": [
+        {
+          "path": "nes/cpu/opcodes.go",
+          "line": 60,
+          "end_line": 84
+        }
+      ],
+      "lane": "run",
+      "col": 3
+    },
+    {
+      "id": "operate",
+      "type": "backend",
+      "label": "Address, operate",
+      "sublabel": "read, work, write",
+      "explanation": "On the real NES: the 6502 touches the bus on every single cycle, even when it has nothing useful to read.\n\nIn kablaam-emu: the addressing mode finds the operand and the operation uses it. The wasted dummy reads and writes are made too, because they cost cycles and can have side effects.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 303,
+          "end_line": 346
+        },
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 164,
+          "end_line": 175
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "What reads and writes can reach",
+          "diagram_type": "architecture"
+        }
+      ],
+      "lane": "run",
+      "col": 4
+    },
+    {
+      "id": "done",
+      "type": "messagebus",
+      "label": "Return cycles",
+      "sublabel": "bus accesses made",
+      "explanation": "On the real NES: time simply passes.\n\nIn kablaam-emu: every read and write adds one to a counter, so an instruction's length falls out of its bus accesses rather than a table of timings. The Console uses the count to move the other chips.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 75,
+          "end_line": 87
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "heartbeat.html",
+          "label": "What happens with those cycles",
+          "diagram_type": "sequence"
+        }
+      ],
+      "lane": "run",
+      "col": 5
+    },
+    {
+      "id": "vector0",
+      "type": "security",
+      "label": "Start over",
+      "sublabel": "jump via $FFFC",
+      "explanation": "On the real NES: reset runs the interrupt sequence with writes disabled, so the stack pointer drops by 3 but the stack is untouched.\n\nIn kablaam-emu: the same: three discarded reads where the pushes would be, then PC is loaded from $FFFC. Reset takes 7 cycles.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 236,
+          "end_line": 265
+        }
+      ],
+      "lane": "int",
+      "col": 0
+    },
+    {
+      "id": "enter",
+      "type": "security",
+      "label": "Enter handler",
+      "sublabel": "save PC and flags",
+      "explanation": "On the real NES: the CPU pushes where it was and its flags, then jumps to the handler the game's vectors name: $FFFA for NMI, $FFFE for IRQ.\n\nIn kablaam-emu: the same 7-cycle sequence, shared by NMI, IRQ and the BRK instruction.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 195,
+          "end_line": 207
+        }
+      ],
+      "lane": "int",
+      "col": 1
+    },
+    {
+      "id": "unknown",
+      "type": "security",
+      "label": "Unofficial opcode",
+      "sublabel": "stops with an error",
+      "explanation": "On the real NES: the other 105 opcodes do odd but repeatable things, and a few games use them.\n\nIn kablaam-emu: not implemented. Step puts the CPU back as it was and reports the opcode, and the Frontend shows the error.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 289,
+          "end_line": 294
+        }
+      ],
+      "lane": "int",
+      "col": 3
+    }
+  ],
+  "edges": [
+    {
+      "id": "reset-to-poll",
+      "from": "reset",
+      "to": "poll",
+      "label": "no"
+    },
+    {
+      "id": "poll-to-fetch",
+      "from": "poll",
+      "to": "fetch",
+      "label": "no"
+    },
+    {
+      "id": "fetch-to-decode",
+      "from": "fetch",
+      "to": "decode"
+    },
+    {
+      "id": "decode-to-operate",
+      "from": "decode",
+      "to": "operate"
+    },
+    {
+      "id": "operate-to-done",
+      "from": "operate",
+      "to": "done"
+    },
+    {
+      "id": "reset-to-vector0",
+      "from": "reset",
+      "to": "vector0",
+      "label": "yes",
+      "variant": "security",
+      "role": "branch"
+    },
+    {
+      "id": "poll-to-enter",
+      "from": "poll",
+      "to": "enter",
+      "label": "yes",
+      "variant": "security",
+      "role": "branch"
+    },
+    {
+      "id": "decode-to-unknown",
+      "from": "decode",
+      "to": "unknown",
+      "label": "no entry",
+      "variant": "security",
+      "role": "error"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "The CPU's whole state",
+      "items": [
+        "A: the accumulator, where arithmetic happens",
+        "X and Y: index registers",
+        "SP: stack pointer, PC: program counter, P: the flags"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Interrupts replace an instruction",
+      "items": [
+        "Taking a reset or an interrupt uses up the whole Step: it returns 7 cycles and runs no instruction"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "How it is proven",
+      "items": [
+        "SingleStepTests checks every official opcode against recorded 6502 behavior, bus access by bus access",
+        "nestest compares a whole program with a known-good log, line by line"
+      ]
+    }
+  ]
+}

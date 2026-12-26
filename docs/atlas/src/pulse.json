@@ -1,0 +1,308 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Inside a pulse channel",
+    "locale": "en",
+    "output": "docs/atlas/pulse.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "apu.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Setting or control"
+        },
+        "emphasis": {
+          "label": "The sound's path"
+        },
+        "dashed": {
+          "label": "Slow clock"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Pitch"
+    },
+    {
+      "label": "Tone"
+    },
+    {
+      "label": "Volume"
+    },
+    {
+      "label": "Gates"
+    },
+    {
+      "label": "Out"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sweep",
+      "type": "backend",
+      "label": "Sweep",
+      "sublabel": "slides the pitch",
+      "explanation": "On the real NES: moves the period up or down by a fraction of itself at a steady rate. It makes jumps and power-ups swoop.\n\nIn kablaam-emu: the same, including a wiring difference that makes pulse 1 slide up very slightly further than pulse 2.",
+      "sources": [
+        {
+          "path": "nes/apu/sweep.go",
+          "line": 12,
+          "end_line": 25
+        },
+        {
+          "path": "nes/apu/pulse.go",
+          "line": 112,
+          "end_line": 137
+        }
+      ],
+      "stage": 0,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "timer",
+      "type": "messagebus",
+      "label": "Timer",
+      "sublabel": "11-bit period",
+      "explanation": "On the real NES: counts down and ticks at zero. A longer period is a lower note.\n\nIn kablaam-emu: counts CPU cycles, reloading twice the period plus 2, since the hardware ticks it every other cycle.",
+      "sources": [
+        {
+          "path": "nes/apu/pulse.go",
+          "line": 76,
+          "end_line": 91
+        }
+      ],
+      "stage": 0,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "duty",
+      "type": "backend",
+      "label": "Duty",
+      "sublabel": "8-step waveform",
+      "explanation": "On the real NES: a square wave that is high for 1/8, 1/4, 1/2 or 3/4 of the time. Each has its own colour of sound.\n\nIn kablaam-emu: a table of four 8-step patterns, and the current step.",
+      "sources": [
+        {
+          "path": "nes/apu/pulse.go",
+          "line": 23,
+          "end_line": 33
+        }
+      ],
+      "stage": 1,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "env",
+      "type": "backend",
+      "label": "Envelope",
+      "sublabel": "15 down to 0",
+      "explanation": "On the real NES: a volume that fades by itself, or holds a constant level.\n\nIn kablaam-emu: the same divider and decay counter, clocked on each quarter-frame.",
+      "sources": [
+        {
+          "path": "nes/apu/envelope.go",
+          "line": 14,
+          "end_line": 25
+        },
+        {
+          "path": "nes/apu/envelope.go",
+          "line": 34,
+          "end_line": 66
+        }
+      ],
+      "stage": 2,
+      "row": 3,
+      "width": 130
+    },
+    {
+      "id": "mul",
+      "type": "backend",
+      "label": "High or low?",
+      "sublabel": "volume or 0",
+      "explanation": "On the real NES: a gate passes the envelope's volume while the wave is high.\n\nIn kablaam-emu: the duty bit times the volume.",
+      "sources": [
+        {
+          "path": "nes/apu/pulse.go",
+          "line": 101
+        }
+      ],
+      "stage": 2,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "len",
+      "type": "messagebus",
+      "label": "Length counter",
+      "sublabel": "note duration",
+      "explanation": "On the real NES: counts down, then silences the channel, so a game need not remember to stop the note.\n\nIn kablaam-emu: the same counter and load table, clocked on each half-frame.",
+      "sources": [
+        {
+          "path": "nes/apu/length_counter.go",
+          "line": 14,
+          "end_line": 31
+        }
+      ],
+      "stage": 3,
+      "row": 3,
+      "width": 130
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "Silence?",
+      "sublabel": "two ways to mute",
+      "explanation": "On the real NES: the channel is cut off when its length runs out, or when the sweep pushes the pitch out of range.\n\nIn kablaam-emu: the same two checks, made each time the level is read.",
+      "sources": [
+        {
+          "path": "nes/apu/pulse.go",
+          "line": 93,
+          "end_line": 110
+        }
+      ],
+      "stage": 3,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "out",
+      "type": "backend",
+      "label": "Level",
+      "sublabel": "0-15",
+      "sources": [
+        {
+          "path": "nes/apu/apu.go",
+          "line": 467,
+          "end_line": 472
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "How it reaches the speaker",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "stage": 4,
+      "row": 1,
+      "width": 130
+    }
+  ],
+  "flows": [
+    {
+      "id": "sweep-to-timer",
+      "from": "sweep",
+      "to": "timer",
+      "label": "new period",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        145,
+        214
+      ]
+    },
+    {
+      "id": "timer-to-duty",
+      "from": "timer",
+      "to": "duty",
+      "label": "next step",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "duty-to-mul",
+      "from": "duty",
+      "to": "mul",
+      "label": "high / low",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "env-to-mul",
+      "from": "env",
+      "to": "mul",
+      "label": "volume",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "straight",
+      "labelAt": [
+        566,
+        385
+      ]
+    },
+    {
+      "id": "mul-to-gate",
+      "from": "mul",
+      "to": "gate",
+      "label": "0-15",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "len-to-gate",
+      "from": "len",
+      "to": "gate",
+      "label": "still playing?",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "straight",
+      "labelAt": [
+        800,
+        385
+      ]
+    },
+    {
+      "id": "gate-to-out",
+      "from": "gate",
+      "to": "out",
+      "label": "level",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "A note in four writes",
+      "items": [
+        "$4000: tone and volume",
+        "$4001: sweep",
+        "$4002 and $4003: pitch and length, and the note starts"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Its siblings share the parts",
+      "items": [
+        "Noise uses the same envelope and length counter around a random-bit generator",
+        "Triangle uses the same length counter, with a finer one beside it"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "The pitch",
+      "items": [
+        "One wave lasts 16 x (period + 1) CPU cycles",
+        "Period 253 gives about 440 Hz, concert A"
+      ]
+    }
+  ]
+}

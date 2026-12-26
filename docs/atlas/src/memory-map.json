@@ -1,0 +1,364 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "What the CPU sees: the memory map",
+    "locale": "en",
+    "output": "docs/atlas/memory-map.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": {
+          "label": "NES chips and logic"
+        },
+        "database": {
+          "label": "Memory"
+        },
+        "cloud": {
+          "label": "Cartridge"
+        },
+        "messagebus": {
+          "label": "Clocks and signals"
+        },
+        "external": {
+          "label": "Outside the console"
+        },
+        "security": {
+          "label": "Interrupts and flags"
+        },
+        "frontend": {
+          "label": "The Frontend on your PC"
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "id": "cpu",
+      "type": "backend",
+      "label": "CPU",
+      "sublabel": "asks for an address",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 50,
+          "end_line": 55
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cpu.html",
+          "label": "How the CPU runs one instruction",
+          "diagram_type": "workflow"
+        }
+      ],
+      "pos": [
+        40,
+        265
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "decode",
+      "type": "messagebus",
+      "label": "Address decoder",
+      "sublabel": "who answers?",
+      "explanation": "On the real NES: a decoder chip looks at the top address wires and enables one device.\n\nIn kablaam-emu: a switch statement, checked in address order. Registers live in the same address space as memory, so a game draws and plays sound just by storing bytes.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 99,
+          "end_line": 152
+        }
+      ],
+      "pos": [
+        330,
+        40
+      ],
+      "size": [
+        150,
+        520
+      ]
+    },
+    {
+      "id": "ram",
+      "type": "database",
+      "label": "Work RAM",
+      "sublabel": "$0000-$1FFF",
+      "explanation": "On the real NES: 2 KiB, repeated four times.\n\nIn kablaam-emu: RAM[addr & $7FF]. The first 256 bytes, page zero, have shorter and faster instructions; the next 256 are the stack.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 18
+        },
+        {
+          "path": "nes/console.go",
+          "line": 105,
+          "end_line": 106
+        }
+      ],
+      "pos": [
+        660,
+        40
+      ],
+      "size": [
+        250,
+        64
+      ]
+    },
+    {
+      "id": "ppu",
+      "type": "backend",
+      "label": "PPU registers",
+      "sublabel": "$2000-$3FFF",
+      "explanation": "On the real NES: eight registers, repeated every 8 bytes across 8 KiB.\n\nIn kablaam-emu: the address modulo 8 picks the register. Reading can change things: a $2002 read clears the vblank flag.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 107,
+          "end_line": 108
+        },
+        {
+          "path": "nes/ppu/registers.go",
+          "line": 64,
+          "end_line": 110
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "ppu.html",
+          "label": "Inside the PPU",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        660,
+        130
+      ],
+      "size": [
+        250,
+        64
+      ]
+    },
+    {
+      "id": "dma",
+      "type": "messagebus",
+      "label": "OAM DMA",
+      "sublabel": "write $4014",
+      "explanation": "On the real NES: one write makes the 2A03 halt the CPU and copy 256 bytes into the PPU's sprite memory.\n\nIn kablaam-emu: the copy runs at once, through the same bus, and the 513 or 514 stalled cycles are added to the instruction.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 132,
+          "end_line": 142
+        },
+        {
+          "path": "nes/console.go",
+          "line": 200,
+          "end_line": 208
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "sprites.html",
+          "label": "What the sprites are for",
+          "diagram_type": "dataflow"
+        },
+        {
+          "href": "heartbeat.html",
+          "label": "How the stall is counted",
+          "diagram_type": "sequence"
+        }
+      ],
+      "pos": [
+        660,
+        220
+      ],
+      "size": [
+        250,
+        64
+      ]
+    },
+    {
+      "id": "apu",
+      "type": "backend",
+      "label": "APU registers",
+      "sublabel": "$4000-$4013, $4015, $4017",
+      "explanation": "On the real NES: each channel has its own few registers. $4015 turns channels on, and $4017 sets the frame counter.\n\nIn kablaam-emu: the offset from $4000 picks the register.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 109,
+          "end_line": 110
+        },
+        {
+          "path": "nes/apu/apu.go",
+          "line": 318,
+          "end_line": 389
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "apu.html",
+          "label": "The five channels and the mixer",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        660,
+        310
+      ],
+      "size": [
+        250,
+        64
+      ]
+    },
+    {
+      "id": "pads",
+      "type": "backend",
+      "label": "Controllers",
+      "sublabel": "$4016-$4017",
+      "explanation": "On the real NES: writing $4016 snapshots the buttons of both pads, and each read returns one button.\n\nIn kablaam-emu: the same. Reading $4017 gives pad 2, but writing it goes to the APU, a quirk of the original address map.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 101,
+          "end_line": 104
+        },
+        {
+          "path": "nes/console.go",
+          "line": 125,
+          "end_line": 131
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "controller.html",
+          "label": "Reading a controller",
+          "diagram_type": "sequence"
+        }
+      ],
+      "pos": [
+        660,
+        400
+      ],
+      "size": [
+        250,
+        64
+      ]
+    },
+    {
+      "id": "cart",
+      "type": "cloud",
+      "label": "Cartridge",
+      "sublabel": "$4020-$FFFF",
+      "explanation": "On the real NES: everything above $401F goes to the cartridge connector. The last six bytes hold the addresses the CPU jumps to on NMI, reset and IRQ.\n\nIn kablaam-emu: the Mapper gets the full address and decides. On NROM, $6000 is 8 KiB of PRG-RAM and $8000 up is the program.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 111,
+          "end_line": 114
+        },
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 38,
+          "end_line": 50
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cartridge.html",
+          "label": "Inside an NROM cartridge",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        660,
+        490
+      ],
+      "size": [
+        250,
+        64
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "cpu-to-decode",
+      "from": "cpu",
+      "to": "decode",
+      "label": "16-bit address",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decode-to-ram",
+      "from": "decode",
+      "to": "ram",
+      "label": "read / write"
+    },
+    {
+      "id": "decode-to-ppu",
+      "from": "decode",
+      "to": "ppu",
+      "label": "read / write"
+    },
+    {
+      "id": "decode-to-dma",
+      "from": "decode",
+      "to": "dma",
+      "label": "write only"
+    },
+    {
+      "id": "decode-to-apu",
+      "from": "decode",
+      "to": "apu",
+      "label": "read / write"
+    },
+    {
+      "id": "decode-to-pads",
+      "from": "decode",
+      "to": "pads",
+      "label": "read / write"
+    },
+    {
+      "id": "decode-to-cart",
+      "from": "decode",
+      "to": "cart",
+      "label": "read / write"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One address space for everything",
+      "items": [
+        "The CPU has no special instructions for graphics or sound",
+        "Storing a byte at the right address is how a game does all of it"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Simplified here",
+      "items": [
+        "Addresses no chip answers read as 0; real hardware returns a leftover value (open bus)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "The PPU has its own map",
+      "items": [
+        "Tile graphics are on a second, separate bus that the CPU reaches only through $2006 and $2007"
+      ]
+    }
+  ]
+}

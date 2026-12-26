@@ -1,0 +1,470 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Inside the PPU: the picture chip",
+    "locale": "en",
+    "output": "docs/atlas/ppu.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": {
+          "label": "NES chips and logic"
+        },
+        "database": {
+          "label": "Memory"
+        },
+        "cloud": {
+          "label": "Cartridge"
+        },
+        "messagebus": {
+          "label": "Clocks and signals"
+        },
+        "external": {
+          "label": "Outside the console"
+        },
+        "security": {
+          "label": "Interrupts and flags"
+        },
+        "frontend": {
+          "label": "The Frontend on your PC"
+        }
+      }
+    }
+  },
+  "components": [
+    {
+      "id": "regs",
+      "type": "messagebus",
+      "label": "8 registers",
+      "sublabel": "$2000-$2007",
+      "explanation": "On the real NES: the CPU's only window into the PPU. Some reads change state, and two registers take two writes to fill.\n\nIn kablaam-emu: ReadRegister and WriteRegister, with the same side effects, down to the one-read delay of $2007.",
+      "sources": [
+        {
+          "path": "nes/ppu/registers.go",
+          "line": 67,
+          "end_line": 110
+        },
+        {
+          "path": "nes/ppu/registers.go",
+          "line": 114,
+          "end_line": 168
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "memory-map.html",
+          "label": "Where they sit in the memory map",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        40,
+        220
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "scroll",
+      "type": "messagebus",
+      "label": "Scroll position",
+      "sublabel": "V, T, fine X, W",
+      "explanation": "On the real NES: two 15-bit registers, V and T, hold a position in the background. Games write T, and V walks through the picture while it is drawn.\n\nIn kablaam-emu: the same registers, moved on the same Dots. This is what lets Super Mario Bros. keep its status bar still while the level scrolls.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 55,
+          "end_line": 72
+        },
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 214,
+          "end_line": 237
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "background.html",
+          "label": "How V picks each tile",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        340,
+        60
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "oam",
+      "type": "database",
+      "label": "Sprite memory",
+      "sublabel": "OAM: 64 x 4 bytes",
+      "explanation": "On the real NES: 256 bytes inside the PPU: a Y position, tile, attributes and X position for each of 64 sprites.\n\nIn kablaam-emu: a 256-byte array, usually filled by OAM DMA. Attribute bits that have no memory on the chip read back as 0 here too.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 96
+        },
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 19,
+          "end_line": 35
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "sprites.html",
+          "label": "How sprites are drawn",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        340,
+        540
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "vram",
+      "type": "database",
+      "label": "Nametables",
+      "sublabel": "2 KiB of tile maps",
+      "explanation": "On the real NES: a separate RAM chip holding two screens' worth of tile numbers. The cartridge's wiring decides how they repeat across four slots.\n\nIn kablaam-emu: held inside the PPU struct. Every access asks the cartridge for its Mirroring.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 93
+        },
+        {
+          "path": "nes/ppu/memory.go",
+          "line": 64,
+          "end_line": 86
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "background.html",
+          "label": "How they become a picture",
+          "diagram_type": "dataflow"
+        },
+        {
+          "href": "cartridge.html",
+          "label": "Who chooses the mirroring",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        340,
+        220
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "chr",
+      "type": "cloud",
+      "label": "Pattern tables",
+      "sublabel": "8 KiB on the cartridge",
+      "explanation": "On the real NES: the shapes of every tile and sprite, on the cartridge's CHR chip, wired directly to the PPU.\n\nIn kablaam-emu: the PPU asks the cartridge through a small interface. It never learns which mapper is plugged in.",
+      "sources": [
+        {
+          "path": "nes/ppu/memory.go",
+          "line": 50,
+          "end_line": 55
+        },
+        {
+          "path": "nes/cartridge/nrom.go",
+          "line": 61,
+          "end_line": 71
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cartridge.html",
+          "label": "Inside an NROM cartridge",
+          "diagram_type": "architecture"
+        }
+      ],
+      "pos": [
+        340,
+        380
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "bg",
+      "type": "backend",
+      "label": "Background",
+      "sublabel": "33 tiles a line",
+      "explanation": "On the real NES: fetches one tile every 8 Dots and shifts its pixels out, one per Dot.\n\nIn kablaam-emu: drawScanlineBackground makes the same fetches for a whole Scanline at once, as the line begins.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 58,
+          "end_line": 141
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "background.html",
+          "label": "How the background is drawn",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        680,
+        220
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "spr",
+      "type": "backend",
+      "label": "Sprites",
+      "sublabel": "up to 8 a line",
+      "explanation": "On the real NES: finds the sprites on the next Scanline while drawing this one, and can show only eight. Extra sprites vanish, which is why old games flicker.\n\nIn kablaam-emu: the same limit of eight and the same priority rules.",
+      "sources": [
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 55,
+          "end_line": 163
+        },
+        {
+          "path": "nes/ppu/sprite.go",
+          "line": 187,
+          "end_line": 220
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "sprites.html",
+          "label": "How sprites are drawn",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        680,
+        460
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "beam",
+      "type": "messagebus",
+      "label": "Beam position",
+      "sublabel": "Scanline and Dot",
+      "explanation": "On the real NES: two counters follow the TV's electron beam across and down the screen.\n\nIn kablaam-emu: Advance runs one Dot at a time, so vblank, scrolling and sprite 0 hit all happen on their exact Dot.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 126,
+          "end_line": 187
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "frame.html",
+          "label": "One Frame on the clock"
+        },
+        {
+          "href": "scanline.html",
+          "label": "One Scanline on the clock"
+        }
+      ],
+      "pos": [
+        680,
+        60
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "palette",
+      "type": "database",
+      "label": "Palette RAM",
+      "sublabel": "32 colour choices",
+      "explanation": "On the real NES: 32 entries, each naming one of the 64 colours the chip can make, filled by the game through $2007. Four of the sprite entries are shared with the background's.\n\nIn kablaam-emu: a 32-byte array, with the same sharing.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 94
+        },
+        {
+          "path": "nes/ppu/memory.go",
+          "line": 88,
+          "end_line": 99
+        }
+      ],
+      "pos": [
+        1010,
+        60
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "fb",
+      "type": "database",
+      "label": "Frame buffer",
+      "sublabel": "256 x 240 pixels",
+      "explanation": "On the real NES: there isn't one. Each pixel goes straight to the TV as it is made.\n\nIn kablaam-emu: an array of colour numbers, not RGB, so the choice of palette is left to the Frontend.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 102,
+          "end_line": 105
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "From frame buffer to window",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "pos": [
+        1010,
+        340
+      ],
+      "size": [
+        160,
+        70
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "regs-to-scroll",
+      "from": "regs",
+      "to": "scroll",
+      "label": "$2005 / $2006"
+    },
+    {
+      "id": "regs-to-vram",
+      "from": "regs",
+      "to": "vram",
+      "label": "$2007"
+    },
+    {
+      "id": "regs-to-oam",
+      "from": "regs",
+      "to": "oam",
+      "label": "$2004, DMA"
+    },
+    {
+      "id": "scroll-to-bg",
+      "from": "scroll",
+      "to": "bg",
+      "label": "where to look"
+    },
+    {
+      "id": "vram-to-bg",
+      "from": "vram",
+      "to": "bg",
+      "label": "tile numbers"
+    },
+    {
+      "id": "chr-to-bg",
+      "from": "chr",
+      "to": "bg",
+      "label": "tile shapes"
+    },
+    {
+      "id": "chr-to-spr",
+      "from": "chr",
+      "to": "spr",
+      "label": "sprite shapes"
+    },
+    {
+      "id": "oam-to-spr",
+      "from": "oam",
+      "to": "spr",
+      "label": "the next 8"
+    },
+    {
+      "id": "beam-to-bg",
+      "from": "beam",
+      "to": "bg",
+      "label": "when to draw",
+      "variant": "dashed"
+    },
+    {
+      "id": "palette-to-fb",
+      "from": "palette",
+      "to": "fb",
+      "label": "colours"
+    },
+    {
+      "id": "bg-to-fb",
+      "from": "bg",
+      "to": "fb",
+      "label": "first",
+      "variant": "emphasis"
+    },
+    {
+      "id": "spr-to-fb",
+      "from": "spr",
+      "to": "fb",
+      "label": "on top",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Two processors, two memories",
+      "items": [
+        "The PPU has its own 14-bit bus, separate from the CPU's",
+        "A game can only change the picture through the eight registers"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Two signals games wait for",
+      "items": [
+        "Vblank and NMI: the picture is done, so it is safe to change it",
+        "Sprite 0 hit: the beam has reached a chosen spot"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Simplified here",
+      "items": [
+        "Each Scanline is drawn whole at Dot 0, so a change in the middle of a line shows from the next line",
+        "Greyscale mode and the hardware's sprite overflow bug are deferred"
+      ]
+    }
+  ]
+}

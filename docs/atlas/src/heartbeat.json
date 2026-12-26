@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "The heartbeat: how the chips stay in step",
+    "locale": "en",
+    "output": "docs/atlas/heartbeat.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Call"
+        },
+        "emphasis": {
+          "label": "Main step"
+        },
+        "security": {
+          "label": "Interrupt line"
+        },
+        "dashed": {
+          "label": "Only when samples were fetched"
+        },
+        "return": {
+          "label": "Answer"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "console",
+      "type": "messagebus",
+      "label": "Console",
+      "sublabel": "Step",
+      "explanation": "On the real NES: nothing plays this part. A shared crystal keeps every chip in time.\n\nIn kablaam-emu: Console.Step stands in for the crystal. RunFrame calls it until the PPU finishes a Frame, 60 times a second.",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 193,
+          "end_line": 226
+        },
+        {
+          "path": "nes/console.go",
+          "line": 327,
+          "end_line": 336
+        }
+      ]
+    },
+    {
+      "id": "cpu",
+      "type": "backend",
+      "label": "CPU",
+      "sublabel": "runs first",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 276,
+          "end_line": 301
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cpu.html",
+          "label": "How the CPU runs one instruction",
+          "diagram_type": "workflow"
+        }
+      ]
+    },
+    {
+      "id": "ppu",
+      "type": "backend",
+      "label": "PPU",
+      "sublabel": "catches up",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 126,
+          "end_line": 187
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "ppu.html",
+          "label": "Inside the PPU",
+          "diagram_type": "architecture"
+        },
+        {
+          "href": "frame.html",
+          "label": "One Frame on the clock"
+        }
+      ]
+    },
+    {
+      "id": "apu",
+      "type": "backend",
+      "label": "APU",
+      "sublabel": "catches up",
+      "sources": [
+        {
+          "path": "nes/apu/apu.go",
+          "line": 174,
+          "end_line": 186
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "apu.html",
+          "label": "The five channels and the mixer",
+          "diagram_type": "architecture"
+        },
+        {
+          "href": "dmc.html",
+          "label": "Why the sample channel stalls the CPU",
+          "diagram_type": "dataflow"
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 300,
+      "label": "1. One instruction"
+    },
+    {
+      "from": 310,
+      "to": 470,
+      "label": "2. Catch up"
+    },
+    {
+      "from": 480,
+      "to": 640,
+      "label": "3. Pay for sample fetches"
+    },
+    {
+      "from": 650,
+      "to": 850,
+      "label": "4. Pass on the interrupts"
+    }
+  ],
+  "messages": [
+    {
+      "id": "nmi-before",
+      "from": "ppu",
+      "to": "console",
+      "y": 175,
+      "label": "NMI output before",
+      "variant": "return"
+    },
+    {
+      "id": "step",
+      "from": "console",
+      "to": "cpu",
+      "y": 215,
+      "label": "run one instruction",
+      "variant": "emphasis"
+    },
+    {
+      "id": "cycles",
+      "from": "cpu",
+      "to": "console",
+      "y": 255,
+      "label": "cycles it took",
+      "variant": "return",
+      "note": "+513 or 514 after a $4014 write"
+    },
+    {
+      "id": "dots",
+      "from": "console",
+      "to": "ppu",
+      "y": 325,
+      "label": "advance 3 Dots per cycle",
+      "variant": "emphasis"
+    },
+    {
+      "id": "steps",
+      "from": "console",
+      "to": "apu",
+      "y": 375,
+      "label": "advance 1 step per cycle",
+      "variant": "emphasis"
+    },
+    {
+      "id": "fetches",
+      "from": "apu",
+      "to": "console",
+      "y": 425,
+      "label": "sample bytes fetched",
+      "variant": "return"
+    },
+    {
+      "id": "stall-ppu",
+      "from": "console",
+      "to": "ppu",
+      "y": 495,
+      "label": "12 more Dots per byte",
+      "variant": "dashed"
+    },
+    {
+      "id": "stall-apu",
+      "from": "console",
+      "to": "apu",
+      "y": 545,
+      "label": "4 more steps per byte",
+      "variant": "dashed"
+    },
+    {
+      "id": "more",
+      "from": "apu",
+      "to": "console",
+      "y": 595,
+      "label": "any more fetches: repeat",
+      "variant": "return"
+    },
+    {
+      "id": "nmi-after",
+      "from": "ppu",
+      "to": "console",
+      "y": 665,
+      "label": "NMI output after",
+      "variant": "return"
+    },
+    {
+      "id": "nmi",
+      "from": "console",
+      "to": "cpu",
+      "y": 715,
+      "label": "NMI, if it just rose",
+      "variant": "security"
+    },
+    {
+      "id": "irq-level",
+      "from": "apu",
+      "to": "console",
+      "y": 765,
+      "label": "IRQ level",
+      "variant": "return"
+    },
+    {
+      "id": "irq",
+      "from": "console",
+      "to": "cpu",
+      "y": 815,
+      "label": "IRQ line, high or low",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "The one big simplification",
+      "items": [
+        "On hardware all three chips run at the same moment",
+        "Here the CPU goes first and the others catch up, so they never drift by more than one instruction and its stalls (ADR 0002)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Two kinds of interrupt line",
+      "items": [
+        "NMI is an edge: only the moment it rises counts",
+        "IRQ is a level: it keeps asking until the source is cleared"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "The numbers",
+      "items": [
+        "CPU: 1,789,773 cycles a second",
+        "PPU: three Dots in each of them",
+        "One Frame: about 29,780 CPU cycles"
+      ]
+    }
+  ]
+}

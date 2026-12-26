@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Drawing the background, one tile at a time",
+    "locale": "en",
+    "output": "docs/atlas/background.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "ppu.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Lookup"
+        },
+        "emphasis": {
+          "label": "Towards the pixel"
+        },
+        "database": {
+          "label": "Memory"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Where?"
+    },
+    {
+      "label": "Which tile?"
+    },
+    {
+      "label": "What shape?"
+    },
+    {
+      "label": "What colour?"
+    },
+    {
+      "label": "Picture"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "v",
+      "type": "messagebus",
+      "label": "V",
+      "sublabel": "scroll position",
+      "explanation": "On the real NES: a 15-bit register that is both the scroll position and the address of the next tile.\n\nIn kablaam-emu: the draw reads V and leaves it alone. V's own moves happen on their real Dots, in scrollV.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 58,
+          "end_line": 71
+        },
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 214,
+          "end_line": 237
+        }
+      ],
+      "stage": 0,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "finex",
+      "type": "messagebus",
+      "label": "Fine X",
+      "sublabel": "0-7 pixels",
+      "explanation": "On the real NES: picks which bit leaves the shift registers, for smooth scrolling between tiles.\n\nIn kablaam-emu: shifts all 33 tiles left by that many pixels, so the first and last tiles are partly off screen.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 110,
+          "end_line": 116
+        }
+      ],
+      "stage": 0,
+      "row": 3,
+      "width": 130
+    },
+    {
+      "id": "name",
+      "type": "database",
+      "label": "Nametable",
+      "sublabel": "32 x 30 tile map",
+      "explanation": "On the real NES: one byte per 8x8 tile says which shape goes there.\n\nIn kablaam-emu: read at the address made from V's nametable, coarse Y and coarse X.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 80,
+          "end_line": 83
+        }
+      ],
+      "stage": 1,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "attr",
+      "type": "database",
+      "label": "Attributes",
+      "sublabel": "palette per 2x2 tiles",
+      "explanation": "On the real NES: 64 bytes at the end of each nametable choose a palette for each 16x16-pixel block, which is why NES colours change in blocks.\n\nIn kablaam-emu: the same byte, with two bits picked out by the tile's quadrant.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 96,
+          "end_line": 108
+        }
+      ],
+      "stage": 1,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "pattern",
+      "type": "database",
+      "label": "Pattern table",
+      "sublabel": "8 x 8 shapes",
+      "explanation": "On the real NES: each tile is 16 bytes: two layers of 8 rows, one bit per pixel in each.\n\nIn kablaam-emu: two reads, for the row fine Y selects.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 85,
+          "end_line": 94
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "cartridge.html",
+          "label": "Where the shapes are stored",
+          "diagram_type": "architecture"
+        }
+      ],
+      "stage": 2,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "pixel",
+      "type": "backend",
+      "label": "Pixel value",
+      "sublabel": "0 to 3",
+      "explanation": "On the real NES: the two layers leave two shift registers together, giving a 2-bit number.\n\nIn kablaam-emu: the same two bits, combined for each pixel. 0 means transparent.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 117,
+          "end_line": 124
+        }
+      ],
+      "stage": 2,
+      "row": 3,
+      "width": 130
+    },
+    {
+      "id": "pal",
+      "type": "database",
+      "label": "Palette RAM",
+      "sublabel": "4 x 4 choices",
+      "explanation": "On the real NES: the palette number and the pixel value together pick one of 16 background entries. Transparent pixels all show the one backdrop colour.\n\nIn kablaam-emu: the same lookup.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 125,
+          "end_line": 131
+        }
+      ],
+      "stage": 3,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "opaque",
+      "type": "backend",
+      "label": "Opaque map",
+      "sublabel": "for the sprites",
+      "explanation": "On the real NES: the priority circuit sees the background's pixel value at each Dot.\n\nIn kablaam-emu: 256 yes/no answers for the line, handed to the sprite draw.",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 53,
+          "end_line": 58
+        },
+        {
+          "path": "nes/ppu/background.go",
+          "line": 126,
+          "end_line": 130
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "sprites.html",
+          "label": "How the sprites use it",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "stage": 2,
+      "row": 4,
+      "width": 130
+    },
+    {
+      "id": "fb",
+      "type": "database",
+      "label": "Frame buffer",
+      "sublabel": "one row of 256",
+      "sources": [
+        {
+          "path": "nes/ppu/background.go",
+          "line": 131
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "output.html",
+          "label": "From frame buffer to window",
+          "diagram_type": "dataflow"
+        }
+      ],
+      "stage": 4,
+      "row": 1,
+      "width": 130
+    }
+  ],
+  "flows": [
+    {
+      "id": "v-to-name",
+      "from": "v",
+      "to": "name",
+      "label": "position",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "v-to-attr",
+      "from": "v",
+      "to": "attr",
+      "label": "block",
+      "fromSide": "top",
+      "toSide": "left",
+      "via": [
+        [
+          100,
+          157
+        ]
+      ],
+      "labelAt": [
+        190,
+        140
+      ]
+    },
+    {
+      "id": "name-to-pattern",
+      "from": "name",
+      "to": "pattern",
+      "label": "tile number",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "pattern-to-pixel",
+      "from": "pattern",
+      "to": "pixel",
+      "label": "2 bits",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        565,
+        385
+      ]
+    },
+    {
+      "id": "finex-to-pixel",
+      "from": "finex",
+      "to": "pixel",
+      "label": "shift",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    },
+    {
+      "id": "attr-to-pal",
+      "from": "attr",
+      "to": "pal",
+      "label": "palette 0-3",
+      "fromSide": "right",
+      "toSide": "top",
+      "via": [
+        [
+          745,
+          157
+        ]
+      ],
+      "labelAt": [
+        530,
+        140
+      ]
+    },
+    {
+      "id": "pixel-to-pal",
+      "from": "pixel",
+      "to": "pal",
+      "label": "value 1-3",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "via": [
+        [
+          745,
+          499
+        ]
+      ],
+      "labelAt": [
+        670,
+        482
+      ]
+    },
+    {
+      "id": "pixel-to-opaque",
+      "from": "pixel",
+      "to": "opaque",
+      "label": "not 0?",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        568,
+        556
+      ]
+    },
+    {
+      "id": "pal-to-fb",
+      "from": "pal",
+      "to": "fb",
+      "label": "colour",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Why it works this way",
+      "items": [
+        "A full 256 x 240 picture at 2 bits a pixel would need 15 KiB",
+        "Tiles describe the same screen with 1 KiB of map plus reusable shapes"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "33 tiles for 32 columns",
+      "items": [
+        "With smooth scrolling, part of one more tile shows at the right edge"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Also applied here",
+      "items": [
+        "Mask can hide the background, or just its leftmost 8 pixels",
+        "Three emphasis bits tint the whole picture and travel with each pixel"
+      ]
+    }
+  ]
+}
