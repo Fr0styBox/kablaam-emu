@@ -376,7 +376,7 @@ Reading it:
 
 - **Spines** `▌`: the left tray is ch1 yellow (CPU), the right tray ch2 cyan (PPU). The bottom tray's tabs each carry their own channel spine: Video memory cyan, Audio magenta, Input green.
 - **Raster ruler** `┊` down the picture's left edge: 240 rows lined up with the picture, then a short vblank band below it (Scanlines 240-261) in the spare well. The beam marker `━━▶` is the current Scanline, in ch2 cyan. Ticks `·` mark Scanlines where something happened this Frame: a PPU register write (cyan), a sprite 0 hit (cyan, in a narrow lane of its own right of the writes), an IRQ from the cartridge (green), a breakpoint hit (ch1 yellow). NMI is labelled in the vblank band. The mouse over a tick explains it in the explain line: `Scanline 31: write to PPUSCROLL $2005 (split scroll)`. Every register write counts, `$2007` included, and several on one Scanline share a tick whose explanation names the registers and counts: `Scanline 245: 64 writes to PPUDATA $2007`.
-- **Control row**: the run controls are the shared frame; step sizes are the System's. The state message sits in the middle (`Running`), in silk, with no colour: state is words, not a colour.
+- **Control row**: the run controls are the shared frame; step sizes are the System's. Holding a step, its button with the mouse or its key, repeats it: once on the press, again after 0.5 s, then 30 times a second, until release, the cursor leaving the button, a breakpoint or an error. Enter or Space on a focused step button steps once (#269). The state message sits in the middle (`Running`), in silk, with no colour: state is words, not a colour.
 - **Picture caption**: `256 x 240 at 3x`, and `[#]` cycles the grid overlay: off, tiles, pixels, tiles and pixels (#106). The pixel grid darkens the last screen pixel of each Dot; the tile grid marks the background's tile edges, which move with the scroll each Scanline was drawn with (#167), darkening light colours and lightening dark ones so it shows on any game colour. The caption names the grid that is on. Debugger view only, never the Console view.
 - **Disassembly**: `▶` is PC; `●` a breakpoint, in silk, since fault red is for errors only (click a line's gutter to toggle, as now). The wireframe leaves out the instruction bytes; at 384 px there is room for them (`AD 02 20`) between the address and the mnemonic.
 - **Value flash**: after a step, a changed register's value flashes in its chip's colour and fades (600 ms). So after `LDA $2002` you see A flash yellow and, because reading PPUSTATUS clears its vblank flag and resets W, the PPU's W flashes cyan if it was 1.
@@ -418,7 +418,7 @@ Same layout. What changes:
   - `Paused after one instruction.` / `...one Scanline.` / `...one Frame.`
   - `Paused by you.`
 - The picture gets a 1 px silk outline in its well (where it was rule-coloured): a small, steady "this is held" without covering anything.
-- The value flash plays once for each step; nothing pulses while paused.
+- The value flash plays once for each step, a held step's repeats included; nothing pulses while paused.
 
 ```
 │ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  Run to Frame [ 1300 ] [Go]            │

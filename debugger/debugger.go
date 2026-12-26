@@ -57,6 +57,7 @@ type Debugger struct {
 	ppu    ppuTray      // the PPU tray
 	bottom bottomTray   // the control row and video memory
 	focus  widget.Focus // keyboard focus, across all three trays
+	hold   buttonHold   // the step button the mouse is holding down
 	ruler  rulerView    // the raster ruler, which keeps its image from tick to tick
 	grid   gridView     // the grid overlay, which keeps its shader and image from tick to tick
 }
@@ -116,6 +117,9 @@ func (d *Debugger) DrawPictureOutline(screen *ebiten.Image, picture image.Rectan
 // the focused control, or with none, Run while paused, the default button
 // (docs/design/ui.md, 4.9). The Run to Frame field takes typing while it
 // has focus, and Enter there is Go.
+//
+// A step button held down with the mouse repeats its step (see StepHold).
+// One pressed with Enter or Space steps once, however long the key is held.
 func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 	order := d.focusOrder()
 	if d.fieldFocused(order) {
@@ -131,6 +135,8 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 		d.Run.Resume()
 	}
 
+	// Before the trays, so they lay out what a repeated step left.
+	d.hold.update(&d.Run, console, d.bottom.layout.steps, in)
 	d.cpu.update(console, &d.Run, trays.Left, in, d.bottom.runRegions)
 	d.ppu.update(console, &d.Run, trays.Right, in, d.bottom.videoRegions)
 	d.bottom.replay, d.bottom.actions = d.Replay, d.ReplayActions
