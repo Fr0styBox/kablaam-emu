@@ -39,6 +39,11 @@
 // went high, where a breakpoint stopped it, where the CPU wrote a PPU
 // register and where the sprite 0 hit flag was set.
 //
+// The Debugger's Audio tab, under the control row, has a row for each of the
+// APU's channels: its registers, what they mean, and a trace of its level over
+// the latest Frame. Clicking a channel's name mutes it, or lets it be heard
+// again. It changes only what is heard, not what the Console plays.
+//
 // With -record, it plays as usual and records the run as a Replay
 // (docs/agents/game-acceptance-checks.md):
 //
@@ -56,11 +61,6 @@
 // keeps the Debugger shut, since a Replay can't reproduce them. Power cycles
 // and resets aren't recorded yet. Rename the labels in the file afterwards if
 // you like.
-//
-// The Debugger's Audio tab, under the control row, has a row for each of the
-// APU's channels: its registers, what they mean, and a trace of its level over
-// the latest Frame. Clicking a channel's name mutes it, or lets it be heard
-// again. It changes only what is heard, not what the Console plays.
 //
 // The Debugger's Input tab can do both without the flags. Its Replay row has
 // Record, Play and Stop and a field naming the Replay file, relative to where
