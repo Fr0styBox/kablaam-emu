@@ -1793,6 +1793,171 @@ func TestConsoleReset(t *testing.T) {
 	}
 }
 
+func TestCollectAudio(t *testing.T) {
+	// Period 0 and two running counters move the triangle a step every cycle:
+	// 15, 14, 13 and so on.
+	steppingTriangle := apu.APU{
+		TriangleLength: apu.LengthCounter{Enabled: true, Count: 10},
+		TriangleLinear: apu.LinearCounter{Count: 10},
+	}
+
+	tests := []collectAudioTest{
+		{
+			// An entry taken before its cycle runs gives 15, 14; both taken
+			// after the whole instruction give 13, 13.
+			name:    "a NOP appends 2 entries, each the levels after its own cycle",
+			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}, APU: steppingTriangle},
+			program: []uint8{0xEA}, // NOP
+			want:    []apu.Outputs{{Triangle: 14}, {Triangle: 13}},
+		},
+		{
+			// Every channel has a level of its own, so a channel left out or
+			// put in another's field fails. The pulses are on a high step of
+			// duty 0, and bit 0 of noise's shift register is clear, so all
+			// three give their constant volumes. No timer runs out.
+			name: "an entry holds all five channels, each in its own field",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{
+					Pulse1Length:   apu.LengthCounter{Enabled: true, Count: 10},
+					Pulse1Envelope: apu.Envelope{ConstantVolume: true, Period: 3},
+					Pulse1:         apu.Pulse{Period: 0x200, Timer: 100, Step: 1},
+					Pulse2Length:   apu.LengthCounter{Enabled: true, Count: 10},
+					Pulse2Envelope: apu.Envelope{ConstantVolume: true, Period: 7},
+					Pulse2:         apu.Pulse{Period: 0x200, Timer: 100, Step: 1},
+					Triangle:       apu.Triangle{Timer: 100, Step: 5},
+					NoiseLength:    apu.LengthCounter{Enabled: true, Count: 10},
+					NoiseEnvelope:  apu.Envelope{ConstantVolume: true, Period: 12},
+					Noise:          apu.Noise{Timer: 100, ShiftRegister: 0x0800},
+					DMC:            apu.DMC{Timer: 100, Level: 90},
+				},
+			},
+			program: []uint8{0xEA}, // NOP
+			want: []apu.Outputs{
+				{Pulse1: 3, Pulse2: 7, Triangle: 10, Noise: 12, DMC: 90},
+				{Pulse1: 3, Pulse2: 7, Triangle: 10, Noise: 12, DMC: 90},
+			},
+		},
+		{
+			// The APU catches up after the instruction, so the write is
+			// heard from the instruction's first cycle, not its last
+			// (ADR 0002).
+			name: "STA $4011 shows the new DMC level in all 4 of its entries",
+			start: nes.Console{
+				CPU: cpu.CPU{A: 0x40, PC: 0x8000},
+				APU: apu.APU{
+					TriangleLength: apu.LengthCounter{Enabled: true, Count: 10},
+					TriangleLinear: apu.LinearCounter{Count: 10},
+					DMC:            apu.DMC{Level: 10},
+				},
+			},
+			program: []uint8{0x8D, 0x11, 0x40}, // STA $4011
+			want: []apu.Outputs{
+				{Triangle: 14, DMC: 0x40},
+				{Triangle: 13, DMC: 0x40},
+				{Triangle: 12, DMC: 0x40},
+				{Triangle: 11, DMC: 0x40},
+			},
+		},
+		{
+			name:    "a second Step appends after the first one's entries",
+			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}, APU: steppingTriangle},
+			program: []uint8{0xEA, 0xEA}, // NOP; NOP
+			run: func(c *nes.Console, _ *[]apu.Outputs) error {
+				return stepTimes(c, 2)
+			},
+			want: []apu.Outputs{{Triangle: 14}, {Triangle: 13}, {Triangle: 12}, {Triangle: 11}},
+		},
+		{
+			// The caller shortens its own slice between Steps, as the
+			// Frontend does before each Frame. A Console that kept its own
+			// copy of the slice, or counted entries itself, goes on after
+			// the first NOP's two.
+			name:    "a batch the caller emptied fills again from its start",
+			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}, APU: steppingTriangle},
+			program: []uint8{0xEA, 0xEA}, // NOP; NOP
+			run: func(c *nes.Console, batch *[]apu.Outputs) error {
+				if err := stepTimes(c, 1); err != nil {
+					return err
+				}
+				*batch = (*batch)[:0]
+				return stepTimes(c, 1)
+			},
+			want:       []apu.Outputs{{Triangle: 12}, {Triangle: 11}},
+			notInBatch: 2, // the first NOP's, emptied out
+		},
+		{
+			// The STA's 4 cycles leave Cycles even, so the stall is 513.
+			name:    "an OAM DMA's stall is collected",
+			start:   nes.Console{CPU: cpu.CPU{A: 0x02, PC: 0x8000}, APU: steppingTriangle},
+			program: []uint8{0x8D, 0x14, 0x40}, // STA $4014
+			want:    triangleEntries(4 + 513),
+		},
+		{
+			// As in TestDMCDMA: the first fetch falls on the NOP's first
+			// cycle and the second inside the first one's stall, so the NOP
+			// takes 2 + 4 + 4. No sample bit has played, so the level is 0.
+			name: "a DMC fetch inside another fetch's stall is collected",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{
+					TriangleLength: apu.LengthCounter{Enabled: true, Count: 10},
+					TriangleLinear: apu.LinearCounter{Count: 10},
+					DMC: apu.DMC{
+						Rate:    0xF,
+						Address: 0xC000, BytesRemaining: 2,
+						Timer: 2, BitsRemaining: 0,
+					},
+				},
+			},
+			program: []uint8{0xEA}, // NOP
+			want:    triangleEntries(2 + 4 + 4),
+		},
+		{
+			// $02 is an unofficial opcode the CPU doesn't implement.
+			name:    "the CPU's error appends nothing and keeps the earlier entries",
+			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}, APU: steppingTriangle},
+			program: []uint8{0xEA, 0x02}, // NOP; $02
+			run: func(c *nes.Console, _ *[]apu.Outputs) error {
+				return stepTimes(c, 2)
+			},
+			wantErr: &cpu.UnknownOpcodeError{Opcode: 0x02, PC: 0x8001},
+			want:    []apu.Outputs{{Triangle: 14}, {Triangle: 13}},
+		},
+		{
+			name:    "CollectAudio(nil) stops collecting and leaves the old batch alone",
+			start:   nes.Console{CPU: cpu.CPU{PC: 0x8000}, APU: steppingTriangle},
+			program: []uint8{0xEA, 0xEA}, // NOP; NOP
+			run: func(c *nes.Console, _ *[]apu.Outputs) error {
+				if err := stepTimes(c, 1); err != nil {
+					return err
+				}
+				c.CollectAudio(nil)
+				return stepTimes(c, 1)
+			},
+			want:       []apu.Outputs{{Triangle: 14}, {Triangle: 13}},
+			notInBatch: 2, // the second NOP's
+		},
+		{
+			// The reset sequence is a Step of 7 cycles. The 9 cycles the
+			// APU then runs to the first instruction aren't in Cycles, so
+			// they have no entries.
+			name:  "Reset appends its sequence's 7 cycles, not the 9 the APU runs alone afterwards",
+			start: nes.Console{CPU: cpu.CPU{PC: 0x8000}, APU: steppingTriangle},
+			run: func(c *nes.Console, _ *[]apu.Outputs) error {
+				c.Reset()
+				return nil
+			},
+			want: triangleEntries(7),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkCollectAudio(t, tt)
+		})
+	}
+}
+
 func TestRunFrame(t *testing.T) {
 	tests := []runFrameTest{
 		{
@@ -1836,6 +2001,34 @@ func TestRunFrame(t *testing.T) {
 				c.APU.DMC.Timer = 179
 				c.APU.DMC.BitsRemaining = 2
 			},
+		},
+		{
+			// The same Frame of JMPs, with the triangle moving a step every
+			// cycle, so an entry lost or repeated anywhere shifts all the
+			// levels after it. 29,781 steps end 21 past the start. On the
+			// way the frame counter clocks 3 quarter-frames and 1
+			// half-frame, too few to silence the triangle.
+			name: "a whole Frame appends one entry per CPU cycle",
+			start: nes.Console{
+				CPU: cpu.CPU{PC: 0x8000},
+				APU: apu.APU{
+					TriangleLength: apu.LengthCounter{Enabled: true, Count: 10},
+					TriangleLinear: apu.LinearCounter{Count: 10},
+				},
+				PPU: ppu.PPU{Frame: 5},
+			},
+			program: []uint8{0x4C, 0x00, 0x80}, // JMP $8000
+			want: func(c *nes.Console) {
+				c.Cycles = 29781
+				c.APU.FrameCycle = 29781
+				c.APU.Triangle.Step = 21
+				c.APU.TriangleLength.Count = 10 - 1
+				c.APU.TriangleLinear.Count = 10 - 3
+				c.PPU.Scanline, c.PPU.Dot, c.PPU.Dots, c.PPU.Frame = 0, 1, 89343, 6
+				c.APU.DMC.Timer = 179
+				c.APU.DMC.BitsRemaining = 2
+			},
+			wantBatch: triangleEntries(29781),
 		},
 		{
 			// $02 is an unofficial opcode the CPU doesn't implement. The NOP

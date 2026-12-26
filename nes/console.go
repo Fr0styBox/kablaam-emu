@@ -39,7 +39,8 @@ const (
 
 // Console is the NES: the CPU, the PPU, the APU, the CPU's work RAM and the
 // cartridge plugged into them. The exported fields are state, so Tooling can save and inspect them;
-// the unexported fields are wiring that Connect rebuilds (ADR 0003).
+// the unexported fields are wiring that Connect and CollectAudio set up (ADR
+// 0003).
 //
 // Connect hands the CPU a bus that points back at this Console, so a copy of
 // a connected Console still reads and writes the original's RAM until the
@@ -54,7 +55,8 @@ type Console struct {
 	Cycles           uint64        // CPU cycles run so far; uint64 so it can't overflow on a 32-bit int
 
 	cart          cartridge.Mapper
-	oamDMAPending bool // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
+	oamDMAPending bool           // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
+	audioBatch    *[]apu.Outputs // where Step appends the channels' levels, set by CollectAudio; nil for not collecting
 }
 
 // ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
@@ -180,6 +182,9 @@ func (c *Console) Connect(cart cartridge.Mapper) {
 // falls inside a stall adds its own, so a Step's fetches all count whether
 // they land in the instruction, an OAM DMA's stall or another fetch's.
 //
+// With a batch attached by CollectAudio, Step appends one entry to it for each
+// cycle it returns.
+//
 // CPU.NMI is a latch, so Step sets it only on the rising edge of the PPU's NMI
 // output: low before the instruction and high after the catch-up. The output
 // is sampled before the instruction as well as after the Dots, because a
@@ -204,20 +209,35 @@ func (c *Console) Step() (int, error) {
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
 	// Each pass runs one fetch's stall, and the fetches that stall holds join
 	// the count.
-	dmcFetchCount := c.APU.Advance(cycles)
+	dmcFetchCount := c.advanceAPU(cycles)
 	for dmcFetchCount > 0 {
 		dmcFetchCount--
 		cycles += dmcStallCycles
 		c.Cycles += uint64(dmcStallCycles)
 
 		c.PPU.Advance(dmcStallCycles * dotsPerCPUCycle)
-		dmcFetchCount += c.APU.Advance(dmcStallCycles)
+		dmcFetchCount += c.advanceAPU(dmcStallCycles)
 	}
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
 	}
 	c.updateIRQLine()
 	return cycles, nil
+}
+
+// advanceAPU runs the APU for cycles CPU cycles and returns how many sample
+// bytes the DMC fetched, as APU.Advance does. It goes one cycle at a time so
+// that, with a batch attached, it can append the channels' levels as they stand
+// after each one.
+func (c *Console) advanceAPU(cycles int) int {
+	dmcFetchCount := 0
+	for range cycles {
+		dmcFetchCount += c.APU.Advance(1)
+		if c.audioBatch != nil {
+			*c.audioBatch = append(*c.audioBatch, c.APU.Outputs())
+		}
+	}
+	return dmcFetchCount
 }
 
 // updateIRQLine sets the CPU's IRQ line from what drives it: so far, the
@@ -291,7 +311,8 @@ func (c *Console) Reset() {
 	c.Step()
 	c.APU.Reset()
 	// The fetch count can be ignored: Reset has just cleared the DMC's bytes
-	// remaining, so these cycles fetch nothing and nothing stalls.
+	// remaining, so these cycles fetch nothing and nothing stalls. They aren't
+	// in Cycles, so they skip advanceAPU and leave no entries in an audio batch.
 	c.APU.Advance(apuWriteToFirstInstructionCycles)
 	c.updateIRQLine()
 }
@@ -312,4 +333,16 @@ func (c *Console) RunFrame() error {
 		}
 	}
 	return nil
+}
+
+// CollectAudio attaches batch: from now on every Step, and so RunFrame and
+// Reset too, appends one entry per CPU cycle it adds to Cycles, stalls
+// included, holding the five channels' levels after that cycle (ADR 0006). nil
+// stops collecting, and a new Console starts that way.
+//
+// The caller owns the batch. The Console only ever appends, so empty it, with
+// batch = batch[:0], before each Frame, or it grows without end. It is wiring,
+// not state: a Save state doesn't keep it, so attach it again after loading one.
+func (c *Console) CollectAudio(batch *[]apu.Outputs) {
+	c.audioBatch = batch
 }

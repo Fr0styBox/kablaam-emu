@@ -10,6 +10,7 @@ import (
 	"github.com/seanscott00/kablaam-emu/internal/aputest"
 	"github.com/seanscott00/kablaam-emu/internal/testdiff"
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/apu"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
@@ -153,6 +154,10 @@ type runFrameTest struct {
 	program []uint8 // placed in the cartridge at start.CPU.PC
 	want    func(c *nes.Console)
 	wantErr *cpu.UnknownOpcodeError // the error RunFrame should return; nil means none
+
+	// The audio entries RunFrame should append. Only a row that sets it
+	// attaches a batch, so the other rows run with none.
+	wantBatch []apu.Outputs
 }
 
 // checkRunFrame connects tt.start to a fake cartridge holding tt.program, runs
@@ -167,7 +172,11 @@ func checkRunFrame(t *testing.T, tt runFrameTest) {
 
 	got := tt.start
 	got.Connect(cart)
-	// Copied after Connect, so the wiring Connect sets up matches.
+	var batch []apu.Outputs
+	if tt.wantBatch != nil {
+		got.CollectAudio(&batch)
+	}
+	// Copied after Connect and CollectAudio, so the wiring they set up matches.
 	want := got
 	if tt.want != nil {
 		tt.want(&want)
@@ -176,11 +185,105 @@ func checkRunFrame(t *testing.T, tt runFrameTest) {
 
 	err := got.RunFrame()
 	checkErr(t, "RunFrame", err, tt.wantErr)
+	checkBatch(t, batch, tt.wantBatch)
 	if got != want {
 		t.Errorf("Console mismatch:\n%s", consoleDiff(got, want))
 	}
 	if cart.prg != wantPRG {
 		t.Errorf("cartridge PRG mismatch:\n%s", memDiff(cart.prg[:], wantPRG[:]))
+	}
+}
+
+// collectAudioTest is one table row for TestCollectAudio: a starting Console, a
+// program, a run with an audio batch attached, and the entries the batch should
+// end with.
+type collectAudioTest struct {
+	name    string
+	start   nes.Console
+	program []uint8                                          // placed in the cartridge at start.CPU.PC
+	run     func(c *nes.Console, batch *[]apu.Outputs) error // nil means one Step
+	want    []apu.Outputs
+	wantErr *cpu.UnknownOpcodeError // the error run should return; nil means none
+
+	notInBatch uint64 // cycles run whose entries the row empties out, or runs with no batch attached
+}
+
+// stepTimes runs n Steps, stopping at the first error.
+func stepTimes(c *nes.Console, n int) error {
+	for range n {
+		if _, err := c.Step(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// triangleEntries returns the first n entries of a triangle that starts on step
+// 0 and moves a step every cycle, with every other channel silent: 14 down to
+// 0, 0 up to 15, then 15 down again.
+func triangleEntries(n int) []apu.Outputs {
+	entries := make([]apu.Outputs, n)
+	for i := range entries {
+		step := (i + 1) % 32
+		if step < 16 {
+			entries[i].Triangle = byte(15 - step)
+		} else {
+			entries[i].Triangle = byte(step - 16)
+		}
+	}
+	return entries
+}
+
+// checkCollectAudio runs tt.start with an empty batch attached and expects the
+// batch to end as tt.want, one entry for each cycle added to Cycles, less
+// tt.notInBatch. A second Console does the same run with no batch, and both
+// must end in the same state: collecting never changes the emulation.
+func checkCollectAudio(t *testing.T, tt collectAudioTest) {
+	t.Helper()
+
+	connected := func() *nes.Console {
+		cart := &fakeCart{}
+		copy(cart.prg[tt.start.CPU.PC:], tt.program)
+		c := tt.start
+		c.Connect(cart)
+		return &c
+	}
+	run := tt.run
+	if run == nil {
+		run = func(c *nes.Console, _ *[]apu.Outputs) error { return stepTimes(c, 1) }
+	}
+
+	var batch []apu.Outputs
+	got := connected()
+	got.CollectAudio(&batch)
+	checkErr(t, "run", run(got, &batch), tt.wantErr)
+
+	var unattached []apu.Outputs
+	silent := connected()
+	checkErr(t, "run with no batch", run(silent, &unattached), tt.wantErr)
+
+	checkBatch(t, batch, tt.want)
+	if cycles := got.Cycles - tt.start.Cycles - tt.notInBatch; uint64(len(batch)) != cycles {
+		t.Errorf("batch has %d entries for %d cycles", len(batch), cycles)
+	}
+	if d := stateDiff(*got, *silent); d != "" {
+		t.Errorf("collecting changed the Console (want is without a batch):\n%s", d)
+	}
+}
+
+// checkBatch checks an audio batch's length, and reports only the first entry
+// that differs, since a batch can hold a whole Frame.
+func checkBatch(t *testing.T, got, want []apu.Outputs) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Errorf("batch has %d entries, want %d", len(got), len(want))
+	}
+	for i := range min(len(got), len(want)) {
+		if got[i] != want[i] {
+			t.Errorf("batch entry %d = %+v, want %+v", i, got[i], want[i])
+			return
+		}
 	}
 }
 
