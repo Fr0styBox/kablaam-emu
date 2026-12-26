@@ -139,8 +139,9 @@ type bottomLayout struct {
 	tray  image.Rectangle
 	noROM bool
 
-	controls []button // the control row's buttons before the field, in order
-	labels   []textAt // the control row's names for its groups
+	controls []button     // the control row's buttons before the field, in order
+	steps    []stepButton // the step buttons among them, for holding one down
+	labels   []textAt     // the control row's names for its groups
 	field    textField
 	goButton button // after the field
 	tabs     [tabCount]image.Rectangle
@@ -285,6 +286,9 @@ func (b *bottomTray) layoutControls(l *bottomLayout, console *nes.Console, run *
 	for _, s := range steps {
 		e, click := runControl(console, run, s.name, s.explain, true, "", func() { s.step(console) })
 		add(widget.NoIcon, s.label, e, click)
+		if click != nil {
+			l.steps = append(l.steps, stepButton{l.controls[len(l.controls)-1].rect, s.step})
+		}
 	}
 	x += groupGap - controlGap
 
@@ -475,15 +479,15 @@ var (
 	}
 	explainStepInstruction = widget.Explanation{
 		First:  "Step one instruction, F10: run the next instruction, then pause.",
-		Second: "A pending reset or interrupt runs instead, if there is one.",
+		Second: "Hold to repeat. A pending reset or interrupt runs instead.",
 	}
 	explainStepScanline = widget.Explanation{
 		First:  "Step one Scanline, F11: run until the PPU reaches the next Scanline.",
-		Second: "It pauses a Dot or a few into it.",
+		Second: "Hold to repeat. It pauses a Dot or a few into it.",
 	}
 	explainStepFrame = widget.Explanation{
 		First:  "Step one Frame, F12: run until the next Frame starts.",
-		Second: "It pauses a Dot or a few into it.",
+		Second: "Hold to repeat. It pauses a Dot or a few into it.",
 	}
 	explainFrameField = widget.Explanation{
 		First:  "Run to Frame: the Frame to run to.",

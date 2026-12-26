@@ -61,6 +61,8 @@ type Game struct {
 	texture   *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
 	canvas    *ebiten.Image      // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
 	debugger  debugger.Debugger  // the panels in the trays
+	stepHold  debugger.StepHold  // the step key held down, which repeats its step
+	stepKey   ebiten.Key         // which key stepHold is holding
 	drawer    drawer             // how far the trays are out, and where they are heading
 	window    window             // the OS window, which the trays move and resize
 	shifted   int                // how far left the window has moved to make room for the left tray
@@ -153,7 +155,7 @@ func (g *Game) Update() error {
 		}
 		g.Console.Controllers[0].Buttons = buttons
 		g.record(buttons)
-		g.runKeys()
+		g.runKeys(inpututil.IsKeyJustPressed, ebiten.IsKeyPressed)
 		g.runFrame()
 	}
 	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
@@ -172,24 +174,35 @@ func (g *Game) Update() error {
 	return nil
 }
 
-// runKeys pauses, resumes and steps on the run control's keys, one action
-// per key press. While recording it ignores them: pausing and stepping
+// runKeys pauses, resumes and steps on the run control's keys: pressed
+// reports whether a key went down this tick, and held whether it is down.
+// The pause key acts once per press. A step key steps on the press, and
+// repeats while it is held (see debugger.StepHold); pressing another takes
+// over from it. While recording it ignores them all: pausing and stepping
 // can't be replayed (see Record). A Replay playing takes them, since its
 // presses apply as Frames begin whatever the pace.
-func (g *Game) runKeys() {
+func (g *Game) runKeys(pressed, held func(ebiten.Key) bool) {
 	if g.recorder != nil {
+		g.stepHold.Stop()
 		return
 	}
 	run := &g.debugger.Run
+	step := func(key ebiten.Key, once func(*nes.Console)) {
+		once(g.Console)
+		g.stepHold.Start(once)
+		g.stepKey = key
+	}
 	switch {
-	case inpututil.IsKeyJustPressed(debugger.PauseKey):
+	case pressed(debugger.PauseKey):
 		run.TogglePause()
-	case inpututil.IsKeyJustPressed(debugger.StepInstructionKey):
-		run.StepInstruction(g.Console)
-	case inpututil.IsKeyJustPressed(debugger.StepScanlineKey):
-		run.StepScanline(g.Console)
-	case inpututil.IsKeyJustPressed(debugger.StepFrameKey):
-		run.StepFrame(g.Console)
+	case pressed(debugger.StepInstructionKey):
+		step(debugger.StepInstructionKey, run.StepInstruction)
+	case pressed(debugger.StepScanlineKey):
+		step(debugger.StepScanlineKey, run.StepScanline)
+	case pressed(debugger.StepFrameKey):
+		step(debugger.StepFrameKey, run.StepFrame)
+	default:
+		g.stepHold.Tick(run, g.Console, held(g.stepKey))
 	}
 }
 
@@ -200,6 +213,7 @@ func (g *Game) input() widget.Input {
 	in := widget.Input{
 		Cursor:     g.canvasPoint(image.Pt(ebiten.CursorPosition())),
 		Click:      inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		Held:       ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
 		RightClick: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight),
 		Escape:     inpututil.IsKeyJustPressed(ebiten.KeyEscape),
 		Tab:        inpututil.IsKeyJustPressed(ebiten.KeyTab),

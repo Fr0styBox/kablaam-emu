@@ -18,7 +18,8 @@
 // The bottom tray's control row runs, pauses and steps the Console, and
 // runs it to the Frame typed in its field. Its keys work with the trays
 // shut too: F5 pauses and resumes, F10 steps an instruction, F11 a Scanline
-// and F12 a Frame. Under the control row are the nametables, the pattern
+// and F12 a Frame. A step's key, or its button with the mouse, repeats the
+// step while it is held. Under the control row are the nametables, the pattern
 // tables in a palette picked under them, the state message, and the
 // picture caption, which names the picture's scale; its # button cycles a
 // grid over the picture: off, tiles, pixels, tiles and pixels. When the CPU

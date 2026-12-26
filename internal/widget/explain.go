@@ -3,12 +3,14 @@ package widget
 import "image"
 
 // Input is the mouse and keyboard for one tick, as the widgets need it.
-// Cursor is in the same coordinates the widgets are drawn in. Shift is true
-// while the key is held, Chars holds the characters typed this tick, and
-// each other field is true on the tick its button or key went down.
+// Cursor is in the same coordinates the widgets are drawn in. Held and Shift
+// are true while their button or key is down, Chars holds the characters
+// typed this tick, and each other field is true on the tick its button or
+// key went down.
 type Input struct {
 	Cursor     image.Point
 	Click      bool // the left button
+	Held       bool // the left button too, for as long as it is down
 	RightClick bool // the right button: pins the explain line
 	Escape     bool // Esc: unpins it, and clears keyboard focus
 
