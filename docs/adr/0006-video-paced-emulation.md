@@ -1,6 +1,6 @@
 # Video-paced emulation, with audio resampled by the Frontend
 
-The Frontend paces emulation by video. A fixed 60 Hz logical tick runs one Frame (`Console.RunFrame`), whatever the display's refresh rate. The display redraws the latest Frame at its own rate. The NES's real rate is about 60.0988 Hz, so the game runs about 0.16% slow, which nobody can perceive. On a display that isn't 60 Hz, motion judders slightly, and we accept that. If emulation falls behind, the Frontend runs extra Frames to catch up rather than slowing the game down.
+The Frontend paces emulation by video. A fixed 60 Hz logical tick runs one Frame (through the Debugger's `RunControl.RunFrame`, which stops at breakpoints), whatever the display's refresh rate. The display redraws the latest Frame at its own rate. The NES's real rate is about 60.0988 Hz, so the game runs about 0.16% slow, which nobody can perceive. On a display that isn't 60 Hz, motion judders slightly, and we accept that. If emulation falls behind, the Frontend runs extra Frames to catch up rather than slowing the game down.
 
 The Core knows nothing of real-world time. It counts only CPU cycles, Dots and Frames. Pacing lives entirely in the Frontend, so the Test-ROM harness, `TestGames` and Replays run the Core headless and as fast as they can.
 

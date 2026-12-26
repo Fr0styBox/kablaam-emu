@@ -32,12 +32,13 @@ Communicate through **context pointers**: an issue number, a doc and its section
 - **Read first**: the docs that apply, narrowed to sections where the doc is long. For a Tooling issue: `CLAUDE.md`, `docs/agents/tooling-issues.md`, *Worktree agents* below, and `docs/agents/windows.md`.
 - **Decisions**: whatever the author settled in the session that isn't written down yet, such as the test boundary. The agent can't ask the author.
 - **Boundaries**: what belongs to a sibling issue, and the feature name for its test helpers.
+- **How**: for a Tooling issue, "test-first, in red→green slices". Repeat it in a follow-up that starts the build after a design phase.
 - **Done when**: a check the agent can run itself.
 - **Report**: the shape below.
 
 ## The report
 
-A report is short: the PR, commit or file path, the result of the "done when" check, and anything surprising or left undone. Longer findings go in a file, and the report gives its path.
+A report is short: the PR, commit or file path, the result of the "done when" check, any code written before its test and why (the PR body says so too), and anything surprising or left undone. Longer findings go in a file, and the report gives its path.
 
 The coordinator checks a report against the diff or the repo before passing it on. Retro reviewers in particular have reported problems that were already fixed.
 
@@ -47,11 +48,11 @@ For an agent working a Tooling issue in a wave, on top of `docs/agents/tooling-i
 
 - **Fetch the test data before the full check.** `testdata/cache` is gitignored, so a new worktree starts without it and the full `scripts/check.sh` fails. Run `go run ./cmd/fetchtestdata` in the worktree first: about 620 MB, a minute or so. `-short` runs don't need it.
 - **Name test helpers for your feature.** Put new ones in a file named for it, with names that carry it (`newViewConsole`, not `newConsole`). Parallel branches in one package then never define the same helper, a clash git doesn't flag.
-- **Review your own diff** in place of `/code-review`, which would launch agents of its own. Review the committed diff against both the repo's standards and the issue's text, and say in the PR body that you did.
+- **Review your own diff** in place of `/code-review`, which would launch agents of its own. Read all of `git diff origin/main...HEAD`, tests included, one file at a time so that no output is cut short. Check it against both the repo's standards and the issue's text, and say in the PR body what the review changed.
 - **Finish background commands before reporting**, the CI watch included. A running one keeps the worktree locked.
 
 ## Closing a wave
 
-1. **Remove each worktree** once its agent has reported and any follow-up is done, so the author can check the branch out: `git worktree remove --force <path>`, run from outside that worktree. If Windows refuses with "Permission denied", delete the folder with `rm -rf <path>` from the Bash tool, then run `git worktree prune`.
+1. **Remove each worktree** once its agent has reported and any follow-up is done, so the author can check the branch out: `scripts/remove-worktree.sh <path>` from the main checkout, in the Bash tool. It refuses uncommitted or unpushed work. It also refuses a locked worktree, which means that the agent is still running something: wait for it, or stop that task. A scratch worktree of your own, such as step 2's, goes with `-discard`.
 2. **Test the branches together**: merge them in a scratch worktree and run `scripts/check.sh -short` on the result.
 3. **Report** the PRs, any conflict between them, and which one should rebase.

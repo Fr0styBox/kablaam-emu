@@ -4,17 +4,35 @@
 #
 #   scripts/check.sh          full suite; SingleStepTests data must be cached
 #   scripts/check.sh -short   the loop's quick suite (what the pre-commit hook runs)
+#   scripts/check.sh -q ...   print only failures and the last line; combines with -short
 #
-# Exits non-zero at the first failing step. CI runs the full form.
+# Exits non-zero at the first failing step, and names it. CI runs the full form.
+# Use -q rather than piping into tail or grep: a pipe hides the exit status.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 short=""
-if [[ "${1:-}" == "-short" ]]; then
-	short="-short"
-fi
+quiet=""
+for arg in "$@"; do
+	case "$arg" in
+	-short) short="-short" ;;
+	-q) quiet=1 ;;
+	*)
+		echo "usage: scripts/check.sh [-q] [-short]" >&2
+		exit 2
+		;;
+	esac
+done
 
-echo "check: gofmt"
+current=""
+trap '[[ $? -eq 0 ]] || echo "check: FAILED: $current" >&2' EXIT
+
+step() {
+	current="$1"
+	[[ -n "$quiet" ]] || echo "check: $1"
+}
+
+step "gofmt"
 unformatted=$(gofmt -l $(git ls-files '*.go'))
 if [[ -n "$unformatted" ]]; then
 	echo "gofmt needed on:" >&2
@@ -27,7 +45,7 @@ if [[ -n "$unformatted" ]]; then
 	exit 1
 fi
 
-echo "check: UTF-8"
+step "UTF-8"
 # In a UTF-8 locale '.' matches no invalid byte, so -axv '.*' lists the lines
 # that hold one: what a cp1252 write (Python's Windows default) leaves behind.
 # grep exits 1 for no such line; anything above 1 fails the check.
@@ -41,7 +59,7 @@ elif [[ $grep_status -ne 1 ]]; then
 	exit "$grep_status"
 fi
 
-echo "check: errors.As"
+step "errors.As"
 # The literal paren keeps errors.AsType from matching. git grep exits 1 for
 # no match; anything above 1 is a git error and fails the check.
 grep_status=0
@@ -54,17 +72,22 @@ elif [[ $grep_status -ne 1 ]]; then
 	exit "$grep_status"
 fi
 
-echo "check: go vet"
+step "go vet"
 go vet ./...
 
-echo "check: staticcheck"
+step "staticcheck"
 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
-echo "check: go test ${short:-(full)}"
+step "go test ${short:-(full)}"
 if [[ -z "$short" ]]; then
 	# A missing test-data cache fails the run instead of skipping.
 	export KABLAAM_TESTDATA=require
 fi
-go test -count=1 $short ./...
+if [[ -n "$quiet" ]]; then
+	# pipefail keeps go test's exit status; grep exits 1 when it drops every line.
+	go test -count=1 $short ./... | { grep -vE '^ok |\[no test files\]$' || true; }
+else
+	go test -count=1 $short ./...
+fi
 
 echo "check: ok"

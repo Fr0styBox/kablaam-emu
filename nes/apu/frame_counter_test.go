@@ -449,7 +449,7 @@ func TestStatusRead(t *testing.T) {
 			want:     func(a *apu.APU) {},
 		},
 		{
-			// The longest sample, $FF*16+1 bytes, just started.
+			// 256 is $100: a read that keeps only the low byte sees 0.
 			name:     "reading with 256 bytes remaining returns $10",
 			start:    apu.APU{DMC: apu.DMC{Address: 0xC000, BytesRemaining: 256}},
 			wantRead: 0x10,
