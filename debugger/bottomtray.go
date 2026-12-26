@@ -3,9 +3,10 @@ package debugger
 // This file is the bottom tray (docs/design/ui.md, 4.8, 4.9 and 4.11),
 // drawn with the widget kit. The control row runs along its top: Run,
 // Pause, the three steps, and Run to Frame with its field, then the Video
-// memory tab. Under it are the nametables with the scroll outline, the
-// pattern tables in a palette picked under them, and a column with the
-// state message and the picture caption.
+// memory, Audio and Input tabs. Under it, in the Video memory tab, are the
+// nametables with the scroll outline and the pattern tables in a palette
+// picked under them; audiotab.go and inputtab.go have the others. Beside
+// every tab is a column with the state message and the picture caption.
 //
 // Like the side trays, update lays the tray out into a bottomLayout and
 // records a widget.Region for everything the mouse can point at; draw only
@@ -39,7 +40,8 @@ const (
 	nametablesScale = 2 // the nametables are drawn at 1/nametablesScale size
 	controlGap      = widget.Unit
 	groupGap        = widget.PanelGap // between groups of controls
-	fieldDigits     = 7               // the most the Run to Frame field takes
+	tabGap          = controlGap / 2  // between the tabs, which are one group
+	fieldDigits     = 6               // the most the Run to Frame field takes: over 4 hours of Frames
 
 	pickerRowY     = PatternTableSize + captionLine + widget.Unit // the palette picker's first row, below the pattern tables' top
 	pickerRow      = 2 * widget.Unit                              // a picker row's height
@@ -73,8 +75,12 @@ type bottomTray struct {
 	tab        bottomTab
 	replay     ReplayStatus // what the Input tab's Replay row shows, from the Debugger
 	actions    ReplayActions
-	file       string // the Replay file field's text
-	pal        int    // the pattern tables' palette, an index into patternPalettes
+	file       string              // the Replay file field's text
+	muted      [AudioChannels]bool // the channels the Audio tab shows as muted, from the Debugger
+	toggleMute func(AudioChannel)
+	audioFlash fieldFlash // the Audio tab's fields
+	traces     [AudioChannels]view
+	pal        int // the pattern tables' palette, an index into patternPalettes
 	nametables view
 	patterns   [2]view
 	scroll     image.Rectangle // ScrollWindow, from the last update
@@ -86,6 +92,7 @@ type bottomTab int
 // The bottom tray's tabs, in the order they sit left to right.
 const (
 	tabVideoMemory bottomTab = iota
+	tabAudio
 	tabInput
 	tabCount
 )
@@ -96,6 +103,7 @@ var tabInfo = [tabCount]struct {
 	channel color.RGBA
 }{
 	tabVideoMemory: {"Video", widget.Ch2},
+	tabAudio:       {"Audio", widget.Ch3},
 	tabInput:       {"Input", widget.Ch4},
 }
 
@@ -146,6 +154,7 @@ type bottomLayout struct {
 	goButton button // after the field
 	tabs     [tabCount]image.Rectangle
 	input    inputLayout
+	audio    audioLayout
 
 	nametables    image.Rectangle
 	patterns      [2]image.Rectangle
@@ -170,7 +179,8 @@ type bottomLayout struct {
 func (b *bottomTray) update(console *nes.Console, run *RunControl, grid *Grid, tray image.Rectangle, scale int) {
 	l := bottomLayout{tray: tray, noROM: console == nil, picked: b.pal}
 	b.layoutControls(&l, console, run)
-	b.layoutViews(&l, console)
+	b.flashAudio(console, run)
+	b.layoutViews(&l, console, run)
 	b.layoutColumn(&l, console, run, grid, scale)
 	b.layout = l
 	b.regions()
@@ -292,7 +302,7 @@ func (b *bottomTray) layoutControls(l *bottomLayout, console *nes.Console, run *
 	}
 	x += groupGap - controlGap
 
-	name("Run to Frame")
+	name("To Frame")
 	w := widget.FieldWidth(strings.Repeat("0", fieldDigits))
 	l.field = textField{rect: image.Rect(x, y, x+w, y+lineHeight), text: b.frame}
 	// The field's click does nothing itself: a click gives it focus, which
@@ -308,14 +318,14 @@ func (b *bottomTray) layoutControls(l *bottomLayout, console *nes.Console, run *
 	for tab := tabCount - 1; tab >= 0; tab-- {
 		w := widget.ButtonWidth(widget.NoIcon, tabInfo[tab].name) + widget.SpineWidth
 		l.tabs[tab] = image.Rect(right-w, y, right, y+lineHeight)
-		right -= w + controlGap
+		right -= w + tabGap
 	}
 }
 
 // layoutViews lays out the nametables and pattern tables under the control
 // row, with the palette picker under the pattern tables, and draws them
-// from console's PPU.
-func (b *bottomTray) layoutViews(l *bottomLayout, console *nes.Console) {
+// from console's PPU. In another tab it lays out that instead.
+func (b *bottomTray) layoutViews(l *bottomLayout, console *nes.Console, run *RunControl) {
 	top := l.tray.Min.Y + controlRowHeight
 	x := l.tray.Min.X + widget.Unit
 	l.nametables = image.Rect(x, top, x+NametablesWidth/nametablesScale, top+NametablesHeight/nametablesScale)
@@ -334,8 +344,12 @@ func (b *bottomTray) layoutViews(l *bottomLayout, console *nes.Console) {
 			l.groups[row*colorsPerPalette+i] = image.Rect(gx, y, gx+colorsPerPalette*pickerSwatch+2*pickerInset, y+pickerRow)
 		}
 	}
-	if b.tab == tabInput {
+	switch b.tab {
+	case tabInput:
 		b.layoutInput(l, console)
+		return
+	case tabAudio:
+		b.layoutAudio(l, console, run)
 		return
 	}
 	if console == nil {
@@ -430,7 +444,14 @@ func (b *bottomTray) regions() {
 	addControl(&run, l.goButton.rect, l.goButton.explain, l.goButton.click)
 
 	add(&video, l.tabs[tabVideoMemory], explainVideoMemory, func() { b.tab = tabVideoMemory })
+	add(&run, l.tabs[tabAudio], explainAudio, func() { b.tab = tabAudio })
 	add(&run, l.tabs[tabInput], explainInput, func() { b.tab = tabInput })
+	if b.tab == tabAudio {
+		b.audioRegions(
+			func(r image.Rectangle, e widget.Explanation, click func()) { add(&run, r, e, click) },
+			func(r image.Rectangle, e widget.Explanation, click func()) { addControl(&run, r, e, click) },
+		)
+	}
 	if b.tab == tabInput {
 		for _, ib := range l.input.buttons {
 			add(&run, ib.rect, ib.explain, nil)
@@ -499,7 +520,7 @@ var (
 	}
 	explainVideoMemory = widget.Explanation{
 		First:  "Video memory: the PPU's nametables and pattern tables, on channel 2.",
-		Second: "Audio gets a tab of its own with the APU.",
+		Second: "The pattern tables are drawn in the palette picked under them.",
 	}
 	explainInput = widget.Explanation{
 		First:  "Input: the controller ports and the Replay, on channel 4.",
@@ -545,6 +566,8 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 	switch {
 	case b.tab == tabInput:
 		b.drawInput(screen)
+	case b.tab == tabAudio && !l.noROM:
+		b.drawAudio(screen)
 	case l.noROM:
 		widget.Text(screen, "No ROM loaded.", widget.Label, float64(l.nametables.Min.X), float64(l.nametables.Min.Y), widget.Dim)
 	default:

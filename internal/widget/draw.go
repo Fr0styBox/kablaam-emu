@@ -76,13 +76,22 @@ const (
 	ButtonNormal   ButtonState = iota // a rule outline and silk label
 	ButtonSelected                    // pressed or selected: filled silk, bezel label
 	ButtonDisabled                    // can't be pressed now: a dim label
+	ButtonPressed                     // pressed in and staying in: the outline thickened inward
 )
+
+// pressedOutline is how wide a pressed button's outline is. It grows inward
+// from the usual 1 px, so the button stays the same size.
+const pressedOutline = 3
 
 // Button draws a thing you press in r, in state: rounded corners and a rule
 // outline, or filled silk when selected, and icon, if any, before label.
 func Button(dst *ebiten.Image, r image.Rectangle, icon Icon, label string, state ButtonState) {
-	// Half a pixel in, so the 1 px stroke covers whole pixels.
-	path := roundedRect(float32(r.Min.X)+0.5, float32(r.Min.Y)+0.5, float32(r.Dx())-1, float32(r.Dy())-1, Radius)
+	width := float32(1)
+	if state == ButtonPressed {
+		width = pressedOutline
+	}
+	// Half the stroke's width in, so it covers whole pixels just inside r.
+	path := roundedRect(float32(r.Min.X)+width/2, float32(r.Min.Y)+width/2, float32(r.Dx())-width, float32(r.Dy())-width, Radius)
 	var op vector.DrawPathOptions
 	op.AntiAlias = true
 	fg := Silk
@@ -92,7 +101,7 @@ func Button(dst *ebiten.Image, r image.Rectangle, icon Icon, label string, state
 		fg = Bezel
 	} else {
 		op.ColorScale.ScaleWithColor(Rule)
-		vector.StrokePath(dst, path, &vector.StrokeOptions{Width: 1}, &op)
+		vector.StrokePath(dst, path, &vector.StrokeOptions{Width: width}, &op)
 		if state == ButtonDisabled {
 			fg = Dim
 		}
@@ -179,6 +188,42 @@ func TextField(dst *ebiten.Image, r image.Rectangle, s string, focused bool) {
 		x := r.Min.X + fieldInset + int(Width(s, Value)+0.5) + 1
 		Fill(dst, image.Rect(x, r.Min.Y+Unit/2+1, x+caretWidth, r.Max.Y-Unit/2-1), Silk)
 	}
+}
+
+// LEDSize is how wide and high LED draws an indicator light.
+const LEDSize = 10
+
+// LED draws an indicator light with its top-left corner at (x, y): a round
+// lens in c, lit or unlit, set in a dark rim.
+func LED(dst *ebiten.Image, x, y int, c color.Color) {
+	const radius = LEDSize / 2
+	cx, cy := float32(x+radius), float32(y+radius)
+	Dot(dst, cx, cy, radius, Well)
+	Dot(dst, cx, cy, radius-1, c)
+}
+
+// SpeakerWidth is how wide Speaker draws its mark.
+const SpeakerWidth = 14
+
+// Speaker draws a loudspeaker in c, its left edge at x and centred on y: with
+// sound coming out, or a cross in its place when muted.
+func Speaker(dst *ebiten.Image, x, y int, c color.Color, muted bool) {
+	Fill(dst, image.Rect(x, y-2, x+3, y+3), c) // the magnet
+	for i := range 4 {                         // the cone, widening
+		Fill(dst, image.Rect(x+3+i, y-3-i, x+4+i, y+4+i), c)
+	}
+	if muted {
+		const cross = 6
+		for i := range cross {
+			Fill(dst, image.Rect(x+8+i, y-3+i, x+10+i, y-2+i), c)
+			Fill(dst, image.Rect(x+8+i, y+2-i, x+10+i, y+3-i), c)
+		}
+		return
+	}
+	Fill(dst, image.Rect(x+9, y-1, x+10, y+2), c)  // the near wave
+	Fill(dst, image.Rect(x+12, y-3, x+13, y+4), c) // the far one, and its ends
+	Fill(dst, image.Rect(x+11, y-4, x+12, y-3), c)
+	Fill(dst, image.Rect(x+11, y+4, x+12, y+5), c)
 }
 
 // Dot draws a filled circle of radius rad centred on (x, y), such as a

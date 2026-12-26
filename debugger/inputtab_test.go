@@ -70,15 +70,16 @@ func TestTabsDontCoverTheControlRow(t *testing.T) {
 	updateDebugger(&d, console, widget.Input{})
 
 	row := []string{controlRun, controlPause, controlStepInstruction, controlStepScanline, controlStepFrame, controlFrameField, controlGo}
-	for _, tab := range []string{tabVideoMemory, tabInput} {
+	for _, tab := range []string{tabVideoMemory, tabAudio, tabInput} {
 		for _, name := range row {
 			if tr, cr := bottomRegion(t, &d, tab).Rect, bottomRegion(t, &d, name).Rect; tr.Overlaps(cr) {
 				t.Errorf("the %s tab %v overlaps %s %v", tab, tr, name, cr)
 			}
 		}
 	}
-	if tr, ir := bottomRegion(t, &d, tabVideoMemory).Rect, bottomRegion(t, &d, tabInput).Rect; tr.Overlaps(ir) {
-		t.Errorf("the tabs overlap: %v and %v", tr, ir)
+	video, audio, input := bottomRegion(t, &d, tabVideoMemory).Rect, bottomRegion(t, &d, tabAudio).Rect, bottomRegion(t, &d, tabInput).Rect
+	if video.Max.X >= audio.Min.X || audio.Max.X >= input.Min.X {
+		t.Errorf("the tabs are at %v, %v and %v, want Video, Audio, Input with gaps between", video, audio, input)
 	}
 }
 

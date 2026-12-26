@@ -45,6 +45,11 @@ var (
 	OSDShadow = hex(0x0B1A10) // one font pixel down and right of the text
 )
 
+// Ch3Unlit is Ch3 as an LED's plastic looks with no light behind it. The Audio
+// tab's channel LEDs are the one place a channel colour shows state
+// (docs/design/ui.md, 2, Colour).
+var Ch3Unlit = hex(0x744665)
+
 // Layout and shape, in window pixels.
 const (
 	Unit       = 8 // the layout unit, an NES tile; padding inside a panel

@@ -22,9 +22,10 @@
 // runs it to the Frame typed in its field. Its keys work with the trays
 // shut too: F5 pauses and resumes, F10 steps an instruction, F11 a Scanline
 // and F12 a Frame. A step's key, or its button with the mouse, repeats the
-// step while it is held. Under the control row are the nametables, the pattern
-// tables in a palette picked under them, the state message, and the
-// picture caption, which names the picture's scale; its # button cycles a
+// step while it is held. Under the control row are three tabs, Video, Audio and
+// Input, beside the state message and the picture caption. Video, open at
+// first, has the nametables and the pattern tables in a palette picked under
+// them. The caption names the picture's scale; its # button cycles a
 // grid over the picture: off, tiles, pixels, tiles and pixels. When the CPU
 // hits an opcode it doesn't run, the message says so, and Reset starts the
 // Console again.
@@ -37,6 +38,11 @@
 // is on, with vblank's Scanlines below the picture, and ticks where the NMI
 // went high, where a breakpoint stopped it, where the CPU wrote a PPU
 // register and where the sprite 0 hit flag was set.
+//
+// The Debugger's Audio tab, under the control row, has a row for each of the
+// APU's channels: its registers, what they mean, and a trace of its level over
+// the latest Frame. Clicking a channel's name mutes it, or lets it be heard
+// again. It changes only what is heard, not what the Console plays.
 //
 // With -record, it plays as usual and records the run as a Replay
 // (docs/agents/game-acceptance-checks.md):
@@ -105,7 +111,8 @@
 //
 // -grid turns on the grid over the picture, as # does: off, tiles, pixels or
 // both. It needs -debugger, since the grid shows only with the trays open.
-// -input opens the bottom tray's Input tab; it needs -debugger.
+// -audio opens the bottom tray's Audio tab and -input its Input tab, one or the
+// other; both need -debugger.
 // -break sets a breakpoint at a hex address, with or without a $ or 0x, and
 // can be given more than once; a breakpoint that stops the run before Frame
 // -frames is what the screenshot shows. -crop keeps only the rectangle
@@ -137,7 +144,7 @@ import (
 
 const usage = "usage: kablaam -tone\n" +
 	"       kablaam [-record out.replay | -play in.replay]\n" +
-	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-input] [-tab n]]\n" +
+	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
 	"                    [-break addr]... [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
 // options is what the command line asks for.
@@ -153,6 +160,7 @@ type options struct {
 	crop        image.Rectangle // the part of the window the screenshot keeps; empty keeps it all
 	scale       int             // how many times the screenshot is enlarged
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
+	audioTab    bool            // whether to open its Audio tab instead
 	tabs        int             // how many times to press Tab in the Debugger before the screenshot
 	tone        bool            // play the audio test tone instead of a ROM
 }
@@ -197,6 +205,7 @@ func parseArgs(args []string) (options, error) {
 	})
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
+	fs.BoolVar(&o.audioTab, "audio", false, "open the Debugger's Audio tab, in the bottom tray")
 	fs.BoolVar(&o.tone, "tone", false, "play a 440 Hz test tone through the audio pipeline, with no ROM")
 	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
@@ -230,6 +239,10 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
 		case f.Name == "input" && !o.debugger:
 			err = errors.New("-input needs -debugger: the Input tab is in the Debugger's bottom tray")
+		case f.Name == "audio" && !o.debugger:
+			err = errors.New("-audio needs -debugger: the Audio tab is in the Debugger's bottom tray")
+		case f.Name == "audio" && o.inputTab:
+			err = errors.New("-audio can't go with -input: the bottom tray shows one tab at a time")
 		case f.Name == "tab" && !o.debugger:
 			err = errors.New("-tab needs -debugger: it focuses the Debugger's controls")
 		}
@@ -400,6 +413,7 @@ func run(o options, rom []byte) error {
 		Crop:        o.crop,
 		Scale:       o.scale,
 		InputTab:    o.inputTab,
+		AudioTab:    o.audioTab,
 		Tabs:        o.tabs,
 		Out:         &buf,
 	}
