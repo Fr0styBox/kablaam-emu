@@ -2,6 +2,7 @@ package debugger_test
 
 import (
 	"image"
+	"strings"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
@@ -211,5 +212,23 @@ func TestHoldingAnotherButtonActsOnce(t *testing.T) {
 
 	if d.Grid != want {
 		t.Errorf("Grid = %v after holding [#], want %v, as the press left it", d.Grid, want)
+	}
+}
+
+func TestStepButtonsExplainHolding(t *testing.T) {
+	for _, button := range []string{controlStepInstruction, controlStepScanline, controlStepFrame} {
+		t.Run(button, func(t *testing.T) {
+			console := newConsole(t, loop)
+			var d debugger.Debugger
+			updateDebugger(&d, console, widget.Input{})
+			at := regionCentre(bottomRegion(t, &d, button).Rect)
+
+			updateDebugger(&d, console, widget.Input{Cursor: at})
+
+			got, _ := debugger.CPUTrayExplains(&d)
+			if want := "Hold to repeat."; !strings.HasPrefix(got.Second, want) {
+				t.Errorf("the explain line's second sentence is %q, want it to start %q", got.Second, want)
+			}
+		})
 	}
 }

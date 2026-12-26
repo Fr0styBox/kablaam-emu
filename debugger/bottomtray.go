@@ -479,15 +479,15 @@ var (
 	}
 	explainStepInstruction = widget.Explanation{
 		First:  "Step one instruction, F10: run the next instruction, then pause.",
-		Second: "A pending reset or interrupt runs instead, if there is one.",
+		Second: "Hold to repeat. A pending reset or interrupt runs instead.",
 	}
 	explainStepScanline = widget.Explanation{
 		First:  "Step one Scanline, F11: run until the PPU reaches the next Scanline.",
-		Second: "It pauses a Dot or a few into it.",
+		Second: "Hold to repeat. It pauses a Dot or a few into it.",
 	}
 	explainStepFrame = widget.Explanation{
 		First:  "Step one Frame, F12: run until the next Frame starts.",
-		Second: "It pauses a Dot or a few into it.",
+		Second: "Hold to repeat. It pauses a Dot or a few into it.",
 	}
 	explainFrameField = widget.Explanation{
 		First:  "Run to Frame: the Frame to run to.",
