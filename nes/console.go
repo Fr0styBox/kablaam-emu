@@ -55,6 +55,7 @@ type Console struct {
 
 	cart          cartridge.Mapper
 	oamDMAPending bool // a $4014 write's stall, for Step to add; always false between Steps, so a Save state needn't keep it
+	audioBatch    *[]apu.Outputs
 }
 
 // ppuCart adapts the cartridge's Mapper to the PPU's Cartridge interface.
@@ -204,14 +205,21 @@ func (c *Console) Step() (int, error) {
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
 	// Each pass runs one fetch's stall, and the fetches that stall holds join
 	// the count.
-	dmcFetchCount := c.APU.Advance(cycles)
+	dmcFetchCount := 0
+	for range cycles {
+		dmcFetchCount += c.APU.Advance(1)
+		c.appendOutputsBatch()
+	}
 	for dmcFetchCount > 0 {
 		dmcFetchCount--
 		cycles += dmcStallCycles
 		c.Cycles += uint64(dmcStallCycles)
 
 		c.PPU.Advance(dmcStallCycles * dotsPerCPUCycle)
-		dmcFetchCount += c.APU.Advance(dmcStallCycles)
+		for range dmcStallCycles {
+			dmcFetchCount += c.APU.Advance(1)
+			c.appendOutputsBatch()
+		}
 	}
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
@@ -312,4 +320,14 @@ func (c *Console) RunFrame() error {
 		}
 	}
 	return nil
+}
+
+func (c *Console) CollectAudio(batch *[]apu.Outputs) {
+	c.audioBatch = batch
+}
+
+func (c *Console) appendOutputsBatch() {
+	if c.audioBatch != nil {
+		*c.audioBatch = append(*c.audioBatch, c.APU.Outputs())
+	}
 }
