@@ -75,7 +75,7 @@ func (g *Game) play() nes.Buttons {
 		case replay.Buttons:
 			p.held = press.Buttons
 		case replay.Power:
-			g.Console = nes.New(g.cart)
+			g.powerOn()
 			p.base, p.start = frame, g.Console.PPU.Frame
 		case replay.Reset:
 			g.Console.Reset()

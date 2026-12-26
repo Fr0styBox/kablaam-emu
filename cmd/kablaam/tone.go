@@ -15,7 +15,7 @@ const (
 )
 
 // toneGame is a window with no picture that pushes a Frame of the test tone
-// into the audio pipeline on each 60 Hz tick, as the Frontend will push the
+// into the audio pipeline on each 60 Hz tick, as the Frontend pushes the
 // Core's audio, so that the whole path can be heard.
 type toneGame struct {
 	pipeline *audio.Pipeline

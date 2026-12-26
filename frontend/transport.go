@@ -13,7 +13,6 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
-	"github.com/seanscott00/kablaam-emu/nes"
 )
 
 // playCheck is the last file CheckPlay parsed and what it found, kept so the
@@ -110,7 +109,7 @@ func (g *Game) restart() {
 	for _, pc := range breakpoints {
 		g.debugger.Run.AddBreakpoint(pc)
 	}
-	g.Console = nes.New(g.cart)
+	g.powerOn()
 }
 
 // StartRecording restarts the Console from power-on and records the run, to
