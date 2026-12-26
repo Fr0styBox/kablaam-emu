@@ -23,6 +23,7 @@ Test list rules, the loop, commits, fakes and SingleStepTests: see `docs/agents/
 Windows quirks (CRLF, curl TLS, Defender, shell pitfalls), for every session: see `docs/agents/windows.md`.
 Wrap-up (finishing a Unit after its last Test list item): see `docs/agents/unit-of-work-wrapup.md`.
 Tooling issues (`ready-for-agent`: the agent writes code and tests): see `docs/agents/tooling-issues.md`.
+Subagents (launching several Tooling issues at once, a retro's log readers, or any other agent of your own): see `docs/agents/subagents.md`.
 Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.
 Game acceptance checks (routes, Replays, ROM dumps): see `docs/agents/game-acceptance-checks.md`.
 Starting or closing a milestone (Units of work, the Gate issue, Tooling issues, Gate close): see `docs/agents/milestone-kickoff.md`.
