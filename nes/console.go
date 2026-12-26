@@ -205,27 +205,33 @@ func (c *Console) Step() (int, error) {
 	c.PPU.Advance(cycles * dotsPerCPUCycle)
 	// Each pass runs one fetch's stall, and the fetches that stall holds join
 	// the count.
-	dmcFetchCount := 0
-	for range cycles {
-		dmcFetchCount += c.APU.Advance(1)
-		c.appendOutputsBatch()
-	}
+	dmcFetchCount := c.apuAdvance(cycles)
+
 	for dmcFetchCount > 0 {
 		dmcFetchCount--
 		cycles += dmcStallCycles
 		c.Cycles += uint64(dmcStallCycles)
 
 		c.PPU.Advance(dmcStallCycles * dotsPerCPUCycle)
-		for range dmcStallCycles {
-			dmcFetchCount += c.APU.Advance(1)
-			c.appendOutputsBatch()
-		}
+		dmcFetchCount += c.apuAdvance(dmcStallCycles)
+
 	}
 	if !nmiBefore && c.PPU.NMI() {
 		c.CPU.NMI = true
 	}
 	c.updateIRQLine()
 	return cycles, nil
+}
+
+func (c *Console) apuAdvance(cycles int) int {
+	dmcFetchCount := 0
+	for range cycles {
+		dmcFetchCount += c.APU.Advance(1)
+		if c.audioBatch != nil {
+			*c.audioBatch = append(*c.audioBatch, c.APU.Outputs())
+		}
+	}
+	return dmcFetchCount
 }
 
 // updateIRQLine sets the CPU's IRQ line from what drives it: so far, the
@@ -324,10 +330,4 @@ func (c *Console) RunFrame() error {
 
 func (c *Console) CollectAudio(batch *[]apu.Outputs) {
 	c.audioBatch = batch
-}
-
-func (c *Console) appendOutputsBatch() {
-	if c.audioBatch != nil {
-		*c.audioBatch = append(*c.audioBatch, c.APU.Outputs())
-	}
 }
