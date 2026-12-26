@@ -61,9 +61,11 @@ The four channels (the shared slots; each System says which chip sits on which):
 | ch3 | `#D46BB3` magenta | APU | APU |
 | ch4 | `#7CC46A` green | Cartridge and controllers (outside the console's chips) | Cartridge and joypad |
 
+The unlit LED of the Audio tab (4.8): ch3 unlit `#744665`, ch3 as a lamp's plastic looks with no light behind it.
+
 Rules for channel colours:
 
-- A channel colour says **which chip a value belongs to**. It is never used for state (running, paused), for buttons, or for decoration.
+- A channel colour says **which chip a value belongs to**. It is never used for state (running, paused), for buttons, or for decoration. The one exception, made on purpose, is the LED on each channel's button in the Audio tab (4.8), lit while the channel is heard: its colour still says which chip, and the crossed speaker and the thicker border say it is muted without colour.
 - It appears as a 4 px spine down a tray's left edge, the tick before a panel's name, a lane on the raster ruler, the outline of a highlight in a memory view, and the flash on a value that changed.
 - Text stays silk on bezel or well. Channel colour is never used for body text, so legibility doesn't depend on telling yellow from green. Every coloured mark also has a label or a position that says the same thing (accessible without colour vision).
 
@@ -108,7 +110,7 @@ The 3x case in a maximised window is tight by a few pixels (taskbar height varie
 ### Shape
 
 - Panels are square-cornered sections of a tray, divided by rules. No cards, no shadows.
-- Things you press (buttons, tabs, the slider's thumb) have a 3 px radius and a 1 px rule outline; the pressed or selected one is filled silk with bezel text. The rounding marks "this is a control".
+- Things you press (buttons, tabs, the slider's thumb) have a 3 px radius and a 1 px rule outline; the selected one is filled silk with bezel text. A button that stays pressed in, such as a muted channel's, keeps its fill and size, and its outline thickens inward to 3 px. The rounding marks "this is a control".
 - Focus (keyboard): a 2 px silk outline, offset 2 px. Always visible.
 
 ### Motion
@@ -360,7 +362,7 @@ Fullscreen 1920 x 1080. Side trays full height; the bottom tray sits between the
 │▌   ...               │                                                       │▌ Palette             │
 │▌                     ├───────────────────────────────────────────────────────┤▌ BG ■■■■■■■■■■■■■■■■ │
 │▌ Breakpoints         │ [▶ Run] [‖ Pause]  Step [Instr] [Line] [Frame]        │▌ SPR■■■■■■■■■■■■■■■■ │
-│▌  ● $C7A9  on        │ Run to Frame [ 1300 ] [Go]   Running                  │▌                     │
+│▌  ● $C7A9  on        │ To Frame [ 1300 ] [Go]       Running                  │▌                     │
 │▌  [ Add... ]         │ ║Video memory▌  ║Audio▌  ║Input▌                      │▌ Sprites (OAM)       │
 │▌                     │ ┌──────────────────────┐ ┌───────────┐┌───────────┐   │▌ ▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪   │
 │▌                     │ │ $2000    ┊ $2400     │ │ ▦▦▦▦▦▦▦▦▦ ││ ▦▦▦▦▦▦▦▦▦ │   │▌ ▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪   │
@@ -385,17 +387,29 @@ Reading it:
 
 **Bottom tray tabs not shown above.**
 
-Audio (ch3), when the APU is built: five channel traces drawn as scope traces in magenta over a graticule in the well, one per row, with each channel's register summary on its left. Clicking a channel's name mutes it in the Frontend's mix. The Core still emits it, the way unplugging the audio lead or turning the TV down doesn't change what the console puts out.
+Audio (ch3): a row for each of the APU's channels, with its name, its registers and what they mean, and its trace, drawn as a scope trace in magenta over a graticule in the well. The state message and the picture caption stay in the right-hand column, as on every tab.
 
 ```
-│ ║Video mem▌ ║Audio▌ ║Input▌                                                      │
-│ Pulse 1   $4000 $BF  duty 50%  vol 15  ∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿   │
-│ Pulse 2   $4004 $00  muted          ────────────────────────────────────────────    │
-│ Triangle  $4008 $81  linear 1       /\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\    │
-│ Noise     $400C $30  period 4       ▖▝▘▗▖▝▗▘▖▝▖▗▘▝▖▗▘▖▝▖▗▘▝▖▗▘▖▝▗▘▖▝▖▗▘▝▖▗▘▖▝▖      │
-│ DMC       $4010 $00  idle           ────────────────────────────────────────────    │
-│ Mix  ├─────────●──┤  Rate  44.1 kHz, ±0.3% to stay in sync                         │
+│ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  To Frame [      ] [Go]  ║Video▌ ║Audio▌ ║Input▌│
+│                  Control Period        One Frame, 16.6 ms, ending now   Paused: reached     │
+│ [● ◀) Pulse 1  ] $BF     $0FD          ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐              Frame 30.           │
+│ 440 Hz  duty 1/2  vol 15  length held  ┘ └─┘ └─┘ └─┘ └─┘ └                                  │
+│ [○ ◀x Pulse 2  ] $36     $0A9                                                               │
+│ 658 Hz  duty 1/8  vol 6  length held   __|___|___|___|___|_                                 │
+│ [● ◀) Triangle ] $FF     $0FD                                                               │
+│ 220 Hz  linear 127  length held        /\/\/\/\/\/\/\/\/\/\                                 │
+│ [● ◀) Noise    ] $2A     $8            ▖▝▘▗▖▝▗▘▖▝▖▗▘▝▖▗▘▖▝▖             256 x 240 at 3x     │
+│ mode 0  vol 5  length held                                                                  │
+│ [● ◀) DMC      ] $4F                   ~~~~~~~~~~~~~~~~~~~~             Grid off     [#]    │
+│ level 96  looping  125 bytes left                                                           │
 ```
+
+- **Sizes**: a 16 px line of headings, then five 40 px rows, 4 px apart. The left block is 208 px wide, with 104 px for the name; the traces are 320 px; the right-hand column is 200 px.
+- **Registers**: Control is `$4000`, `$4004`, `$4008`, `$400C` or `$4010`, with bits the hardware ignores as 0. Period is the 11-bit timer period, or noise's period index; the DMC's rate is in its Control. Both flash after a step that changed them. The line under them decodes them, and for a silent channel says why in place of its pitch: `silent: off in $4015`, `length 0`, `linear 0` or `swept out of range`.
+- **Muting**: clicking a channel's name mutes it in the Frontend's mix, and clicking again lets it be heard. The Core still emits it, the way unplugging the audio lead or turning the TV down doesn't change what the console puts out. The name is a button with an LED (`●`), a speaker and the name. Heard, the LED is lit in ch3 magenta. Muted, it goes to ch3 unlit, the speaker is crossed, the button's outline thickens inward, and the trace dims but keeps moving. The change is instant. The LED shows only the mute: a silent channel that isn't muted stays lit.
+- **Traces**: one Frame across, 93 CPU cycles to a pixel, each column drawn from the lowest level to the highest in its cycles, so a pulse one cycle wide still shows. The scale is fixed: 0 to 15, and 0 to 127 for the DMC.
+- **While running**, the pulses and the triangle are held steady, as a scope's trigger does: the wave rises at the first division, so a held note stands still. Noise and the DMC have no one wave to hold, and show the latest Frame.
+- **Otherwise** (paused, stepped, at a breakpoint or an error) every trace's right edge is now, and the heading adds `ending now`. A reset keeps the traces; a new Console clears them.
 
 Input and Replay (ch4), when milestone 7 builds them: each port's controller drawn as its buttons lit when held, the Replay transport, and the record mode.
 
@@ -425,7 +439,7 @@ Same layout. What changes:
 - The value flash plays once for each step, a held step's repeats included; nothing pulses while paused.
 
 ```
-│ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  Run to Frame [ 1300 ] [Go]            │
+│ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  To Frame [ 1300 ] [Go]                │
 │ Paused: breakpoint at $C7A9.                       ║Video mem▌ ║Audio▌ ║Input▌       │
 ```
 
@@ -446,7 +460,7 @@ The Debugger was opened before a ROM was chosen. First, no ROM yet: the trays ar
 Then the ROM is chosen: no flash to black (there is no TV here); the System powers on and halts. The picture is black, because nothing has been drawn. The registers show power-on state, and the disassembly shows the reset vector's target with `▶`.
 
 ```
-│ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  Run to Frame [     ] [Go]             │
+│ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  To Frame [     ] [Go]                 │
 │ Halted at power-on, before the first instruction. PC came from the reset vector     │
 │ at $FFFC.                                          ║Video mem▌ ║Audio▌ ║Input▌       │
 ```
@@ -503,7 +517,7 @@ Each tray's title is a control: clicking it collapses the tray to its 24 px spin
 │▌ Disassembly (fewer  │ ┊   └─────────────────────────────────────────┘       │▌ Registers           │
 │▌ lines)              │ ┊NMI                       256 x 240 at 3x  [#]       │▌ Palette             │
 ├──────────────────────┴───────────────────────────────────────────────────────┴──────────────────────┤
-│ [▶ Run] [‖ Pause]  Step [Instr] [Line] [Frame]   Run to Frame [ 1300 ] [Go]   Running   [⊔ Between] │
+│ [▶ Run] [‖ Pause]  Step [Instr] [Line] [Frame]   To Frame [ 1300 ] [Go]   Running       [⊔ Between] │
 │ ║Video memory▌  ║Audio▌  ║Input▌                                                                    │
 │ (wider views: nametables, pattern tables, and room for the audio traces)                            │
 └─────────────────────────────────────────────────────────────────────────────────────────────────────┘

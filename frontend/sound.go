@@ -4,6 +4,7 @@ package frontend
 // outputs, mixed to one level per CPU cycle and handed to the audio pipeline.
 
 import (
+	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/apu"
 )
@@ -41,15 +42,49 @@ func (m Mutes) Apply(o apu.Outputs) apu.Outputs {
 	return o
 }
 
+// channel is the mute of one of the APU's channels, as the Debugger numbers
+// them.
+func (m *Mutes) channel(ch debugger.AudioChannel) *bool {
+	switch ch {
+	case debugger.ChannelPulse1:
+		return &m.Pulse1
+	case debugger.ChannelPulse2:
+		return &m.Pulse2
+	case debugger.ChannelTriangle:
+		return &m.Triangle
+	case debugger.ChannelNoise:
+		return &m.Noise
+	default:
+		return &m.DMC
+	}
+}
+
+// toggleMute mutes ch, or lets it be heard again, for the Audio tab. It is
+// heard from the next Frame on.
+func (g *Game) toggleMute(ch debugger.AudioChannel) {
+	muted := g.Muted.channel(ch)
+	*muted = !*muted
+	g.showMutes()
+}
+
+// showMutes tells the Audio tab which channels are muted.
+func (g *Game) showMutes() {
+	for ch := range debugger.AudioChannels {
+		g.debugger.Muted[ch] = *g.Muted.channel(ch)
+	}
+}
+
 // PlaySound sends the Console's sound to s from the next Frame on, or nowhere
 // if s is nil. A Game starts silent, with no Speaker, as a Shot keeps it.
 func (g *Game) PlaySound(s Speaker) { g.speaker = s }
 
 // powerOn puts a new Console in the Game, with the cartridge plugged in, and
 // attaches the batch to it: that is wiring, which a new Console starts without.
+// Run control watches the batch for the Audio tab, afresh for each Console.
 func (g *Game) powerOn() {
 	g.Console = nes.New(g.cart)
 	g.Console.CollectAudio(&g.batch)
+	g.debugger.Run.WatchAudio(&g.batch)
 }
 
 // runFrame runs the tick's Frame through run control and plays its sound.

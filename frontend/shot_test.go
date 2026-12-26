@@ -115,6 +115,18 @@ func TestShotOpensTheInputTab(t *testing.T) {
 	}
 }
 
+func TestShotOpensTheAudioTab(t *testing.T) {
+	g, _ := newTrayGame(t, 500, 100)
+	var out bytes.Buffer
+	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, AudioTab: true, Out: &out}
+
+	tickUntilReady(t, s)
+
+	if !g.AudioTabOpen() {
+		t.Error("AudioTabOpen() = false, want true")
+	}
+}
+
 func TestShotPressesTabBeforeItsCapture(t *testing.T) {
 	// Tab moves keyboard focus a control at a time, so the capture can
 	// show the focus outline. Tab is pressed one tick at a time once the

@@ -106,6 +106,7 @@ func NewGame(rom []byte) *Game {
 	g.powerOn()
 	g.romHash, _ = testroms.HeaderlessSHA256(rom) // a ROM that loaded hashes
 	g.debugger.ReplayActions = g.replayActions()
+	g.debugger.ToggleMute = g.toggleMute
 	return g
 }
 
@@ -168,6 +169,7 @@ func (g *Game) Update() error {
 	g.fadeRuler()
 	g.slideTrays()
 	g.debugger.Replay = g.replayStatus()
+	g.showMutes()
 	if g.drawer.showing() {
 		g.debugger.Update(g.Console, trays, g.input())
 	}

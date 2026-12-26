@@ -31,6 +31,7 @@ type Shot struct {
 	Grid        debugger.Grid // the grid over the picture; it shows only with Debugger
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
+	AudioTab    bool          // the same for the Audio tab, in place of the Input tab
 	Tabs        int           // how many times to press Tab, once the trays are open, to show the focus outline
 	// Crop is the part of the screen, in window pixels, the PNG keeps; the
 	// zero Rectangle keeps it all. Scale enlarges what is kept that many
@@ -74,6 +75,9 @@ func (s *Shot) Update() error {
 		s.Game.noPausedOSD = true
 		if s.InputTab {
 			s.Game.debugger.OpenInput()
+		}
+		if s.AudioTab {
+			s.Game.debugger.OpenAudio()
 		}
 		if s.Debugger {
 			s.Game.ToggleDebugger()

@@ -53,9 +53,18 @@ type Debugger struct {
 	// Frontend fills it in; without it they are dim.
 	ReplayActions ReplayActions
 
+	// Muted is the channels the Audio tab shows as muted. The Frontend, which
+	// owns the mutes, sets it each tick.
+	Muted [AudioChannels]bool
+
+	// ToggleMute mutes a channel, or lets it be heard again: what a click on
+	// its name in the Audio tab does. The Frontend fills it in; without it
+	// the names are dim.
+	ToggleMute func(AudioChannel)
+
 	cpu    cpuTray      // the CPU tray
 	ppu    ppuTray      // the PPU tray
-	bottom bottomTray   // the control row and video memory
+	bottom bottomTray   // the control row, and the tabs under it
 	focus  widget.Focus // keyboard focus, across all three trays
 	hold   buttonHold   // the step button the mouse is holding down
 	ruler  rulerView    // the raster ruler, which keeps its image from tick to tick
@@ -64,6 +73,12 @@ type Debugger struct {
 
 // OpenInput opens the bottom tray's Input tab, as a click on it does.
 func (d *Debugger) OpenInput() { d.bottom.tab = tabInput }
+
+// OpenAudio opens the bottom tray's Audio tab, as a click on it does.
+func (d *Debugger) OpenAudio() { d.bottom.tab = tabAudio }
+
+// AudioOpen reports whether the bottom tray's Audio tab is the one open.
+func (d *Debugger) AudioOpen() bool { return d.bottom.tab == tabAudio }
 
 // InputOpen reports whether the bottom tray's Input tab is the one open.
 func (d *Debugger) InputOpen() bool { return d.bottom.tab == tabInput }
@@ -140,6 +155,7 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 	d.cpu.update(console, &d.Run, trays.Left, in, d.bottom.runRegions)
 	d.ppu.update(console, &d.Run, trays.Right, in, d.bottom.videoRegions)
 	d.bottom.replay, d.bottom.actions = d.Replay, d.ReplayActions
+	d.bottom.muted, d.bottom.toggleMute = d.Muted, d.ToggleMute
 	d.bottom.update(console, &d.Run, &d.Grid, trays.Bottom, trays.Scale)
 	order = d.focusOrder()
 	d.bottom.layout.field.focused = d.fieldFocused(order)

@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/nes"
+	"github.com/seanscott00/kablaam-emu/nes/apu"
 	"github.com/seanscott00/kablaam-emu/nes/cpu"
 	"github.com/seanscott00/kablaam-emu/nes/ppu"
 )
@@ -96,6 +97,7 @@ type RunControl struct {
 	breakpoints map[uint16]bool
 	err         error     // the CPU's error that stopped emulation
 	ruler       Ruler     // what the Steps did, for the raster ruler
+	scope       Scope     // the sound the Steps made, for the Audio tab's traces
 	tileGrid    TileGrid  // the scroll each visible Scanline was last drawn with, for the tile grid
 	steps       uint64    // how many steps have started
 	beforeStep  StepStart // the Console as the last step found it
@@ -103,10 +105,11 @@ type RunControl struct {
 }
 
 // StepStart is what the Debugger shows of the Console as a step found it:
-// the CPU, and the PPU's registers. It copies only those, not the whole PPU,
-// whose frame buffer alone is over 100 KiB.
+// the CPU, the APU, and the PPU's registers. It copies only those, not the
+// whole PPU, whose frame buffer alone is over 100 KiB.
 type StepStart struct {
 	CPU cpu.CPU
+	APU apu.APU
 	PPU PPURegisters
 }
 
@@ -129,6 +132,17 @@ func (r *RunControl) Ruler() *Ruler { return &r.ruler }
 // TileGrid returns the tile grid's record of the scroll each visible
 // Scanline was last drawn with.
 func (r *RunControl) TileGrid() *TileGrid { return &r.tileGrid }
+
+// WatchAudio records the sound of everything run control runs from now on,
+// for the Audio tab's traces, and forgets what it had recorded. batch is the
+// one the Console collects into (Console.CollectAudio): run control copies
+// what each run adds to it, so the caller can empty it between runs. Call it
+// again when the Console is replaced, so no trace runs on from the old one.
+func (r *RunControl) WatchAudio(batch *[]apu.Outputs) { r.scope = Scope{batch: batch} }
+
+// AudioCycles returns how many CPU cycles of sound have been recorded since
+// WatchAudio.
+func (r *RunControl) AudioCycles() int { return r.scope.cycles }
 
 // LastStep returns how many steps have started, and the Console as the last
 // of them found it, so the Debugger can show what that step changed.
@@ -321,7 +335,7 @@ func (r *RunControl) step(c *nes.Console, size string, done func() bool) {
 	r.pause(PausedAfterStep)
 	r.stepSize = size
 	r.steps++
-	r.beforeStep = StepStart{CPU: c.CPU, PPU: registersOf(&c.PPU)}
+	r.beforeStep = StepStart{CPU: c.CPU, APU: c.APU, PPU: registersOf(&c.PPU)}
 	r.run(c, done)
 }
 
@@ -334,6 +348,8 @@ func (r *RunControl) step(c *nes.Console, size string, done func() bool) {
 // run, as by loading a Save state, gets it back.
 func (r *RunControl) run(c *nes.Console, done func() bool) bool {
 	c.PPU.Observe(runObserver{&r.ruler, &r.tileGrid, &c.PPU})
+	r.scope.begin()
+	defer r.scope.end() // however the run ends
 	for {
 		r.ruler.before(c)
 		if _, err := c.Step(); err != nil {
