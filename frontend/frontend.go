@@ -53,8 +53,12 @@ type Game struct {
 	TVSounds bool
 
 	// ROMFolder is the folder the ROM browser opens at, and follows the player
-	// from folder to folder. Empty is the folder kablaam was run from.
+	// from folder to folder. Empty is the folder kablaam was run from. UseSettings
+	// sets it, and the settings above, from the last run's.
 	ROMFolder string
+
+	savedFolder string // ROMFolder as UseSettings set it (settings.go)
+	fullscreen  bool   // whether the window was fullscreen on the last tick, since a closed one never is
 
 	tv          tv.TV  // draws the Console view
 	shimmerTick uint64 // the ticks run, which move the Console view's shimmer and snow
@@ -247,6 +251,7 @@ func (g *Game) Update() error {
 	g.updatePrompt(in)
 	g.updatePlate(in)
 	g.updateStrip(in)
+	g.fullscreen = g.window.IsFullscreen()
 	g.updateTVSounds() // after the strip, which can take the power off
 	if g.Console != nil {
 		g.colour()

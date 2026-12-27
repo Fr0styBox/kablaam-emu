@@ -169,6 +169,9 @@ func (b *Browser) Selected() string {
 // Listed reports whether Folder has been read, and could be.
 func (b *Browser) Listed() bool { return b.open && b.listing == nil && b.listErr == nil }
 
+// Failed reports whether Folder couldn't be read.
+func (b *Browser) Failed() bool { return b.open && b.listing == nil && b.listErr != nil }
+
 // Fail says why the ROM just chosen couldn't be powered on. The sheet stays open.
 func (b *Browser) Fail(why string) { b.failure = why }
 

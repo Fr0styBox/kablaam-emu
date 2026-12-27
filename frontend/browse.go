@@ -101,6 +101,7 @@ func (g *Game) updateBrowser(in widget.Input) widget.Input {
 	if g.browser.Listed() && g.browser.Folder() != rombrowser.DriveList {
 		g.ROMFolder = g.browser.Folder()
 	}
+	g.leaveMissingFolder()
 	if chosen {
 		if err := g.ChooseROM(rom.Name, rom.Data); err != nil {
 			_, why := rombrowser.Reason(err)
