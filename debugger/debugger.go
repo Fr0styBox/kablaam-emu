@@ -62,14 +62,15 @@ type Debugger struct {
 	// the names are dim.
 	ToggleMute func(AudioChannel)
 
-	cpu    cpuTray      // the CPU tray
-	ppu    ppuTray      // the PPU tray
-	bottom bottomTray   // the control row, and the tabs under it
-	focus  widget.Focus // keyboard focus, across all three trays
-	trays  Trays        // where the last Update laid the trays out
-	hold   buttonHold   // the step button the mouse is holding down
-	ruler  rulerView    // the raster ruler, which keeps its image from tick to tick
-	grid   gridView     // the grid overlay, which keeps its shader and image from tick to tick
+	cpu     cpuTray      // the CPU tray
+	ppu     ppuTray      // the PPU tray
+	bottom  bottomTray   // the control row, and the tabs under it
+	focus   widget.Focus // keyboard focus, across all three trays
+	trays   Trays        // where the last Update laid the trays out
+	console *nes.Console // the Console the last Update laid them out for, to notice a new one
+	hold    buttonHold   // the step button the mouse is holding down
+	ruler   rulerView    // the raster ruler, which keeps its image from tick to tick
+	grid    gridView     // the grid overlay, which keeps its shader and image from tick to tick
 }
 
 // OpenInput opens the bottom tray's Input tab, as a click on it does.
@@ -135,9 +136,16 @@ func (d *Debugger) DrawPictureOutline(screen *ebiten.Image, picture image.Rectan
 // has focus, and Enter there is Go. When the trays move, as the window is
 // resized, nothing is left focused.
 //
+// When console isn't the last Update's, as when the ROM changes, in is
+// ignored for the tick: the controls it would reach are the old Console's.
+//
 // A step button held down with the mouse repeats its step (see StepHold).
 // One pressed with Enter or Space steps once, however long the key is held.
 func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
+	if console != d.console {
+		in = widget.Input{}
+		d.console = console
+	}
 	if trays != d.trays {
 		d.focus.Clear()
 		d.trays = trays

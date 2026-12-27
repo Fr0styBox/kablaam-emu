@@ -1,6 +1,10 @@
 // Command kablaam plays an NES ROM in a window (ADR 0007).
 //
-//	go run ./cmd/kablaam path/to/game.nes
+//	go run ./cmd/kablaam [path/to/game.nes]
+//
+// With no ROM it opens on an idle TV: channel 3, with nothing but snow, and a
+// prompt saying how to play one. With a ROM and no flags, the TV is black for a
+// moment, as one is when a console is switched on, and then the game starts.
 //
 // It plays the game's sound on the default audio device, and falls silent while
 // the game is paused or stepped. Without a device it plays on in silence. A ROM
@@ -109,7 +113,8 @@
 // open, but not the window's frame, and not PAUSED. It counts Frames, not
 // seconds, so the same command gives the same picture each time, and it runs
 // them as fast as it can rather than at 60 a second. The window opens without
-// taking focus. The flags go before the ROM.
+// taking focus. The flags go before the ROM. With no ROM it saves the idle TV,
+// with the snow Frame -frames would have.
 //
 // -display sets how the Console view looks, for the screenshot only:
 //
@@ -151,6 +156,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -164,15 +170,17 @@ import (
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 )
 
-const usage = "usage: kablaam -tone\n" +
-	"       kablaam [-record out.replay | -play in.replay]\n" +
-	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
+const usage = "usage: kablaam [rom.nes]\n" +
+	"       kablaam -tone\n" +
+	"       kablaam -record out.replay <rom.nes>\n" +
+	"       kablaam -play in.replay <rom.nes>\n" +
+	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
 	"                    [-display settings] [-paused]\n" +
-	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n]] <rom.nes>"
+	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
 // options is what the command line asks for.
 type options struct {
-	rom         string
+	rom         string          // the ROM to play; "" opens on the idle TV
 	record      string          // the Replay file to record the run to, written when the window closes; "" doesn't record
 	play        string          // the Replay file to play back from power-on; "" plays live
 	shot        string          // the PNG to save the screenshot to; "" plays the ROM instead
@@ -251,8 +259,8 @@ func parseArgs(args []string) (options, error) {
 			return options{}, errors.New("-tone plays a test tone with no ROM, and can't go with a ROM, -shot, -record or -play")
 		}
 	} else {
-		if fs.NArg() != 1 {
-			return options{}, errors.New("want exactly one ROM, after any flags")
+		if fs.NArg() > 1 {
+			return options{}, errors.New("want one ROM at most, after any flags")
 		}
 		o.rom = fs.Arg(0)
 	}
@@ -270,6 +278,8 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-record needs a file to write the Replay to")
 		case o.shot == "" && f.Name != "shot" && f.Name != "record" && f.Name != "play" && f.Name != "tone":
 			err = fmt.Errorf("-%s needs -shot", f.Name)
+		case o.rom == "" && slices.Contains([]string{"record", "play", "break", "paused"}, f.Name):
+			err = fmt.Errorf("-%s needs a ROM", f.Name)
 		case f.Name == "grid" && !o.debugger:
 			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
 		case f.Name == "input" && !o.debugger:
@@ -370,10 +380,12 @@ func main() {
 		}
 		return
 	}
-	rom, err := os.ReadFile(o.rom)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	var rom []byte
+	if o.rom != "" {
+		if rom, err = os.ReadFile(o.rom); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 	if err := run(o, rom); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -454,10 +466,28 @@ func openWindow() {
 	}
 }
 
-// run opens the window and plays rom, or takes the screenshot o asks for.
-func run(o options, rom []byte) error {
+// newGame is the Game o asks for, with rom unless o has none. One only to be
+// played powers on as a TV shows it. A Replay counts Frames from the first tick
+// and a screenshot from the first Frame, so those have the power on already.
+func newGame(o options, rom []byte) *frontend.Game {
+	if o.rom == "" {
+		return frontend.NewIdleGame()
+	}
+	name := filepath.Base(o.rom)
+	if o.shot == "" && o.play == "" && o.record == "" {
+		game := frontend.NewIdleGame()
+		game.Launch(name, rom)
+		return game
+	}
 	game := frontend.NewGame(rom)
-	game.SetTitle("kablaam - " + filepath.Base(o.rom))
+	game.SetTitle(frontend.Title(name))
+	return game
+}
+
+// run opens the window and plays rom, or takes the screenshot o asks for. With
+// no ROM in o, both have the idle TV.
+func run(o options, rom []byte) error {
+	game := newGame(o, rom)
 	if o.shot == "" {
 		openWindow()
 		switch {

@@ -1,7 +1,7 @@
 package frontend
 
-// This file is what the TV writes over the picture: PAUSED, like a paused
-// VCR's, where an old TV shows its channel number. The tv package draws it.
+// This file is what the TV writes over the picture: its channel number, and
+// in the same place PAUSED, like a paused VCR's. The tv package draws it.
 
 import "github.com/seanscott00/kablaam-emu/debugger"
 
@@ -10,10 +10,14 @@ const pausedOSDText = "PAUSED"
 
 // osd is the TV's on-screen display's text, or empty for none.
 func (g *Game) osd() string {
-	if g.pausedOSDShows() {
+	switch {
+	case g.pausedOSDShows():
 		return pausedOSDText
+	case g.power.running, g.signal() == signalSnow:
+		return channelOSDText
+	default:
+		return ""
 	}
-	return ""
 }
 
 // pausedOSDShows reports whether PAUSED is over the picture: while run control

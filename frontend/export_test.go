@@ -8,6 +8,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend/tv"
+	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
 // SetWindow swaps the OS window for w, so the external tests can see what the
@@ -82,4 +83,39 @@ func (g *Game) ShimmerTick() uint64 { return g.shimmerTick }
 // is set, out by out, from 0 (shut) to 1 (open), and the default Display.
 func Divide(window image.Point, trays bool, out float64) view {
 	return divide(screenSize(window, trays), out, tv.Default())
+}
+
+// Signal is what the TV is receiving, and its values.
+type Signal = signal
+
+const (
+	SignalGame  = signalGame
+	SignalSnow  = signalSnow
+	SignalBlack = signalBlack
+)
+
+// Signal returns what the TV is receiving.
+func (g *Game) Signal() Signal { return g.signal() }
+
+// PromptShows reports whether Draw draws the idle TV's prompt.
+func (g *Game) PromptShows() bool { return g.promptShows() }
+
+// PlaceIn returns where a plate of a size goes over a picture.
+var PlaceIn = placeIn
+
+// PromptPlate returns the prompt plate's size.
+func PromptPlate() image.Point { return layoutPrompt().size }
+
+// PromptParts returns where the prompt's button and lines are on its plate.
+func PromptParts() map[string]image.Rectangle {
+	l := layoutPrompt()
+	line := func(at image.Point, s string, r widget.Role) image.Rectangle {
+		return image.Rectangle{Max: image.Pt(int(widget.Width(s, r)), int(r.LineHeight()))}.Add(at)
+	}
+	return map[string]image.Rectangle{
+		"the button":   l.button,
+		"the shortcut": line(l.key, promptKey, widget.Label),
+		"the note":     line(l.note, promptNote, widget.Label),
+		"the command":  line(l.command, promptCommand, widget.Value),
+	}
 }

@@ -23,6 +23,8 @@ import (
 // input while the Shot runs, so a key pressed in its window, or the mouse over
 // its panels, can change the picture.
 //
+// A Game with no ROM is captured at once, on the idle TV with Frame's snow.
+//
 // A breakpoint that stops emulation before Frame captures it stopped there
 // instead, as the Debugger shows a breakpoint stop.
 type Shot struct {
@@ -99,7 +101,8 @@ func (s *Shot) Update() error {
 		}
 	}
 	err := s.Game.Update()
-	// The ticks it takes to get here can vary, so the shimmer doesn't count them.
+	// The ticks it takes to get here can vary, so the shimmer and the snow don't
+	// count them.
 	s.Game.shimmerTick = s.Frame
 	return err
 }

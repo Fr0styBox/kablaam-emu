@@ -201,7 +201,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV.
+- The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass. Until the ROM browser (#284) and drag-and-drop (#285) are built, its button is dim and it says to run `kablaam game.nes` instead.
 - Pause, Reset and Power off are disabled (dim) with no ROM. Every action is a button; the shortcut is printed beside it where there is one.
 - The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`frontend/tv/model/build_tv.py`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. `frontend/tv/model/README.md` records how it was made and its licence, CC BY 4.0.
 - **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
@@ -263,7 +263,11 @@ What a real TV on channel 3 does when the console is switched on: the snow cuts 
  t = 320 ms     the System powers on and runs; the game draws whatever it draws first
 ```
 
-Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, and the prompt returns.
+The prompt goes as soon as a ROM is chosen. `kablaam game.nes` starts at the cut to black.
+
+Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, and the prompt returns. In the Debugger view there is no TV, so changing the ROM powers the new one on at once; the first ROM, chosen with the Debugger open, halts at power-on (4.10, #289). Breakpoints and a pause go with the old ROM.
+
+While a Replay is recording, choosing a ROM is refused, since a Replay can't reproduce it. Power off ends the recording and writes its file, as closing the window does; if the file can't be written, the power stays on and the reason is shown, but the recording is over.
 
 With effects at 0 or reduced motion on, the cut and the timing are the same: they are what a TV does, not an effect.
 
