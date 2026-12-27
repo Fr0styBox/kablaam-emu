@@ -90,8 +90,8 @@ Rules for channel colours:
 ### Layout
 
 - **The unit is 8 px**, the NES tile. Tray widths, gaps and panel heights are multiples of it. Padding inside a panel is 8; the gap between panels is 16 with a 1 px rule in the middle.
-- **Side trays are 384 px wide** (48 units): about 38 value characters, enough for a disassembly line with its bytes.
-- **The bottom tray is 280 px tall**: a 32 px control row, then 240 px of content (the four nametables at half size), then 8 px of padding. There is no separate row for the tabs: they sit at the right end of the control row, before the tray's place control.
+- **Side trays are 400 px wide** (50 units), the left one's last 24 px left free for the raster ruler: about 38 value characters, enough for a disassembly line with its bytes.
+- **The bottom tray is 274 px tall**: a 32 px control row, then 240 px of content (the four nametables at half size), then 2 px of padding. There is no separate row for the tabs: they sit at the right end of the control row, before the tray's place control.
 - **The picture takes what's left**: the largest whole-number scale that fits the space between the trays, centred in it, sitting in a well. Spare space is well, never stretched picture.
 - **Alignment**: labels left-aligned; values in fixed mono columns, left-aligned, except counters (right). The picture is centred in its space. Dialog text is left-aligned, never centred, except the one-line prompt on the idle TV.
 - **The explain line**: each tray ends in one fixed line that answers "what is this?" for whatever the mouse is over (`PPUCTRL $2000: PPU control. Bit 7 turns on the NMI at the start of vblank.`). Right-click pins the explanation, marked with a pin, so it stays while the mouse moves off to act on it; right-click elsewhere or Esc unpins. This is the "plain explanation one step away" from ADR 0008: someone can poke around and ask what anything is, with no popups covering the panel, for one line per tray.
@@ -101,9 +101,9 @@ The numbers at 1920x1080:
 
 | Window | Space for the picture | NES picture |
 |---|---|---|
-| Fullscreen 1920x1080 | 1152 x 800 | 3x (768 x 720), 80 px of well spare |
-| Maximised window, about 1920 x 1000 inside | 1152 x 720 | 3x, exactly |
-| Same, if Windows leaves less than 1000 px | 1152 x <720 | 2x (512 x 480), the minimum |
+| Fullscreen 1920x1080 | 1120 x 806 | 3x (768 x 720), 86 px of well spare |
+| Maximised window, about 1920 x 1009 inside | 1120 x 735 | 3x, 15 px spare |
+| Same, if Windows leaves less than 994 px | 1120 x <720 | 2x (512 x 480), the minimum |
 
 The 3x case in a maximised window is tight by a few pixels (taskbar height varies). The 2x floor holds with room to spare; 3x there is a target, not a promise.
 
@@ -554,7 +554,7 @@ Each tray's title is a control: clicking it collapses the tray to its 24 px spin
 
 Below 2x with everything open, the picture goes to 1x and the caption says `Make the window larger for 2x.` above `256 x 240 at 1x` (and offers collapsing a tray, once that is built). It never resizes the window (ADR 0008).
 
-**As built (#281)**, with every tray open, by the window's inside height:
+**As built (#281)**, with every tray open, by the inside height of a window at least 1568 px wide:
 
 | Height | Picture | PPU tray |
 |---|---|---|
@@ -567,7 +567,7 @@ Below 2x with everything open, the picture goes to 1x and the caption says `Make
 - Below 1568 x 514 the trays can't fit, so the whole view is laid out on a larger screen and shrunk evenly to the window. The window itself goes no smaller than 256 x 240.
 - The window opens at 1568 x 994, or as much of that as the screen has room for, so the Debugger opens with the picture at 3x.
 - The bottom tray starts at the picture's left edge and is at least 768 px wide. The raster ruler so stays against the picture, with vblank's band beside the tray. Where that leaves the tray too little width, the picture sits left of the middle.
-- Dragging the window's edge refits the view at once, with no easing. Alt+Enter goes fullscreen and back.
+- Dragging the window's edge refits the view at once, with no easing, and drops keyboard focus. Alt+Enter goes fullscreen and back.
 
 ## 5. Paper test: a Game Boy Debugger view
 

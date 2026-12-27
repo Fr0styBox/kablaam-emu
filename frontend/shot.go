@@ -50,9 +50,6 @@ type Shot struct {
 	screen  *image.RGBA // the screen Draw read once ready; nil before
 }
 
-// shotScale is the picture's scale in a Shot with no Size.
-const shotScale = 3
-
 // Shot is handed to ebiten.RunGame, so it must stay an ebiten.Game.
 var _ ebiten.Game = (*Shot)(nil)
 
@@ -148,7 +145,7 @@ func cropScale(screen *image.RGBA, crop image.Rectangle, scale int) (*image.RGBA
 func (s *Shot) Layout(_, _ int) (int, int) {
 	size := s.Size
 	if size == (image.Point{}) {
-		size = image.Pt(palette.Width, palette.Height).Mul(shotScale)
+		size = image.Pt(palette.Width, palette.Height).Mul(startScale)
 		if s.Debugger {
 			size = image.Pt(startWidth, startHeight)
 		}

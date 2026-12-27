@@ -64,6 +64,8 @@ func TestOpenViewDividesTheWindow(t *testing.T) {
 			4, image.Rect(768, 103, 1792, 1063), image.Rect(768, 1166, 1792, 1440)},
 		{"half the width it needs, shrunk to fit", image.Pt(784, 720), image.Pt(1568, 1440),
 			3, image.Rect(400, 223, 1168, 943), image.Rect(400, 1166, 1168, 1440)},
+		{"a width that doesn't divide evenly", image.Pt(287, 720), image.Pt(1568, 3934),
+			3, image.Rect(400, 1470, 1168, 2190), image.Rect(400, 3660, 1168, 3934)},
 		{"half the height it needs, shrunk to fit", image.Pt(1000, 257), image.Pt(2000, 514),
 			1, image.Rect(832, 0, 1088, 240), image.Rect(832, 240, 1600, 514)},
 	}

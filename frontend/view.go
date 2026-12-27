@@ -29,8 +29,9 @@ var (
 // The window's size as it opens, on a screen with room for it: the trays all
 // fit, with the picture between them at 3x.
 const (
-	startWidth  = debugger.SideTrayWidth + palette.Width*3 + debugger.SideTrayWidth
-	startHeight = palette.Height*3 + debugger.BottomTrayHeight
+	startScale  = 3
+	startWidth  = debugger.SideTrayWidth + palette.Width*startScale + debugger.SideTrayWidth
+	startHeight = palette.Height*startScale + debugger.BottomTrayHeight
 )
 
 // view is where everything goes on the screen this tick.
@@ -51,10 +52,19 @@ func screenSize(window image.Point, trays bool) image.Point {
 	}
 	// Ebitengine can report a minimised window as empty, and won't take an
 	// empty screen.
-	w, h := float64(max(window.X, 1)), float64(max(window.Y, 1))
-	up := max(1, float64(least.X)/w, float64(least.Y)/h)
-	return image.Pt(int(math.Ceil(w*up)), int(math.Ceil(h*up)))
+	w, h := max(window.X, 1), max(window.Y, 1)
+	switch {
+	case w >= least.X && h >= least.Y:
+		return image.Pt(w, h)
+	case least.X*h >= least.Y*w: // the width is the shorter of what it needs
+		return image.Pt(least.X, ceilDiv(least.X*h, w))
+	default:
+		return image.Pt(ceilDiv(least.Y*w, h), least.Y)
+	}
 }
+
+// ceilDiv is a/b rounded up, for positive a and b.
+func ceilDiv(a, b int) int { return (a + b - 1) / b }
 
 // divide lays out a window of size window on a screen of size screen, from
 // screenSize, with the trays out by out, from 0 (shut) to 1 (open).

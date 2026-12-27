@@ -292,8 +292,8 @@ func parseAddr(s string) (uint16, error) {
 	return uint16(pc), nil
 }
 
-// maxShotSize is the widest and highest -size goes: past a 4K screen, and
-// within what a graphics card can draw on.
+// maxShotSize is the widest and highest -size goes, a little past a 4K
+// screen, so that a slip of the keyboard doesn't ask for a vast picture.
 const maxShotSize = 4096
 
 // parseSize reads a window size written WxH, from the smallest the window can

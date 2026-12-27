@@ -127,8 +127,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // Last it colours the picture, so a step made from the panels shows at once,
 // part of a Frame and all.
 //
-// The slide goes first so that it only moves once Layout has seen which way
-// the trays are heading, and made the screen big enough for them.
+// In a window too small for the trays, the slide waits for a Layout to make
+// the screen large enough for them: catching up, several Updates can follow
+// one Layout.
 //
 // Update keeps no clock of its own: catching up is Ebitengine calling it
 // several times before one Draw (see the package doc), and each call runs
@@ -142,7 +143,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error is shown.
 func (g *Game) Update() error {
 	g.fadeRuler()
-	g.drawer.step()
+	if g.screen == screenSize(g.size, g.traysInView()) {
+		g.drawer.step()
+	}
 	g.debugger.Run.NextTick()
 	if g.Console != nil {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
@@ -307,12 +310,16 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.debugger.Draw(screen)
 }
 
+// traysInView reports whether the screen needs room for the trays: any of them
+// is out, or about to be.
+func (g *Game) traysInView() bool { return g.drawer.open || g.drawer.showing() }
+
 // Layout takes the window's size, whatever the player has made it, and returns
 // the screen's: the same, so nothing is scaled, unless the window is too small
 // for the view. Then the screen is as large as the view needs, and Ebitengine
 // shrinks it to fit.
 func (g *Game) Layout(width, height int) (int, int) {
 	g.size = image.Pt(width, height)
-	g.screen = screenSize(g.size, g.drawer.open || g.drawer.showing())
+	g.screen = screenSize(g.size, g.traysInView())
 	return g.screen.X, g.screen.Y
 }

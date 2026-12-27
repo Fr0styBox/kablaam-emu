@@ -105,21 +105,43 @@ func TestCPUTrayFitsTheShortestWindow(t *testing.T) {
 
 func TestCaptionAt1xSaysHowToGet2x(t *testing.T) {
 	tests := []struct {
-		scale int
-		want  string
+		name    string
+		console *nes.Console
+		scale   int
+		want    string
 	}{
-		{1, "Make the window larger for 2x."},
-		{2, ""},
-		{3, ""},
+		{"1x", newConsole(t, nil), 1, "Make the window larger for 2x."},
+		{"1x with no ROM", nil, 1, "Make the window larger for 2x."},
+		{"2x", newConsole(t, nil), 2, ""},
+		{"3x", newConsole(t, nil), 3, ""},
 	}
 	for _, tt := range tests {
-		for _, console := range []*nes.Console{newConsole(t, nil), nil} {
+		t.Run(tt.name, func(t *testing.T) {
 			var d debugger.Debugger
-			d.Update(console, traysInHeight(514, tt.scale), widget.Input{})
+			d.Update(tt.console, traysInHeight(514, tt.scale), widget.Input{})
 			if got := strings.Join(debugger.CaptionHint(&d), " "); got != tt.want {
-				t.Errorf("at %dx: hint = %q, want %q", tt.scale, got, tt.want)
+				t.Errorf("hint = %q, want %q", got, tt.want)
 			}
-		}
+		})
+	}
+}
+
+func TestResizingDropsKeyboardFocus(t *testing.T) {
+	// Focus finds its control by where it was. A resize moves them all, so
+	// kept focus would land on another, and Enter would press that.
+	console := newConsole(t, nil)
+	var d debugger.Debugger
+	d.Update(console, traysInHeight(994, 3), widget.Input{})
+	step := bottomRegion(t, &d, controlStepScanline).Rect
+	d.Update(console, traysInHeight(994, 3), widget.Input{Cursor: step.Min, Click: true})
+	d.Update(console, traysInHeight(994, 3), widget.Input{})
+	if r, ok := debugger.Focused(&d); !ok || r.Rect != step {
+		t.Fatalf("focus = %v, %t, want the step button clicked, %v", r.Rect, ok, step)
+	}
+
+	d.Update(console, traysInHeight(800, 2), widget.Input{})
+	if r, ok := debugger.Focused(&d); ok {
+		t.Errorf("after the resize %q has focus, want nothing focused", r.Explain.First)
 	}
 }
 

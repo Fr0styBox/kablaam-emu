@@ -200,6 +200,25 @@ func TestASmallWindowEnlargesItsScreenBeforeTheTraysMove(t *testing.T) {
 	}
 }
 
+func TestTheSlideWaitsForASmallWindowsScreen(t *testing.T) {
+	// Catching up, Ebitengine runs several ticks after one Layout. The trays
+	// can't start out until a Layout has made the screen large enough.
+	g, _ := newTrayGame(t)
+	window := image.Pt(784, 720)
+	tickAt(t, g, window, 1)
+	shut := g.View()
+
+	g.ToggleDebugger()
+	tick(t, g, 4)
+	if got := g.View(); got != shut {
+		t.Errorf("4 ticks on with no Layout: View() = %+v, want it as shut, %+v", got, shut)
+	}
+	tickAt(t, g, window, traySlideTicks)
+	if got := sideTrayOut(g); got != 400 {
+		t.Errorf("%d ticks after a Layout the right tray is %d pixels out, want 400", traySlideTicks, got)
+	}
+}
+
 func TestAltEnterTogglesFullscreen(t *testing.T) {
 	tests := []struct {
 		name          string

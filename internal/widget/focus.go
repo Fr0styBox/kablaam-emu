@@ -84,6 +84,11 @@ func (f *Focus) move(n int, back bool) {
 	f.set, f.visible = true, true
 }
 
+// Clear focuses nothing. Call it when the controls all move at once, as they
+// do when the window is resized: the focused one can't be found again by where
+// it was, and focus would fall to another.
+func (f *Focus) Clear() { f.set, f.visible = false, false }
+
 // Focused returns the focused region among regions, if any.
 func (f *Focus) Focused(regions Regions) (Region, bool) {
 	cs := controls(regions)
