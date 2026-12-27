@@ -28,6 +28,14 @@ func TestPromptIsCentredAndFitsTheGlass(t *testing.T) {
 	}
 }
 
+func TestPromptOffersDroppingAboveTheButton(t *testing.T) {
+	parts := frontend.PromptParts()
+	lead, button := parts["the way in"], parts["the button"]
+	if lead.Empty() || lead.Max.Y > button.Min.Y || lead.Min.X != button.Min.X {
+		t.Errorf("the line about dropping is at %v, want it above the button, %v, and in line with it", lead, button)
+	}
+}
+
 func TestPromptPlateHoldsItsLines(t *testing.T) {
 	size := frontend.PromptPlate()
 	plate := image.Rectangle{Max: size}

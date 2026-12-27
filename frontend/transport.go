@@ -104,6 +104,7 @@ func (g *Game) loadReplay(file string) (*replay.Replay, error) {
 // restart powers the Console on again, with a run control that runs: a
 // Replay counts Frames from power-on. Breakpoints stay.
 func (g *Game) restart() {
+	g.stopDrop()
 	breakpoints := g.debugger.Run.Breakpoints()
 	g.debugger.Run = debugger.RunControl{}
 	for _, pc := range breakpoints {
@@ -146,6 +147,9 @@ func (g *Game) StopRecording() error {
 	}
 	file := g.recordFile
 	g.playCheck.ok = false
+	if g.refused.recording {
+		g.refused = refusal{} // no longer true
+	}
 	err = writeReplay(file, r)
 	g.report(err, "Saved "+file)
 	return err
