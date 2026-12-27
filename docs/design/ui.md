@@ -209,7 +209,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The prompt sits on a raised plate with a tray's face: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass. Until drag-and-drop (#285) is built, it has only the button and its shortcut.
+- The prompt sits on a raised plate with a tray's face: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass.
 - Pause, Reset and Power off are disabled (dim) with no ROM (4.5 has the strip). Every action is a button; the shortcut is printed beside it where there is one.
 - The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`frontend/tv/model/build_tv.py`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. `frontend/tv/model/README.md` records how it was made and its licence, CC BY 4.0.
 - **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
@@ -249,19 +249,14 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 - **Gamepad**: the D-pad moves, A chooses, B goes back to the last folder, or closes. Every choice in the browser can be made without a mouse or a keyboard; the filter is the exception. The footer names the controls of whichever was used last.
 - **Folders are read in the background**, so a slow drive never stalls the window. After 200 ms the list says it is reading, and the way up works meanwhile.
 
-**Drag-and-drop.** While a file is dragged over the window, the TV's screen shows a drop target: the snow dims and a 2 px silk dashed outline is inset in the screen, with "Drop to power on". Over the Debugger view, the same outline sits in the picture's well.
+**Drag-and-drop.** A ROM dropped anywhere on the window powers on, in the Console view (4.4) and in the Debugger view. There is no drop target while a file is dragged over: Ebitengine 2.10 says nothing until the file lands (on Windows it takes only `WM_DROPFILES`), so the window can't know one is there.
 
-```
-            │  ╭────────────────────────────────────────────────────────────╮  │
-            │  │  ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐   │  │
-            │  │                                                            │  │
-            │  │  │                   Drop to power on                  │   │  │
-            │  │                   Super Mario Bros. (World).nes            │  │
-            │  │  └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘   │  │
-            │  ╰────────────────────────────────────────────────────────────╯  │
-```
-
-Ebitengine only reports a dropped file once it lands, so the drop target can't know in advance whether the file will run. Dropping a file that can't run changes nothing and says why in the plate (4.11's pattern), with the same reason the browser gives: `That file isn't an NES ROM: it has no iNES header. Nothing was loaded.` or `This ROM uses mapper 4 (MMC3), which isn't supported yet. Nothing was loaded.`
+- Dropping a file that can't run changes nothing: a game that was running plays on. The plate (4.11) says why, at the top of the picture in either view, with the browser's reasons in its own words.
+- It stays until it is closed, with its button or Esc, or until something replaces it: another drop, the ROM browser, power off. On the idle TV it takes the prompt's place.
+- One ROM at a time: two files, or a folder, are refused.
+- While a Replay is recording a drop is refused, as any change of ROM is (4.4), and the plate says that F7 stops the recording.
+- A drop shuts the ROM browser, which would hide what came of it.
+- The file is read in the background, as the browser reads one. A ROM chosen meanwhile wins.
 
 ### 4.4 Flash to black and power-on
 
@@ -530,6 +525,8 @@ In the Debugger view, the message replaces the state message in the control row,
 │▌only. [ Reset ] [ Choose a ROM ]                   ║Video mem▌ ║Audio▌ ║Input▌       │
 ```
 
+Choose a ROM opens the ROM browser over the Debugger.
+
 In the Console view, the picture holds its last Frame, and the plate sits at the top of the TV's screen, with a button into the Debugger, since that is where the reason can be seen.
 
 ```
@@ -540,9 +537,11 @@ In the Console view, the picture holds its last Frame, and the plate sits at the
             │  │ └──────────────────────────────────────────────────────┘ │  │
 ```
 
-Other errors, same pattern:
+A button that can't act is dim, and a line under the text says why: a Replay is recording, or playing. The plate's buttons take the mouse; from the keyboard, the control strip has the same three.
 
-- `This ROM uses mapper 4 (MMC3), which isn't supported yet. Nothing was loaded.` with `[ Choose a ROM ]`.
+Other errors, same pattern, on the same plate in both views. Each has `[ Choose a ROM ]`, and after a drop `[ Close ]` too, since what was there before still is. A ROM named on the command line that can't run leaves the TV black behind the plate.
+
+- `This ROM uses mapper 4 (MMC3), which isn't supported yet. Nothing was loaded.`
 - `That file isn't an NES ROM: it has no iNES header. Nothing was loaded.`
 - `Couldn't read Super Mario Bros. (World).nes: access is denied.`
 
