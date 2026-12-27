@@ -370,8 +370,9 @@ func TestDisplayPopupButtonsChangeTheirSettings(t *testing.T) {
 			if p.g.Display != tt.want {
 				t.Errorf("Display = %+v, want %+v", p.g.Display, tt.want)
 			}
-			if tick := tt.want.ReduceMotion || tt.button != "Reduce motion"; p.setting(tt.button).On != tick {
-				t.Errorf("On = %t after the press, want %t", !tick, tick)
+			on := tt.button != "Reduce motion" || tt.want.ReduceMotion
+			if got := p.setting(tt.button).On; got != on {
+				t.Errorf("On = %t after the press, want %t", got, on)
 			}
 		})
 	}
@@ -505,6 +506,24 @@ func TestDisplayPopupTakesTheKeyboard(t *testing.T) {
 	p.do(widget.Input{Escape: true})
 	if got := g.StripFocus(); got != "" {
 		t.Errorf("StripFocus() after a second Esc = %q, want none", got)
+	}
+}
+
+func TestDisplayPopupOpenedAgainByKeysHasFocus(t *testing.T) {
+	// The mouse moved while it was open, which leaves the strip's focus alone.
+	g, w := newTrayGame(t)
+	p := displayPopupPlayer{newStripPlayer(t, g, w)}
+	back, enter := widget.Input{Tab: true, Shift: true}, widget.Input{Enter: true}
+	p.do(back)
+	p.do(back)
+	p.do(enter)
+	p.still(displayPopupFadeTicks)
+	p.move(overTV.Add(image.Pt(9, 9)))
+	p.do(widget.Input{Escape: true})
+	p.do(enter)
+	p.still(displayPopupFadeTicks)
+	if got := g.DisplayPopupFocus(); got != "Close" {
+		t.Errorf("DisplayPopupFocus() = %q, want its first control, Close", got)
 	}
 }
 

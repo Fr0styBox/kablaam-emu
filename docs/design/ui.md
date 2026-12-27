@@ -131,6 +131,7 @@ Every motion answers something the user did, except the channel-3 snow and the s
 | Case opens (Console to Debugger, 4.7) | 400 ms total | staged | 100 ms crossfade |
 | Value changed after a step | flash in its channel colour, fades over 600 ms | ease-out | stays marked until the next step |
 | Console control strip shows / hides | 120 ms fade; hides 2.5 s after the mouse stops | linear | instant |
+| Display settings open / shut (4.6) | 120 ms fade | linear | instant |
 | Channel 3 snow | continuous | n/a | a still frame of snow |
 | ROM browser rises / drops away (4.3) | 300 ms / 120 ms | smoothstep | instant |
 | Shimmer (4.6) | a faint band rolls down the picture every 7 s | soft edges | off |

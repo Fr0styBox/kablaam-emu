@@ -40,7 +40,7 @@ func (g *Game) toggleDisplayPopup() {
 		return
 	}
 	*p = displayPopup{open: true, fade: p.fade, cursor: g.strip.cursor, canvas: p.canvas}
-	if g.strip.byKeys && g.strip.focus.Visible() {
+	if g.strip.held == (widget.Press{}) { // the mouse would be holding the button
 		p.focus.Handle(g.layoutDisplayPopup().regions(), widget.Input{Tab: true})
 		p.byKeys = true
 	}

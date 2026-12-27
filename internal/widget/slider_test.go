@@ -132,6 +132,14 @@ func TestSliderMovesOnTheArrowKeysWhenFocused(t *testing.T) {
 	p.check(t, "still held as focus moves on", 45, 30)
 }
 
+func TestSliderIgnoresTheArrowKeysWhileDragged(t *testing.T) {
+	p := newSliderPlayer()
+	p.focus = p.sliders[1].Rect
+	p.click(156, 12)
+	p.do(widget.Input{Cursor: image.Pt(156, 12), Held: true, Right: true})
+	p.check(t, "with Right and a thumb held", 50, 20)
+}
+
 func TestSliderArrowKeysStopAtItsEnds(t *testing.T) {
 	p := newSliderPlayer()
 	p.focus = p.sliders[0].Rect

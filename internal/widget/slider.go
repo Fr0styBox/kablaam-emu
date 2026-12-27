@@ -71,10 +71,11 @@ type Sliding struct {
 //
 // A click on a thumb takes hold of it, and one beside it brings it there first.
 // It then follows the mouse, off the slider too, until the button is let go. Left
-// and Right move the focused slider a step, and repeat while they are held.
+// and Right move the focused slider a step, and repeat while they are held, but
+// not while the mouse holds a thumb.
 func (h *Sliding) Handle(sliders []Slider, focus image.Rectangle, in Input) (i, value int, ok bool) {
-	if i, value, ok = h.dragged(sliders, in); ok {
-		return i, value, true
+	if i, value, ok = h.dragged(sliders, in); ok || !h.drag.Empty() {
+		return i, value, ok
 	}
 	return h.keyed(sliders, focus, in)
 }
