@@ -74,13 +74,13 @@ func TestIdleTVShowsChannel3AndThePrompt(t *testing.T) {
 func TestDebuggerOpensWithNoROM(t *testing.T) {
 	g, _ := newIdleGame()
 	g.ToggleDebugger()
-	tick(t, g, traySlideTicks+rulerFadeTicks)
+	tick(t, g, caseOpenTicks+rulerFadeTicks)
 
 	if got := sideTrayOut(g); got != 400 {
 		t.Errorf("the right tray is %d pixels out, want 400", got)
 	}
-	if g.PromptShows() {
-		t.Error("PromptShows() = true in the Debugger view, want it only on the TV")
+	if !g.PromptShows() {
+		t.Error("PromptShows() = false, want the prompt in the picture's empty well")
 	}
 }
 
@@ -205,7 +205,7 @@ func TestChoosingAROMInTheDebuggerPowersOnAtOnce(t *testing.T) {
 	// There is no TV to cut to black.
 	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
-	tick(t, g, traySlideTicks)
+	tick(t, g, caseOpenTicks)
 	old := g.Console
 
 	choose(t, g, "next.nes", nromFile(loopForever))

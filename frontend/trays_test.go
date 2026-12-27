@@ -10,7 +10,8 @@ import (
 )
 
 // The Debugger's trays are opened and shut by F1 over 18 ticks (0.3 s at
-// 60 Hz). view_test.go checks where they go.
+// 60 Hz), the last 18 of the case opening's 24 (caseopens_test.go).
+// view_test.go checks where they go.
 const (
 	startWidth, startHeight = 1568, 994 // the window's size as it opens
 	traySlideTicks          = 18
@@ -78,13 +79,17 @@ func TestTraysSlideOpenOverEighteenTicks(t *testing.T) {
 	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
 
+	tick(t, g, caseTraysStartTick)
+	if got := sideTrayOut(g); got != 0 {
+		t.Errorf("after %d ticks the right tray is %d pixels out, want 0: the TV lifts first", caseTraysStartTick, got)
+	}
 	tick(t, g, traySlideTicks-1)
 	if got := sideTrayOut(g); got >= 400 {
-		t.Errorf("after %d ticks the right tray is %d pixels out, want less than 400: still opening", traySlideTicks-1, got)
+		t.Errorf("%d ticks on the right tray is %d pixels out, want less than 400: still opening", traySlideTicks-1, got)
 	}
 	tick(t, g, 1)
 	if got := sideTrayOut(g); got != 400 {
-		t.Errorf("after %d ticks the right tray is %d pixels out, want 400", traySlideTicks, got)
+		t.Errorf("%d ticks on the right tray is %d pixels out, want 400", traySlideTicks, got)
 	}
 	tick(t, g, 5)
 	if got := sideTrayOut(g); got != 400 {
@@ -95,6 +100,7 @@ func TestTraysSlideOpenOverEighteenTicks(t *testing.T) {
 func TestTraysEaseInAndOut(t *testing.T) {
 	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
+	tick(t, g, caseTraysStartTick)
 
 	// A linear slide moves each side tray 400/18, about 22 pixels, a tick.
 	// An S-curve starts slower than that...
@@ -118,18 +124,18 @@ func TestTraysReverseMidSlide(t *testing.T) {
 	// Shutting the trays partway open slides them back from where they are.
 	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
-	tick(t, g, 9)
+	tick(t, g, 15)
 	g.ToggleDebugger()
 	tick(t, g, 3)
 
 	want, _ := newTrayGame(t)
 	want.ToggleDebugger()
-	tick(t, want, 6)
+	tick(t, want, 12)
 	if g.View() != want.View() {
-		t.Errorf("9 ticks open then 3 shut: View() = %+v, want %+v, as after 6 ticks open", g.View(), want.View())
+		t.Errorf("15 ticks open then 3 shut: View() = %+v, want %+v, as after 12 ticks open", g.View(), want.View())
 	}
 
-	tick(t, g, 6)
+	tick(t, g, 12)
 	if got := sideTrayOut(g); got != 0 {
 		t.Errorf("once shut the right tray is %d pixels out, want 0", got)
 	}
@@ -149,7 +155,7 @@ func TestTheScreenIsTheWindowsSizeThroughout(t *testing.T) {
 	check("shut")
 	for range 2 { // open, then shut
 		g.ToggleDebugger()
-		for range traySlideTicks {
+		for range caseOpenTicks {
 			check("sliding")
 			tick(t, g, 1)
 		}
@@ -160,7 +166,7 @@ func TestTheScreenIsTheWindowsSizeThroughout(t *testing.T) {
 func TestResizingRefitsAtOnce(t *testing.T) {
 	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
-	tickAt(t, g, image.Pt(startWidth, startHeight), traySlideTicks)
+	tickAt(t, g, image.Pt(startWidth, startHeight), caseOpenTicks)
 	if got := g.View().Trays.Scale; got != 3 {
 		t.Fatalf("Trays.Scale = %d, want 3 in the window it starts at", got)
 	}
@@ -175,7 +181,9 @@ func TestResizingRefitsAtOnce(t *testing.T) {
 func TestASmallWindowEnlargesItsScreenBeforeTheTraysMove(t *testing.T) {
 	// The trays need 1568 pixels across. The screen grows to that when the
 	// trays start out, and holds until they are in, so the picture never
-	// jumps partway.
+	// jumps partway. While the TV lifts there are none, and the screen is the
+	// window's size: drawn on a larger one and shrunk, its scanlines would be
+	// too fine.
 	g, _ := newTrayGame(t)
 	window := image.Pt(784, 720)
 	tickAt(t, g, window, 1)
@@ -184,29 +192,33 @@ func TestASmallWindowEnlargesItsScreenBeforeTheTraysMove(t *testing.T) {
 	}
 
 	g.ToggleDebugger()
-	for i := range traySlideTicks {
+	check := func(when string, want image.Point) {
+		t.Helper()
 		tickAt(t, g, window, 1)
-		if got, want := g.View().Screen, image.Pt(1568, 1440); got != want {
-			t.Fatalf("opening, tick %d: Screen = %v, want %v", i+1, got, want)
+		if got := g.View().Screen; got != want {
+			t.Fatalf("%s: Screen = %v, want %v", when, got, want)
 		}
 	}
+	large := image.Pt(1568, 1440)
+	for range caseTraysStartTick {
+		check("the TV lifting", window)
+	}
+	for range traySlideTicks {
+		check("the trays coming out", large)
+	}
 	g.ToggleDebugger()
-	tickAt(t, g, window, traySlideTicks)
+	for range traySlideTicks {
+		check("the trays going in", large)
+	}
 	// The screen is still the large one, but the picture is where it was.
 	if got, want := g.View().Picture, image.Rect(229, 276, 1237, 1038); got != want {
-		t.Errorf("just shut: Picture = %v, want %v", got, want)
+		t.Errorf("the trays just in: Picture = %v, want %v", got, want)
 	}
-	// Drawn on that screen and shrunk, the Console view would show scanlines
-	// too fine for the window, so it waits for its own.
-	if g.ConsoleShows() {
-		t.Error("just shut: ConsoleShows() = true, want false until the screen is the window's size")
+	for range caseTraysStartTick {
+		check("the TV settling back", window)
 	}
-	tickAt(t, g, window, 1)
 	if !g.ConsoleShows() {
 		t.Error("shut again: ConsoleShows() = false, want true")
-	}
-	if got := g.View().Screen; got != window {
-		t.Errorf("shut again: Screen = %v, want the window's %v", got, window)
 	}
 }
 
@@ -219,9 +231,9 @@ func TestTheSlideWaitsForASmallWindowsScreen(t *testing.T) {
 	shut := g.View()
 
 	g.ToggleDebugger()
-	tick(t, g, 4)
+	tick(t, g, caseTraysStartTick+4)
 	if got := g.View(); got != shut {
-		t.Errorf("4 ticks on with no Layout: View() = %+v, want it as shut, %+v", got, shut)
+		t.Errorf("4 ticks past their start with no Layout: View() = %+v, want it as shut, %+v", got, shut)
 	}
 	tickAt(t, g, window, traySlideTicks)
 	if got := sideTrayOut(g); got != 400 {

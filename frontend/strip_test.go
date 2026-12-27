@@ -165,9 +165,9 @@ func TestStripIsOnlyInTheConsoleView(t *testing.T) {
 	p.move(overTV)
 	p.checkAlpha("moving in the Debugger view", 0)
 
-	p.still(traySlideTicks)
+	p.still(caseOpenTicks)
 	g.ToggleDebugger()
-	p.still(traySlideTicks + 5)
+	p.still(caseOpenTicks + 5)
 	p.checkAlpha("back at the TV, the mouse still", 0)
 }
 
@@ -395,7 +395,7 @@ func TestStripOpensTheDebugger(t *testing.T) {
 	g, w := newTrayGame(t)
 	p := newStripPlayer(t, g, w)
 	p.click("Debugger")
-	p.still(traySlideTicks)
+	p.still(caseOpenTicks)
 
 	if got := sideTrayOut(g); got != 400 {
 		t.Errorf("the right tray is %d pixels out, want 400", got)

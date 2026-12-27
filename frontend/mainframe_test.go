@@ -173,7 +173,7 @@ func TestShotStopsTheSlidePartWay(t *testing.T) {
 	g, _ := newTrayGame(t)
 	var out bytes.Buffer
 	const frame = 25 // the trays would be open by then, so they wait for it
-	s := &frontend.Shot{Game: g, Frame: frame, Debugger: true, Slide: traySlideTicks / 2, Out: &out}
+	s := &frontend.Shot{Game: g, Frame: frame, Debugger: true, Slide: caseTraysStartTick + traySlideTicks/2, Out: &out}
 
 	tickUntilReady(t, s)
 	for range 2 { // and it stays there until it is drawn

@@ -335,7 +335,7 @@ func TestAudioTabWithoutAROM(t *testing.T) {
 	if rows := debugger.AudioTabRows(&d); len(rows) != 0 {
 		t.Errorf("%d rows with no ROM, want none", len(rows))
 	}
-	if got := debugger.BottomTrayMessage(&d); !slices.Equal(got, []string{"No ROM loaded."}) {
+	if got := debugger.BottomTrayMessage(&d); !slices.Equal(got, []string{"No ROM yet."}) {
 		t.Errorf("the message is %q, want it to say no ROM is loaded", got)
 	}
 }

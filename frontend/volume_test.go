@@ -239,7 +239,7 @@ func TestVolumeKeysWorkInTheDebugger(t *testing.T) {
 		t.Errorf("the title at the TV = %q, want it as it was", p.w.title)
 	}
 	p.g.ToggleDebugger()
-	p.still(traySlideTicks + volumeOSDTicks)
+	p.still(caseOpenTicks + volumeOSDTicks)
 
 	p.volumeKey(ebiten.KeyMinus)
 	checkVolume(t, p.g, s, 60)

@@ -55,6 +55,7 @@ const (
 	PausedAtFrame                    // the Frame RunToFrame ran to has started
 	PausedAfterReset                 // Reset reset the Console
 	PausedAtReplayEnd                // the Replay being played finished
+	PausedAtPowerOn                  // HaltAtPowerOn held it before its first instruction
 )
 
 // String names r, as the constant does.
@@ -72,6 +73,8 @@ func (r Reason) String() string {
 		return "PausedAfterReset"
 	case PausedAtReplayEnd:
 		return "PausedAtReplayEnd"
+	case PausedAtPowerOn:
+		return "PausedAtPowerOn"
 	default:
 		return fmt.Sprintf("Reason(%d)", int(r))
 	}
@@ -258,6 +261,10 @@ func (r *RunControl) Reset(c *nes.Console) {
 	r.pause(PausedAfterReset)
 }
 
+// HaltAtPowerOn pauses before a Console just powered on has run an instruction,
+// so that all of the game can be watched. Call it before the first RunFrame.
+func (r *RunControl) HaltAtPowerOn() { r.pause(PausedAtPowerOn) }
+
 // Status is the control row's state message (docs/design/ui.md, 4.8, 4.9
 // and 4.11): running, as a bare state the way 4.8 writes it, or paused and
 // why, or stopped and why, each in a sentence.
@@ -285,6 +292,8 @@ func (r *RunControl) Status(c *nes.Console) string {
 		return "Paused: the Replay finished."
 	case PausedAfterReset:
 		return fmt.Sprintf("Paused after a reset. PC came from the reset vector at $%04X.", resetVector)
+	case PausedAtPowerOn:
+		return fmt.Sprintf("Halted at power-on, before the first instruction. PC came from the reset vector at $%04X.", resetVector)
 	default:
 		return "Paused by you."
 	}

@@ -83,7 +83,7 @@ func TestWaysToOpenTheBrowser(t *testing.T) {
 	inDebugger := func(t *testing.T) (*frontend.Game, *fakeWindow) {
 		g, w := newTrayGame(t)
 		g.ToggleDebugger()
-		tick(t, g, traySlideTicks)
+		tick(t, g, caseOpenTicks)
 		return g, w
 	}
 	recording := func(t *testing.T) (*frontend.Game, *fakeWindow) {
@@ -117,6 +117,8 @@ func TestWaysToOpenTheBrowser(t *testing.T) {
 		{"a gamepad's A while a game runs, which is the game's", newTrayGame, key(frontend.BrowseKeys{Input: rombrowser.Input{Choose: true}}), false},
 		{"the strip's button", newTrayGame, button, true},
 		{"the prompt's button", idle, prompt, true},
+		{"a gamepad's A in the Debugger with no ROM", openCaseWithNoROM, key(frontend.BrowseKeys{Input: rombrowser.Input{Choose: true}}), true},
+		{"a gamepad's A in the Debugger with a game", inDebugger, key(frontend.BrowseKeys{Input: rombrowser.Input{Choose: true}}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -260,7 +262,7 @@ func TestBrowserTakesTheMouseFromTheStrip(t *testing.T) {
 func TestChoosingInTheDebuggerChangesTheROM(t *testing.T) {
 	g, w := newTrayGame(t)
 	g.ToggleDebugger()
-	tick(t, g, traySlideTicks)
+	tick(t, g, caseOpenTicks)
 	old := g.Console
 	p := newStripPlayer(t, g, w)
 	p.openSheet()

@@ -35,7 +35,13 @@ type fittings struct {
 // trays out by out, as divide does. What there is of it is settled by the space
 // spare with the trays open, so nothing comes or goes during the slide: the
 // bezel follows the picture, and the fittings ride with the side trays.
+//
+// A screen too small for the trays has only the glass. That is a small window's
+// while the TV lifts away, before the trays start out and it is enlarged.
 func layoutMainframe(screen image.Point, out float64, display tv.Settings) mainframe {
+	if screen.X < openMin.X || screen.Y < openMin.Y {
+		return mainframe{Glass: divide(screen, out, display).Picture}
+	}
 	now, open := divide(screen, out, display), divide(screen, 1, display)
 	bezel := bezelWidth(min(
 		open.Picture.Min.Y, open.Trays.Bottom.Min.Y-open.Picture.Max.Y,
@@ -130,11 +136,13 @@ func (f fittings) draw(screen *ebiten.Image) {
 // on it, and the bezel with an empty well in it for the picture and the raster
 // ruler. The trays, the picture and the ruler go on top.
 func (g *Game) drawMainframe(screen *ebiten.Image) {
-	m := layoutMainframe(g.screen, g.drawer.out(), g.Display)
+	m := layoutMainframe(g.screen, g.stage().Out, g.Display)
 	widget.Mainframe(screen, image.Rectangle{Max: g.screen})
 	m.Left.draw(screen)
 	m.Right.draw(screen)
-	g.debugger.DrawShadows(screen)
+	if g.traysOut() {
+		g.debugger.DrawShadows(screen)
+	}
 	widget.PictureBezel(screen, m.Glass, m.Bezel)
 	if !m.Slot.Empty() {
 		widget.Recess(screen, m.Slot)

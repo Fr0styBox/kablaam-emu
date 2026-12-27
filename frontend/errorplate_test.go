@@ -86,7 +86,7 @@ func TestStoppedPlateButtons(t *testing.T) {
 	t.Run("Open the Debugger opens it", func(t *testing.T) {
 		p := newStoppedPlayer(t)
 		clickPlate(p, "Open the Debugger")
-		p.still(traySlideTicks)
+		p.still(caseOpenTicks)
 		if got := sideTrayOut(p.g); got != 400 {
 			t.Errorf("the right tray is %d pixels out, want 400", got)
 		}

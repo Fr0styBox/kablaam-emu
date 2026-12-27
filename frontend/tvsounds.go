@@ -15,7 +15,7 @@ func (g *Game) updateTVSounds() {
 		return
 	}
 	g.speaker.SetVolume(g.Volume)
-	heard := g.TVSounds && !g.traysInView() // the Debugger view has no TV
+	heard := g.TVSounds && !g.debuggerInView() // the Debugger view has no TV
 	g.speaker.SetStatic(heard && !on)
 	if heard && switched {
 		g.speaker.Click()

@@ -1,8 +1,9 @@
 package frontend
 
-// This file is the idle TV's prompt: a plate over the snow, in the shared
-// frame's material rather than the TV's, so it reads as the app talking
-// (docs/design/ui.md, 4.2).
+// This file is the prompt to choose a ROM: a plate over the idle TV's snow, in
+// the shared frame's material rather than the TV's, so it reads as the app
+// talking (docs/design/ui.md, 4.2). In the Debugger it is in the picture's empty
+// well, and adds what a ROM chosen there does (4.10).
 
 import (
 	"image"
@@ -19,6 +20,9 @@ const (
 	promptKey   = "Ctrl+O"
 )
 
+// promptNote is what the prompt adds in the Debugger, a line at a time.
+var promptNote = [...]string{"It will power on and halt before its", "first instruction."}
+
 // platePadding is the space round what is on the plate.
 const platePadding = 2 * widget.Unit
 
@@ -29,11 +33,12 @@ type promptLayout struct {
 	lead   image.Point // the line above the button
 	button image.Rectangle
 	key    image.Point // the shortcut, after the button
+	note   []textLine  // in the Debugger, that the ROM will halt
 }
 
 // layoutPrompt lays the prompt out: a line of text, then under it the button and
-// its shortcut.
-func layoutPrompt() promptLayout {
+// its shortcut, and under those, if halts is set, that the ROM will halt.
+func layoutPrompt(halts bool) promptLayout {
 	line := int(widget.Label.LineHeight())
 	buttonWidth := widget.ButtonWidth(widget.NoIcon, promptLabel)
 	keyWidth := int(widget.Width(promptKey, widget.Label)) + 1
@@ -44,20 +49,33 @@ func layoutPrompt() promptLayout {
 	top := l.lead.Y + line + widget.Unit
 	l.button = image.Rect(platePadding, top, platePadding+buttonWidth, top+line)
 	l.key = image.Pt(l.button.Max.X+2*widget.Unit, l.button.Min.Y)
-	l.size = image.Pt(max(l.key.X+keyWidth, l.lead.X+leadWidth)+platePadding, l.button.Max.Y+platePadding)
+	right, bottom := max(l.key.X+keyWidth, l.lead.X+leadWidth), l.button.Max.Y
+	if halts {
+		bottom += widget.Unit
+		for _, text := range promptNote {
+			l.note = append(l.note, textLine{text, image.Pt(platePadding, bottom), widget.Label})
+			right = max(right, platePadding+int(widget.Width(text, widget.Label))+1)
+			bottom += line
+		}
+	}
+	l.size = image.Pt(right, bottom).Add(image.Pt(platePadding, platePadding))
 	return l
 }
 
+// promptHalts reports whether the prompt says that the ROM will halt at power-on:
+// while the Debugger is open or opening, and until it has faded out.
+func (g *Game) promptHalts() bool { return g.drawer.open || g.crossfading() }
+
 // promptButton is where the prompt's button is on the screen.
 func (g *Game) promptButton() image.Rectangle {
-	l := layoutPrompt()
+	l := layoutPrompt(g.promptHalts())
 	return widget.MapRect(l.button, l.size, placeIn(g.view().Picture, l.size))
 }
 
 // updatePrompt opens the ROM browser on a click on the prompt's button, unless
 // the control strip is over it. A Shot's window takes no clicks.
 func (g *Game) updatePrompt(in widget.Input) {
-	if !in.Click || !g.promptShows() || !g.consoleShows() || g.stripMode != stripAuto {
+	if !in.Click || !g.promptShows() || g.stripMode != stripAuto {
 		return
 	}
 	if in.Cursor.In(g.promptButton()) && !g.onStrip(in.Cursor) {
@@ -83,13 +101,17 @@ func placeIn(picture image.Rectangle, size image.Point) image.Rectangle {
 	return image.Rectangle{Min: at, Max: at.Add(size)}
 }
 
-// drawPrompt draws the prompt over picture, the TV's screen.
-func (g *Game) drawPrompt(screen *ebiten.Image, picture image.Rectangle) {
-	if g.prompt == nil {
-		g.prompt = newPrompt()
+// drawPrompt draws the prompt over picture, with its note if halts is set.
+func (g *Game) drawPrompt(screen *ebiten.Image, picture image.Rectangle, halts bool) {
+	prompt := &g.prompt
+	if halts {
+		prompt = &g.haltPrompt
 	}
-	size := layoutPrompt().size
-	drawPlateImage(screen, g.prompt, size, placeIn(picture, size))
+	if *prompt == nil {
+		*prompt = newPrompt(halts)
+	}
+	size := layoutPrompt(halts).size
+	drawPlateImage(screen, *prompt, size, placeIn(picture, size))
 }
 
 // drawPlateImage draws plate, an image of a plate of the given size with room
@@ -105,8 +127,8 @@ func drawPlateImage(screen, plate *ebiten.Image, size image.Point, at image.Rect
 
 // newPrompt is the prompt drawn at its own size, with room round the plate for
 // its shadow. It never changes, so it is drawn once.
-func newPrompt() *ebiten.Image {
-	l := layoutPrompt()
+func newPrompt(halts bool) *ebiten.Image {
+	l := layoutPrompt(halts)
 	shadow := image.Pt(widget.TrayShadow, widget.TrayShadow)
 	plate := image.Rectangle{Min: shadow, Max: shadow.Add(l.size)}
 	img := ebiten.NewImage(plate.Max.X+shadow.X, plate.Max.Y+shadow.Y)
@@ -116,5 +138,9 @@ func newPrompt() *ebiten.Image {
 	widget.Button(img, l.button.Add(shadow), widget.NoIcon, promptLabel, widget.ButtonNormal)
 	key := l.key.Add(shadow)
 	widget.Text(img, promptKey, widget.Label, float64(key.X), float64(key.Y), widget.Dim)
+	for _, n := range l.note {
+		at := n.at.Add(shadow)
+		widget.Text(img, n.text, n.role, float64(at.X), float64(at.Y), widget.Dim)
+	}
 	return img
 }

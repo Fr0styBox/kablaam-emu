@@ -29,7 +29,7 @@ func TestPromptIsCentredAndFitsTheGlass(t *testing.T) {
 }
 
 func TestPromptOffersDroppingAboveTheButton(t *testing.T) {
-	parts := frontend.PromptParts()
+	parts := frontend.PromptParts(false)
 	lead, button := parts["the way in"], parts["the button"]
 	if lead.Empty() || lead.Max.Y > button.Min.Y || lead.Min.X != button.Min.X {
 		t.Errorf("the line about dropping is at %v, want it above the button, %v, and in line with it", lead, button)
@@ -37,13 +37,14 @@ func TestPromptOffersDroppingAboveTheButton(t *testing.T) {
 }
 
 func TestPromptPlateHoldsItsLines(t *testing.T) {
-	size := frontend.PromptPlate()
-	plate := image.Rectangle{Max: size}
-	for name, r := range frontend.PromptParts() {
-		t.Run(name, func(t *testing.T) {
-			if !r.In(plate.Inset(8)) {
-				t.Errorf("it is at %v, want it at least 8 px inside the plate, %v", r, plate)
-			}
-		})
+	for view, halts := range map[string]bool{"on the TV": false, "in the Debugger": true} {
+		plate := image.Rectangle{Max: frontend.PromptPlate(halts)}
+		for name, r := range frontend.PromptParts(halts) {
+			t.Run(view+", "+name, func(t *testing.T) {
+				if !r.In(plate.Inset(8)) {
+					t.Errorf("it is at %v, want it at least 8 px inside the plate, %v", r, plate)
+				}
+			})
+		}
 	}
 }

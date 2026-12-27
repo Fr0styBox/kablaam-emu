@@ -87,7 +87,7 @@ func TestTransportRecordShutsTheTraysAndKeepsBreakpoints(t *testing.T) {
 
 	g.ReplayActions().Record(filepath.Join(t.TempDir(), "out.replay"))
 
-	tick(t, g, traySlideTicks+1)
+	tick(t, g, caseOpenTicks+1)
 	if got := sideTrayOut(g); got != 0 {
 		t.Errorf("the right tray is %d pixels out, want 0: the trays shut when recording starts", got)
 	}

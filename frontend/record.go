@@ -142,7 +142,7 @@ func (g *Game) SetTitle(title string) { g.title = title }
 // with REC and the checkpoint count while recording, or the volume as it
 // changes in the Debugger view, which has no TV to show it.
 func (g *Game) windowTitle() string {
-	if g.volumeShown > 0 && g.traysInView() {
+	if g.volumeShown > 0 && g.debuggerInView() {
 		return fmt.Sprintf("%s · Volume %d", g.title, g.Volume)
 	}
 	if g.recorder == nil {

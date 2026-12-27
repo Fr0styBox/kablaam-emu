@@ -130,7 +130,7 @@ func (b *bottomTray) layoutInput(l *bottomLayout, console *nes.Console) {
 	x := l.nametables.Min.X
 	y := l.nametables.Min.Y
 	if console == nil {
-		in.text = append(in.text, textAt{image.Pt(x, y), "No ROM loaded."})
+		in.text = append(in.text, textAt{image.Pt(x, y), noROMText})
 		return
 	}
 	for port := range console.Controllers {

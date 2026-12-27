@@ -172,7 +172,7 @@ func TestGamePlayLetsTheDebuggerOpen(t *testing.T) {
 	}
 
 	g.ToggleDebugger()
-	tick(t, g, traySlideTicks+1)
+	tick(t, g, caseOpenTicks+1)
 
 	if got := sideTrayOut(g); got != 400 {
 		t.Errorf("the right tray is %d pixels out, want 400: a Replay can be watched from the Debugger", got)

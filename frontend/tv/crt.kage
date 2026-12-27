@@ -95,5 +95,5 @@ func Fragment(dst vec4, src vec2, color vec4) vec4 {
 	r := (p - vec2(-0.35, -0.78)) / vec2(0.75, 0.24)
 	c += Glass * 0.055 * exp(-dot(r, r))
 
-	return vec4(clamp(c, 0, 1), 1)
+	return vec4(clamp(c, 0, 1), 1) * color // which fades it
 }

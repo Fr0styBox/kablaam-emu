@@ -285,7 +285,7 @@ What a real TV on channel 3 does when the console is switched on: the snow cuts 
 
 The prompt goes as soon as a ROM is chosen. `kablaam game.nes` starts at the cut to black.
 
-Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, with the same click and the static, and the prompt returns. In the Debugger view there is no TV, so changing the ROM powers the new one on at once; the first ROM, chosen with the Debugger open, halts at power-on (4.10, #289). Breakpoints and a pause go with the old ROM.
+Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, with the same click and the static, and the prompt returns. In the Debugger view there is no TV, so changing the ROM powers the new one on at once; the first ROM, chosen with the Debugger open, halts at power-on (4.10). Breakpoints and a pause go with the old ROM.
 
 While a Replay is recording, choosing a ROM is refused, since a Replay can't reproduce it. Power off ends the recording and writes its file, as closing the window does; if the file can't be written, the power stays on and the reason is shown, but the recording is over.
 
@@ -410,7 +410,11 @@ Pressing Debugger (F1) in the Console view, staged over 400 ms:
                               trays partly in, TV gone
 ```
 
-Closing the Debugger plays it backwards: trays out, picture eases into the TV's screen, the art settles back, effects ease up.
+Closing the Debugger plays it backwards: trays out, picture eases into the TV's screen, the art settles back, effects ease up. The raster ruler goes at once, as the picture leaves its scale.
+
+- The game's picture never fades: the TV's effects and overscan ease off it, and it carries on as the Debugger's. Snow, or the black before a power-on, fades with the TV into the empty well.
+- F1 part way turns it around from where it is. The game runs on throughout.
+- With reduced motion, everything is in its place in both views, and one fades into the other.
 
 ### 4.8 Debugger view, running, every tray
 
@@ -532,7 +536,9 @@ The Debugger was opened before a ROM was chosen. First, no ROM yet: the trays ar
 │▌                     │       └──────────────────────────────────────┘      │▌                     │
 ```
 
-Then the ROM is chosen: no flash to black (there is no TV here); the System powers on and halts. The picture is black, because nothing has been drawn. The registers show power-on state, and the disassembly shows the reset vector's target with `▶`.
+The picture and memory views' wells are empty, and the controls that need a ROM are dim and say so. The last line is on the prompt from the F1 that opens the Debugger to the one that shuts it: a ROM chosen after that powers on as the TV shows it (4.4).
+
+Then the ROM is chosen: no flash to black (there is no TV here); the System powers on and halts. The picture is black, because nothing has been drawn; stepping through the first Frame shows its rows as the beam finishes them. The registers show power-on state, and the disassembly shows the reset vector's target with `▶`.
 
 ```
 │ [▶ Run] [‖ Pause]  Step [Instr][Line][Frame]  To Frame [     ] [Go]                 │

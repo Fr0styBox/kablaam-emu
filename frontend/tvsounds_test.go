@@ -93,14 +93,14 @@ func TestTVIsNotHeardInTheDebugger(t *testing.T) {
 	g.ToggleDebugger()
 	tick(t, g, 1)
 	checkTVSounds(t, "as the trays open", s, false, 0)
-	tick(t, g, traySlideTicks)
+	tick(t, g, caseOpenTicks)
 
 	choose(t, g, "smb.nes", nromFile(loopForever)) // powers on at once
 	tick(t, g, 1)
 	checkTVSounds(t, "powered on in the Debugger", s, false, 0)
 
 	g.ToggleDebugger()
-	tick(t, g, traySlideTicks+5)
+	tick(t, g, caseOpenTicks+5)
 	checkTVSounds(t, "back at the TV, with the game on", s, false, 0)
 }
 
