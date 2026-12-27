@@ -1,0 +1,92 @@
+//kage:unit pixels
+
+// The Console view's picture: a CRT's, seen through its glass. Image 0 is the
+// picture at 3x, sharp, and image 1 the same blurred. The uniforms are levels in
+// tv.go. With every effect at 0 it is the plain picture.
+package main
+
+var Curve float
+var Scanlines float
+var Glow float
+var Shimmer float
+var Phosphor float
+var Glass float
+
+var Overscan float // the share of the picture lost off each edge
+var Width float    // the share of the glass's width the picture takes
+var Fill float     // 1 pushes the curved picture's corners out to the glass's
+var Rows float     // screen pixels to an NES row
+var Time float     // seconds, from 0 to 14
+
+const rowHeight = 3 // image 0's pixels to an NES row
+const tau = 6.2831853
+
+// picture samples image 0 at p, in its pixels, smoothly. It is bilinear by
+// hand so that it can stop at the image's edge, not blend with what is past it.
+func picture(p vec2) vec3 {
+	o, size := imageSrc0Origin(), imageSrc0Size()
+	p = clamp(p, vec2(0.5), size-0.5) - 0.5
+	i, f := floor(p), fract(p)
+	last := size - 0.5
+	a := imageSrc0UnsafeAt(o + min(i+vec2(0.5, 0.5), last)).rgb
+	b := imageSrc0UnsafeAt(o + min(i+vec2(1.5, 0.5), last)).rgb
+	c := imageSrc0UnsafeAt(o + min(i+vec2(0.5, 1.5), last)).rgb
+	d := imageSrc0UnsafeAt(o + min(i+vec2(1.5, 1.5), last)).rgb
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y)
+}
+
+// blurred samples image 1. Every image is sampled in image 0's coordinates, so
+// its origin is image 0's too.
+func blurred(p vec2) vec3 {
+	return imageSrc1UnsafeAt(imageSrc0Origin() + clamp(p, vec2(0.5), imageSrc0Size()-0.5)).rgb
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	size := imageSrc0Size()
+	p := (src-imageSrc0Origin())/size*2 - 1 // -1 to 1 across the glass
+
+	// Bulge: the edges bow, and their middles stay put, unless filling the
+	// glass, when the corners do.
+	q := p * (1 + Curve*0.10*p.yx*p.yx)
+	q /= 1 + Fill*Curve*0.10
+	q.x /= Width
+	// How many screen pixels p is inside the picture's edge. A pixel wholly
+	// inside has its middle half a pixel in.
+	edge := (1-abs(q))/max(fwidth(q), vec2(0.0001)) + 0.5
+	inside := clamp(edge.x, 0, 1) * clamp(edge.y, 0, 1)
+	at := (q*(1-2*Overscan)*0.5 + 0.5) * size
+	c := picture(at)
+
+	// Scanlines: dark between rows, less where the picture is bright, as a
+	// beam's bright spot is wider. The brightness lost is partly made up. With
+	// under 3 screen pixels to a row they would turn to moire, so they fade.
+	row := at.y / rowHeight
+	gap := 0.5 + 0.5*cos(tau*row)
+	light := dot(c, vec3(0.299, 0.587, 0.114))
+	depth := Scanlines * mix(0.75, 0.45, light) * smoothstep(2, 3, Rows)
+	c *= (1 - depth*gap) * (1 + 0.45*depth)
+
+	// Phosphor: red, green and blue stripes, a screen pixel each.
+	n := mod(floor(dst.x-imageDstOrigin().x), 3)
+	stripe := vec3(step(n, 0.5), step(0.5, n)*step(n, 1.5), step(1.5, n))
+	c *= mix(vec3(1), 0.70+0.75*stripe, Phosphor*0.6)
+
+	// Glow, as a screen blend, which never goes past white.
+	c = 1 - (1-clamp(c, 0, 1))*(1-Glow*0.45*blurred(at))
+
+	// Shimmer: a soft, faint band rolling down every 7 s, and a slow drift
+	// between neighbouring rows, 11 to the 14 s. The picture as a whole never
+	// flashes.
+	band := fract(Time/7)*1.6 - 0.3
+	d := (p.y*0.5 + 0.5 - band) / 0.11
+	c *= 1 + Shimmer*(0.10*exp(-d*d)+0.035*sin(floor(row)*2.4+Time*tau*11/14))
+
+	c = mix(vec3(0.012, 0.014, 0.016), c, inside) // an unlit tube, not quite black
+
+	// Glass: darker toward the corners, and a soft reflection near the top.
+	c *= 1 - Glass*0.30*dot(p*p, p*p)
+	r := (p - vec2(-0.35, -0.78)) / vec2(0.75, 0.24)
+	c += Glass * 0.055 * exp(-dot(r, r))
+
+	return vec4(clamp(c, 0, 1), 1)
+}

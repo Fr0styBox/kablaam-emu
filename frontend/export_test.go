@@ -7,7 +7,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
-	"github.com/seanscott00/kablaam-emu/internal/widget"
+	"github.com/seanscott00/kablaam-emu/frontend/tv"
 )
 
 // SetWindow swaps the OS window for w, so the external tests can see what the
@@ -69,14 +69,14 @@ func (g *Game) MarkCheckpoint() { g.markCheckpoint() }
 // PausedOSDShows reports whether Draw writes PAUSED over the picture.
 func (g *Game) PausedOSDShows() bool { return g.pausedOSDShows() }
 
-// PausedOSDRect returns where the word PAUSED goes over picture.
-func PausedOSDRect(picture image.Rectangle) image.Rectangle {
-	at := osdCorner(picture)
-	return widget.OSDRect(pausedOSDText, at.X, at.Y)
-}
+// OSD returns what the TV writes over the picture.
+func (g *Game) OSD() string { return g.osd() }
+
+// ShimmerTick returns where the Console view's shimmer has got to.
+func (g *Game) ShimmerTick() uint64 { return g.shimmerTick }
 
 // Divide lays out a window of size window: with the trays in the view if trays
-// is set, out by out, from 0 (shut) to 1 (open).
+// is set, out by out, from 0 (shut) to 1 (open), and the default Display.
 func Divide(window image.Point, trays bool, out float64) view {
-	return divide(window, screenSize(window, trays), out)
+	return divide(screenSize(window, trays), out, tv.Default())
 }

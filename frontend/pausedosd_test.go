@@ -2,7 +2,6 @@ package frontend_test
 
 import (
 	"bytes"
-	"image"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
@@ -10,8 +9,8 @@ import (
 	"github.com/seanscott00/kablaam-emu/internal/replay"
 )
 
-// The word PAUSED over the picture. These tests check when it shows and
-// where; its look is in internal/widget, and nothing here reads the GPU.
+// The word PAUSED over the picture. These tests check when it shows. The tv
+// package's check where, and nothing here reads the GPU.
 
 func TestPausedOSDShowsOnlyWhilePaused(t *testing.T) {
 	tests := []struct {
@@ -89,47 +88,42 @@ func TestPausedOSDHidesWhileTheTraysShow(t *testing.T) {
 	}
 }
 
-func TestPausedOSDIsNeverInAShot(t *testing.T) {
+func TestPausedOSDIsInAShotOnlyWhenAsked(t *testing.T) {
 	tests := []struct {
 		name        string
 		breakpoints []uint16
 		reason      debugger.Reason
+		paused      bool // the Shot's Paused
 	}{
-		{"paused at its Frame", nil, debugger.PausedAtFrame},
-		{"stopped at a breakpoint", []uint16{0x8000}, debugger.PausedAtBreakpoint},
+		{"paused at its Frame", nil, debugger.PausedAtFrame, false},
+		{"stopped at a breakpoint", []uint16{0x8000}, debugger.PausedAtBreakpoint, false},
+		{"paused at its Frame, and asked for", nil, debugger.PausedAtFrame, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
-			s := &frontend.Shot{Game: frontend.NewGame(nromFile(loopForever)), Frame: 2, Breakpoints: tt.breakpoints, Out: &out}
+			s := &frontend.Shot{Game: frontend.NewGame(nromFile(loopForever)), Frame: 2, Breakpoints: tt.breakpoints, Paused: tt.paused, Out: &out}
 
 			tickUntilReady(t, s)
 
 			if got := s.Game.RunControl().Reason(); got != tt.reason {
 				t.Fatalf("Reason() = %v, want %v", got, tt.reason)
 			}
-			if s.Game.PausedOSDShows() {
-				t.Error("PausedOSDShows() = true as the Shot captures, want it left out")
+			if got := s.Game.PausedOSDShows(); got != tt.paused {
+				t.Errorf("PausedOSDShows() = %t as the Shot captures, want %t", got, tt.paused)
 			}
 		})
 	}
 }
 
-func TestPausedOSDSitsAtThePicturesTopRight(t *testing.T) {
-	// The word is 126 x 24. It sits 12 of the NES's pixels in from the
-	// picture's top and right edges, wherever and however large that is.
-	tests := []struct {
-		name          string
-		picture, want image.Rectangle
-	}{
-		{"3x", image.Rect(0, 0, 768, 720), image.Rect(768-36-126, 36, 768-36, 60)},
-		{"4x, centred", image.Rect(272, 17, 1296, 977), image.Rect(1296-48-126, 17+48, 1296-48, 17+72)},
+func TestPausedOSDSaysPAUSED(t *testing.T) {
+	g := frontend.NewGame(nromFile(loopForever))
+	if got := g.OSD(); got != "" {
+		t.Errorf("OSD() while running = %q, want none", got)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := frontend.PausedOSDRect(tt.picture); got != tt.want {
-				t.Errorf("PausedOSDRect(%v) = %v, want %v", tt.picture, got, tt.want)
-			}
-		})
+	g.RunControl().Pause()
+	tick(t, g, 1)
+	if got := g.OSD(); got != "PAUSED" {
+		t.Errorf("OSD() while paused = %q, want PAUSED", got)
 	}
 }

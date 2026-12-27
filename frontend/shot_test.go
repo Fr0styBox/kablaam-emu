@@ -90,8 +90,8 @@ func TestShotHasASizeOfItsOwn(t *testing.T) {
 		debugger bool
 		want     image.Point
 	}{
-		{"the picture at 3x", image.Point{}, false, image.Pt(768, 720)},
-		{"with the trays round it", image.Point{}, true, image.Pt(1568, 994)},
+		{"the Console view, as the window opens", image.Point{}, false, image.Pt(1568, 994)},
+		{"the Debugger view, the same", image.Point{}, true, image.Pt(1568, 994)},
 		{"a size asked for", image.Pt(1920, 1080), true, image.Pt(1920, 1080)},
 		{"too small for the trays, as large as they need", image.Pt(784, 720), true, image.Pt(1568, 1440)},
 	}
@@ -111,6 +111,22 @@ func TestShotHasASizeOfItsOwn(t *testing.T) {
 				t.Errorf("the Game is laid out on %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestShotHoldsTheShimmerAtItsFrame(t *testing.T) {
+	// The shimmer moves by the tick, and ticks go by after the Frame is
+	// reached, so a Shot's PNG would otherwise depend on when it was drawn.
+	g, _ := newTrayGame(t)
+	var out bytes.Buffer
+	s := &frontend.Shot{Game: g, Frame: 3, Out: &out}
+	tickUntilReady(t, s)
+
+	for range 2 {
+		if got := g.ShimmerTick(); got != 3 {
+			t.Errorf("ShimmerTick() = %d, want 3, the Frame", got)
+		}
+		shotTick(t, s, 5)
 	}
 }
 
