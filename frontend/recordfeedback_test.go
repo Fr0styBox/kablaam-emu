@@ -18,7 +18,7 @@ const feedbackTitle = "kablaam - smb.nes"
 // and a log the test can read, recording to a file in a temp folder.
 func newFeedbackGame(t *testing.T) (*frontend.Game, *fakeWindow, *strings.Builder) {
 	t.Helper()
-	g, w := newTrayGame(t, 500, 100)
+	g, w := newTrayGame(t)
 	var log strings.Builder
 	g.SetLog(&log)
 	g.SetTitle(feedbackTitle)
@@ -83,7 +83,7 @@ func TestWindowTitleDropsRECWhenTheRecordingStops(t *testing.T) {
 }
 
 func TestWindowTitleWithoutARecordingIsTheTitleSet(t *testing.T) {
-	g, w := newTrayGame(t, 500, 100)
+	g, w := newTrayGame(t)
 	g.SetTitle(feedbackTitle)
 
 	updateOnce(t, g)

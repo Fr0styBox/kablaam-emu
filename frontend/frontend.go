@@ -32,17 +32,6 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
 
-// Scale is how many window pixels wide and high each NES pixel is drawn.
-const Scale = 3
-
-// The window's size in its own pixels with the Debugger's trays shut: the
-// NES picture at Scale. Open trays add debugger.SideTrayWidth each side and
-// debugger.BottomTrayHeight below.
-const (
-	WindowWidth  = palette.Width * Scale
-	WindowHeight = palette.Height * Scale
-)
-
 // Game is the Frontend's ebiten.Game: Ebitengine calls Update once per 60 Hz
 // tick, and Draw and Layout whenever it redraws the window.
 type Game struct {
@@ -59,13 +48,13 @@ type Game struct {
 	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open
 	picture   *image.RGBA        // the last Frame in colour; nil before the first
 	texture   *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
-	canvas    *ebiten.Image      // the picture and the trays all the way open, which the window shows a crop of; made by the first Draw
 	debugger  debugger.Debugger  // the panels in the trays
 	stepHold  debugger.StepHold  // the step key held down, which repeats its step
 	stepKey   ebiten.Key         // which key stepHold is holding
 	drawer    drawer             // how far the trays are out, and where they are heading
-	window    window             // the OS window, which the trays move and resize
-	shifted   int                // how far left the window has moved to make room for the left tray
+	window    window             // the OS window, for its title and fullscreen
+	size      image.Point        // the window's size, from the last Layout
+	screen    image.Point        // the screen the last Layout asked for, which everything is laid out on
 	rulerFade int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
 
 	noPausedOSD bool // leaves PAUSED off the picture, for a Shot (osd.go)
@@ -96,7 +85,8 @@ var _ ebiten.Game = (*Game)(nil)
 // NewGame powers on a Console with the iNES file rom plugged in. A ROM that
 // doesn't load leaves Console nil, and Err returns why, for the window to show.
 func NewGame(rom []byte) *Game {
-	g := &Game{window: ebitenWindow{}, log: os.Stderr}
+	size := image.Pt(startWidth, startHeight)
+	g := &Game{window: ebitenWindow{}, size: size, screen: size, log: os.Stderr}
 	cart, err := cartridge.Load(rom)
 	if err != nil {
 		g.loadErr = fmt.Errorf("load ROM: %w", err)
@@ -128,13 +118,17 @@ func (g *Game) Err() error {
 // redraws the same image, so copy it to keep a Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
-// Update runs one Frame through the Debugger's run control, which runs
-// nothing while paused and steps on the run control keys, and plays the
-// Frame's sound. Then it slides the Debugger's trays a tick, opening or
-// shutting them on debugger.ToggleKey, and while any tray shows, it lays out
-// the panels from the state the Frame left, so they match the picture Draw
-// shows. Last it colours the picture, so a step made from the panels shows at
-// once, part of a Frame and all.
+// Update slides the Debugger's trays a tick, then runs one Frame through the
+// Debugger's run control, which runs nothing while paused and steps on the
+// run control keys, and plays the Frame's sound. debugger.ToggleKey starts the
+// trays opening or shutting from the next tick, and fullscreenKeys take the
+// window in and out of fullscreen. While any tray shows, it lays out the
+// panels from the state the Frame left, so they match the picture Draw shows.
+// Last it colours the picture, so a step made from the panels shows at once,
+// part of a Frame and all.
+//
+// The slide goes first so that it only moves once Layout has seen which way
+// the trays are heading, and made the screen big enough for them.
 //
 // Update keeps no clock of its own: catching up is Ebitengine calling it
 // several times before one Draw (see the package doc), and each call runs
@@ -147,6 +141,8 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error makes Ebitengine close the window, and the window is where the
 // error is shown.
 func (g *Game) Update() error {
+	g.fadeRuler()
+	g.drawer.step()
 	g.debugger.Run.NextTick()
 	if g.Console != nil {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
@@ -165,13 +161,12 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
 		g.ToggleDebugger()
 	}
+	g.fullscreenKeys(inpututil.IsKeyJustPressed, ebiten.IsKeyPressed)
 	g.showTitle()
-	g.fadeRuler()
-	g.slideTrays()
 	g.debugger.Replay = g.replayStatus()
 	g.showMutes()
 	if g.drawer.showing() {
-		g.debugger.Update(g.Console, trays, g.input())
+		g.debugger.Update(g.Console, g.view().Trays, g.input())
 	}
 	if g.Console != nil {
 		g.colour()
@@ -211,19 +206,37 @@ func (g *Game) runKeys(pressed, held func(ebiten.Key) bool) {
 	}
 }
 
-// input is the tick's mouse and keys for the Debugger's widgets, with the
-// cursor in the canvas's coordinates, where the trays are drawn.
+// fullscreenKeys takes the window in and out of fullscreen on Alt+Enter, with
+// either Alt and either Enter. pressed and held are as in runKeys.
+func (g *Game) fullscreenKeys(pressed, held func(ebiten.Key) bool) {
+	if held(ebiten.KeyAlt) && enterPressed(pressed) {
+		g.window.SetFullscreen(!g.window.IsFullscreen())
+	}
+}
+
+// enterKey reports whether Enter was pressed this tick for the Debugger's
+// widgets. With Alt held it is fullscreenKeys' instead.
+func enterKey(pressed, held func(ebiten.Key) bool) bool {
+	return enterPressed(pressed) && !held(ebiten.KeyAlt)
+}
+
+// enterPressed reports whether either of the keyboard's Enter keys went down.
+func enterPressed(pressed func(ebiten.Key) bool) bool {
+	return pressed(ebiten.KeyEnter) || pressed(ebiten.KeyNumpadEnter)
+}
+
+// input is the tick's mouse and keys for the Debugger's widgets.
 func (g *Game) input() widget.Input {
 	g.chars = ebiten.AppendInputChars(g.chars[:0])
 	in := widget.Input{
-		Cursor:     g.canvasPoint(image.Pt(ebiten.CursorPosition())),
+		Cursor:     image.Pt(ebiten.CursorPosition()),
 		Click:      inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
 		Held:       ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
 		RightClick: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight),
 		Escape:     inpututil.IsKeyJustPressed(ebiten.KeyEscape),
 		Tab:        inpututil.IsKeyJustPressed(ebiten.KeyTab),
 		Shift:      ebiten.IsKeyPressed(ebiten.KeyShift),
-		Enter:      inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
+		Enter:      enterKey(inpututil.IsKeyJustPressed, ebiten.IsKeyPressed),
 		Space:      inpututil.IsKeyJustPressed(ebiten.KeySpace),
 		Backspace:  inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
 		Chars:      g.chars,
@@ -250,58 +263,56 @@ func (g *Game) colour() {
 	}
 }
 
-// Draw draws the last Frame at Scale, and the Debugger's trays around it as
+// view is where everything goes on the screen, with the trays as far out as
+// they are this tick.
+func (g *Game) view() view { return divide(g.size, g.screen, g.drawer.out()) }
+
+// Draw draws the last Frame in the well, and the Debugger's trays around it as
 // far as they are out, with the picture outlined. With the trays shut, the
 // error that stopped emulation, if any, is written over the picture, or
 // PAUSED while it is paused.
-//
-// Everything is drawn onto a canvas with the trays all the way open, and
-// the screen shows the part of it the trays' slide has reached, centred on
-// the picture. The trays so slide out from behind the picture, and keep one
-// place in the canvas whatever the slide.
 func (g *Game) Draw(screen *ebiten.Image) {
-	if g.canvas == nil {
-		g.canvas = ebiten.NewImage(openCanvasWidth, openCanvasHeight)
-	}
-	g.canvas.Clear()
+	v := g.view()
+	screen.Fill(widget.Well)
 	if g.picture != nil {
 		if g.texture == nil {
 			g.texture = ebiten.NewImage(palette.Width, palette.Height)
 		}
 		g.texture.WritePixels(g.picture.Pix)
 		var op ebiten.DrawImageOptions
-		op.GeoM.Scale(Scale, Scale) // the default filter is nearest, so pixels stay sharp
-		op.GeoM.Translate(debugger.SideTrayWidth, 0)
-		g.canvas.DrawImage(g.texture, &op)
+		// The default filter is nearest, so pixels stay sharp, between
+		// whole-number scales too, while the trays slide.
+		op.GeoM.Scale(float64(v.Picture.Dx())/palette.Width, float64(v.Picture.Dy())/palette.Height)
+		op.GeoM.Translate(float64(v.Picture.Min.X), float64(v.Picture.Min.Y))
+		screen.DrawImage(g.texture, &op)
 	}
-	// The grid goes over the picture but under the error, which it would
-	// otherwise cut through.
-	if g.drawer.showing() && g.texture != nil {
-		g.debugger.DrawGrid(g.canvas, g.texture, image.Pt(debugger.SideTrayWidth, 0), Scale, g.gridAlpha())
+	if !g.drawer.showing() {
+		// The Debugger view shows the error in its control row, so the
+		// picture shows it only while the trays are shut.
+		if err := g.Err(); err != nil {
+			ebitenutil.DebugPrintAt(screen, err.Error(), v.Picture.Min.X, v.Picture.Min.Y)
+		}
+		g.drawPausedOSD(screen, v.Picture)
+		return
 	}
-	// The Debugger view shows the error in its control row, so the picture
-	// shows it only while the trays are shut.
-	if err := g.Err(); err != nil && !g.drawer.showing() {
-		ebitenutil.DebugPrintAt(g.canvas, err.Error(), debugger.SideTrayWidth, 0)
+	// The grid and the ruler are laid out for the picture at its whole-number
+	// scale, and only show once it is there.
+	if g.texture != nil {
+		g.debugger.DrawGrid(screen, g.texture, v.Picture.Min, v.Trays.Scale, g.gridAlpha())
 	}
-	g.drawPausedOSD()
-	if g.drawer.showing() {
-		g.debugger.DrawPictureOutline(g.canvas, pictureRect)
-		g.debugger.Draw(g.canvas)
-		g.debugger.DrawRuler(g.canvas, g.Console, rulerGutter, Scale, g.rulerAlpha())
+	g.debugger.DrawPictureOutline(screen, v.Picture)
+	if alpha := g.rulerAlpha(); alpha > 0 {
+		g.debugger.DrawRuler(screen, g.Console, v.Ruler, v.Trays.Scale, alpha)
 	}
-
-	side, _ := g.drawer.extent()
-	var op ebiten.DrawImageOptions
-	op.GeoM.Translate(float64(side-debugger.SideTrayWidth), 0)
-	screen.DrawImage(g.canvas, &op)
+	g.debugger.Draw(screen)
 }
 
-// Layout returns the canvas size the screen shows, whatever size the window
-// is: the picture at Scale, with the Debugger's trays around it as far as
-// they are out. The trays' slide keeps the window the same size, so nothing
-// is scaled.
-func (g *Game) Layout(_, _ int) (int, int) {
-	side, bottom := g.drawer.extent()
-	return WindowWidth + 2*side, WindowHeight + bottom
+// Layout takes the window's size, whatever the player has made it, and returns
+// the screen's: the same, so nothing is scaled, unless the window is too small
+// for the view. Then the screen is as large as the view needs, and Ebitengine
+// shrinks it to fit.
+func (g *Game) Layout(width, height int) (int, int) {
+	g.size = image.Pt(width, height)
+	g.screen = screenSize(g.size, g.drawer.open || g.drawer.showing())
+	return g.screen.X, g.screen.Y
 }

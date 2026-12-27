@@ -3,13 +3,13 @@ package frontend
 import (
 	"fmt"
 	"image"
-	"image/color"
 	"image/png"
 	"io"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/internal/palette"
 )
 
 // Shot is an ebiten.Game that runs Game to the start of Frame, captures the
@@ -33,6 +33,12 @@ type Shot struct {
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
 	AudioTab    bool          // the same for the Audio tab, in place of the Input tab
 	Tabs        int           // how many times to press Tab, once the trays are open, to show the focus outline
+	// Size is the window the Game is laid out for, whatever size the real one
+	// is, so the PNG doesn't depend on the screen. The zero Point is
+	// 768x720, the picture at 3x, or 1568x994 with Debugger, the trays round
+	// it. A Size too small for the view gives a PNG as large as the view
+	// needs, which a real window would show shrunk.
+	Size image.Point
 	// Crop is the part of the screen, in window pixels, the PNG keeps; the
 	// zero Rectangle keeps it all. Scale enlarges what is kept that many
 	// times, each pixel a Scale x Scale block; 0 and 1 leave it as it is.
@@ -43,6 +49,9 @@ type Shot struct {
 	started bool
 	screen  *image.RGBA // the screen Draw read once ready; nil before
 }
+
+// shotScale is the picture's scale in a Shot with no Size.
+const shotScale = 3
 
 // Shot is handed to ebiten.RunGame, so it must stay an ebiten.Game.
 var _ ebiten.Game = (*Shot)(nil)
@@ -101,12 +110,9 @@ func (s *Shot) ready() bool {
 	return s.started && !running && s.Game.traysAtRest() && s.Game.tabs == 0
 }
 
-// Draw draws the Game on black, as the window shows it, and once the Shot
-// is ready, reads the screen back for the next Update to write. Without the
-// black, what the Game leaves undrawn, such as the background to an error
-// when the ROM didn't load, would be transparent in the PNG.
+// Draw draws the Game, as the window shows it, and once the Shot is ready,
+// reads the screen back for the next Update to write.
 func (s *Shot) Draw(screen *ebiten.Image) {
-	screen.Fill(color.Black)
 	s.Game.Draw(screen)
 	if s.screen == nil && s.ready() {
 		img := image.NewRGBA(screen.Bounds())
@@ -137,5 +143,15 @@ func cropScale(screen *image.RGBA, crop image.Rectangle, scale int) (*image.RGBA
 	return out, nil
 }
 
-// Layout is the Game's.
-func (s *Shot) Layout(w, h int) (int, int) { return s.Game.Layout(w, h) }
+// Layout is the Game's for a window of the Shot's Size. It ignores the real
+// window's.
+func (s *Shot) Layout(_, _ int) (int, int) {
+	size := s.Size
+	if size == (image.Point{}) {
+		size = image.Pt(palette.Width, palette.Height).Mul(shotScale)
+		if s.Debugger {
+			size = image.Pt(startWidth, startHeight)
+		}
+	}
+	return s.Game.Layout(size.X, size.Y)
+}

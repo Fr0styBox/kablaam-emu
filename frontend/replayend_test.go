@@ -14,7 +14,7 @@ import (
 // newReplayEndGame returns a Game playing a Replay of presses.
 func newReplayEndGame(t *testing.T, presses ...replay.Press) *frontend.Game {
 	t.Helper()
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	r := playbackReplay(t, presses...)
 	if err := g.Play(replayName, r.ROMHash, r); err != nil {
 		t.Fatalf("Play: %v", err)

@@ -1,47 +1,10 @@
 package frontend_test
 
-import (
-	"image"
-	"testing"
-
-	"github.com/seanscott00/kablaam-emu/frontend"
-)
-
-func TestRulerSitsDownThePicturesLeftEdge(t *testing.T) {
-	// In the canvas with the trays open: the picture at 3x from x 400, and
-	// the ruler's gutter, 24 pixels wide, just left of it and full height.
-	// The ruler's 262 rows of 3 fill its top 786 pixels.
-	picture := image.Rect(400, 0, 1168, 720)
-	ruler := image.Rect(376, 0, 400, 994)
-
-	if got := frontend.RulerGutter(); got != ruler {
-		t.Errorf("RulerGutter() = %v, want %v", got, ruler)
-	}
-
-	// The side trays run full height either side, and the bottom tray sits
-	// between them under the picture, clear of vblank's band.
-	trays := frontend.OpenTrays()
-	tests := []struct {
-		name      string
-		got, want image.Rectangle
-	}{
-		{"left", trays.Left, image.Rect(0, 0, 376, 994)},
-		{"right", trays.Right, image.Rect(1168, 0, 1568, 994)},
-		{"bottom", trays.Bottom, image.Rect(400, 720, 1168, 994)},
-	}
-	for _, tt := range tests {
-		if tt.got != tt.want {
-			t.Errorf("%s tray = %v, want %v", tt.name, tt.got, tt.want)
-		}
-		if tt.got.Overlaps(ruler) || tt.got.Overlaps(picture) {
-			t.Errorf("%s tray %v overlaps the ruler %v or the picture %v", tt.name, tt.got, ruler, picture)
-		}
-	}
-}
+import "testing"
 
 func TestRulerFadesInOnceTheTraysAreOpen(t *testing.T) {
 	// The fade takes 6 ticks, 100 ms, and starts once the trays are at rest.
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
 
 	steps := []struct {

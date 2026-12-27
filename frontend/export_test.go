@@ -4,14 +4,16 @@ import (
 	"image"
 	"io"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
-// SetWindow swaps the OS window for w, so the external tests can see how the
-// Debugger's trays move and resize it. It lives in a _test.go file, so it
-// isn't part of the package's API. A caller outside the package can't name
-// window, but can still pass any value that has its methods.
+// SetWindow swaps the OS window for w, so the external tests can see what the
+// Frontend does to it. It lives in a _test.go file, so it isn't part of the
+// package's API. A caller outside the package can't name window, but can still
+// pass any value that has its methods.
 func (g *Game) SetWindow(w window) { g.window = w }
 
 // SetScreen hands the Shot img as the screen Draw read, standing in for
@@ -25,12 +27,14 @@ func (s *Shot) Ready() bool { return s.ready() }
 // drive, so the external tests can pause and step the Game.
 func (g *Game) RunControl() *debugger.RunControl { return &g.debugger.Run }
 
-// RulerGutter returns where the raster ruler sits in the canvas with the
-// trays open.
-func RulerGutter() image.Rectangle { return rulerGutter }
+// View returns where everything goes on the screen this tick.
+func (g *Game) View() view { return g.view() }
 
-// OpenTrays returns where the trays sit in the canvas with the trays open.
-func OpenTrays() debugger.Trays { return trays }
+// FullscreenKeys runs a tick of Alt+Enter, as Update does.
+func (g *Game) FullscreenKeys(pressed, held func(ebiten.Key) bool) { g.fullscreenKeys(pressed, held) }
+
+// EnterKey reports whether the Debugger's widgets see Enter pressed.
+var EnterKey = enterKey
 
 // RulerAlpha returns how far the raster ruler has faded in, from 0 to 1.
 func (g *Game) RulerAlpha() float32 { return g.rulerAlpha() }
@@ -40,9 +44,6 @@ func (g *Game) SetGrid(grid debugger.Grid) { g.debugger.Grid = grid }
 
 // GridAlpha returns how far the grid overlay has faded in, from 0 to 1.
 func (g *Game) GridAlpha() float32 { return g.gridAlpha() }
-
-// CanvasPoint returns where screen point p is in the canvas.
-func (g *Game) CanvasPoint(p image.Point) image.Point { return g.canvasPoint(p) }
 
 // InputTabOpen reports whether the Debugger's Input tab is the open one.
 func (g *Game) InputTabOpen() bool { return g.debugger.InputOpen() }
@@ -68,7 +69,14 @@ func (g *Game) MarkCheckpoint() { g.markCheckpoint() }
 // PausedOSDShows reports whether Draw writes PAUSED over the picture.
 func (g *Game) PausedOSDShows() bool { return g.pausedOSDShows() }
 
-// PausedOSDRect returns where in the canvas the word PAUSED goes.
-func PausedOSDRect() image.Rectangle {
-	return widget.OSDRect(pausedOSDText, pausedOSDRight, pausedOSDTop)
+// PausedOSDRect returns where the word PAUSED goes over picture.
+func PausedOSDRect(picture image.Rectangle) image.Rectangle {
+	at := osdCorner(picture)
+	return widget.OSDRect(pausedOSDText, at.X, at.Y)
+}
+
+// Divide lays out a window of size window: with the trays in the view if trays
+// is set, out by out, from 0 (shut) to 1 (open).
+func Divide(window image.Point, trays bool, out float64) view {
+	return divide(window, screenSize(window, trays), out)
 }

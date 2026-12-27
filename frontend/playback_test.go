@@ -174,8 +174,8 @@ func TestGamePlayLetsTheDebuggerOpen(t *testing.T) {
 	g.ToggleDebugger()
 	tick(t, g, traySlideTicks+1)
 
-	if w, h := layout(g); w == closedWidth || h == closedHeight {
-		t.Errorf("Layout() = %d, %d, want trays open: a Replay can be watched from the Debugger", w, h)
+	if got := sideTrayOut(g); got != 400 {
+		t.Errorf("the right tray is %d pixels out, want 400: a Replay can be watched from the Debugger", got)
 	}
 }
 

@@ -21,7 +21,7 @@ const (
 	BottomTrayHeight = controlRowHeight + NametablesHeight/nametablesScale + bottomPadding
 )
 
-// Trays is where the Debugger's three trays sit in the canvas the Frontend
+// Trays is where the Debugger's three trays sit on the screen the Frontend
 // draws: one each side of the picture and one below it. Each kind of state
 // has its own: the CPU's on the left, the PPU's on the right, and below,
 // the control row over views of the PPU's memory, with the picture caption

@@ -552,7 +552,22 @@ Each tray's title is a control: clicking it collapses the tray to its 24 px spin
 └─────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Below 2x with everything open, the picture goes to 1x and the caption says `256 x 240 at 1x. Make the window larger or collapse a tray for 2x.` It never resizes the window (ADR 0008).
+Below 2x with everything open, the picture goes to 1x and the caption says `Make the window larger for 2x.` above `256 x 240 at 1x` (and offers collapsing a tray, once that is built). It never resizes the window (ADR 0008).
+
+**As built (#281)**, with every tray open, by the window's inside height:
+
+| Height | Picture | PPU tray |
+|---|---|---|
+| 994 up | 3x or more, where the width allows | everything |
+| 793 to 993 | 2x | everything |
+| 754 to 792 | 2x | no Sprites panel; a note says to make the window taller |
+| 549 to 753 | 1x | the same |
+| 514 to 548 | 1x | no Palette or Sprites panel, with the note |
+
+- Below 1568 x 514 the trays can't fit, so the whole view is laid out on a larger screen and shrunk evenly to the window. The window itself goes no smaller than 256 x 240.
+- The window opens at 1568 x 994, or as much of that as the screen has room for, so the Debugger opens with the picture at 3x.
+- The bottom tray starts at the picture's left edge and is at least 768 px wide. The raster ruler so stays against the picture, with vblank's band beside the tray. Where that leaves the tray too little width, the picture sits left of the middle.
+- Dragging the window's edge refits the view at once, with no easing. Alt+Enter goes fullscreen and back.
 
 ## 5. Paper test: a Game Boy Debugger view
 

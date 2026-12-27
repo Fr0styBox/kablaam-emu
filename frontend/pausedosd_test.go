@@ -65,7 +65,7 @@ func TestPausedOSDWithoutAROM(t *testing.T) {
 }
 
 func TestPausedOSDHidesWhileTheTraysShow(t *testing.T) {
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	g.RunControl().Pause()
 	tick(t, g, 1)
 
@@ -116,12 +116,20 @@ func TestPausedOSDIsNeverInAShot(t *testing.T) {
 }
 
 func TestPausedOSDSitsAtThePicturesTopRight(t *testing.T) {
-	// The word is 126 x 24. It sits 36 window pixels, 12 of the NES's, in from
-	// the picture's top and right edges.
-	pictureRight := debugger.SideTrayWidth + closedWidth
-	want := image.Rect(pictureRight-36-126, 36, pictureRight-36, 60)
-
-	if got := frontend.PausedOSDRect(); got != want {
-		t.Errorf("PausedOSDRect() = %v, want %v", got, want)
+	// The word is 126 x 24. It sits 12 of the NES's pixels in from the
+	// picture's top and right edges, wherever and however large that is.
+	tests := []struct {
+		name          string
+		picture, want image.Rectangle
+	}{
+		{"3x", image.Rect(0, 0, 768, 720), image.Rect(768-36-126, 36, 768-36, 60)},
+		{"4x, centred", image.Rect(272, 17, 1296, 977), image.Rect(1296-48-126, 17+48, 1296-48, 17+72)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := frontend.PausedOSDRect(tt.picture); got != tt.want {
+				t.Errorf("PausedOSDRect(%v) = %v, want %v", tt.picture, got, tt.want)
+			}
+		})
 	}
 }

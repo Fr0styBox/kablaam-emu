@@ -9,7 +9,7 @@ import (
 func TestGridFadesInWithTheRuler(t *testing.T) {
 	// The grid is the Debugger view's, never the Console view's: it shows
 	// only with the trays open, and fades in with the raster ruler.
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	g.SetGrid(debugger.GridTiles)
 	tick(t, g, 1)
 	if got := g.GridAlpha(); got != 0 {

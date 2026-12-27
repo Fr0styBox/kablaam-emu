@@ -1,41 +1,9 @@
 package frontend
 
 import (
-	"image"
-	"math"
-
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
-)
-
-// The canvas with the Debugger's trays all the way open: a side tray each
-// side of the picture, and the bottom tray's height below.
-const (
-	openCanvasWidth  = debugger.SideTrayWidth + WindowWidth + debugger.SideTrayWidth
-	openCanvasHeight = WindowHeight + debugger.BottomTrayHeight
-)
-
-// trays is where the trays sit in the open canvas, the picture's top-left
-// corner at (debugger.SideTrayWidth, 0). The side trays run its full
-// height, and the bottom tray sits between them, under the picture. The
-// left tray gives up its right edge to the raster ruler.
-var trays = debugger.Trays{
-	Left:   image.Rect(0, 0, debugger.SideTrayWidth-debugger.RulerWidth, openCanvasHeight),
-	Right:  image.Rect(debugger.SideTrayWidth+WindowWidth, 0, openCanvasWidth, openCanvasHeight),
-	Bottom: image.Rect(debugger.SideTrayWidth, WindowHeight, debugger.SideTrayWidth+WindowWidth, openCanvasHeight),
-	Scale:  Scale,
-}
-
-// pictureRect is where the picture sits in the open canvas.
-var pictureRect = image.Rect(debugger.SideTrayWidth, 0, debugger.SideTrayWidth+WindowWidth, WindowHeight)
-
-// rulerGutter is where the raster ruler sits in the open canvas: down the
-// picture's left edge, and on below it, beside the bottom tray, for
-// vblank's band.
-var rulerGutter = image.Rect(
-	debugger.SideTrayWidth-debugger.RulerWidth, 0,
-	debugger.SideTrayWidth, openCanvasHeight,
 )
 
 // rulerFadeTicks is how many ticks the raster ruler takes to fade in once
@@ -65,13 +33,6 @@ func (g *Game) gridAlpha() float32 {
 		return 0
 	}
 	return g.rulerAlpha()
-}
-
-// canvasPoint is where point p on the screen is in the canvas. Draw shows
-// the canvas shifted left by however much of the left tray is still in.
-func (g *Game) canvasPoint(p image.Point) image.Point {
-	side, _ := g.drawer.extent()
-	return p.Add(image.Pt(debugger.SideTrayWidth-side, 0))
 }
 
 // traysAtRest reports whether the trays have stopped moving: shut, or open
@@ -112,31 +73,28 @@ func (d drawer) opened() bool { return d.open && d.tick == slideTicks }
 // showing reports whether any of the trays is out.
 func (d drawer) showing() bool { return d.tick > 0 }
 
-// extent is how far out each tray is, in canvas pixels: side for each side
-// tray, bottom for the bottom one. They follow smoothstep, an S-curve that
-// starts and finishes slowly, so the trays ease out rather than jump.
-func (d drawer) extent() (side, bottom int) {
+// out is how far out the trays are, from 0 (shut) to 1 (open). It follows
+// smoothstep, an S-curve that starts and finishes slowly, so the trays ease
+// out rather than jump.
+func (d drawer) out() float64 {
 	t := float64(d.tick) / slideTicks
-	eased := t * t * (3 - 2*t)
-	return int(math.Round(eased * debugger.SideTrayWidth)), int(math.Round(eased * debugger.BottomTrayHeight))
+	return t * t * (3 - 2*t)
 }
 
-// window is the OS window, as far as the trays need it. Positions and sizes
-// are in device-independent pixels, which the canvas matches 1:1.
+// window is the OS window, as far as the Frontend changes it. It has no way
+// to move or resize it: that is the player's to do (ADR 0008).
 type window interface {
-	Position() (x, y int)
-	SetPosition(x, y int)
-	SetSize(width, height int)
 	SetTitle(title string)
+	IsFullscreen() bool
+	SetFullscreen(fullscreen bool)
 }
 
 // ebitenWindow is the real window, through Ebitengine.
 type ebitenWindow struct{}
 
-func (ebitenWindow) Position() (int, int)      { return ebiten.WindowPosition() }
-func (ebitenWindow) SetPosition(x, y int)      { ebiten.SetWindowPosition(x, y) }
-func (ebitenWindow) SetSize(width, height int) { ebiten.SetWindowSize(width, height) }
-func (ebitenWindow) SetTitle(title string)     { ebiten.SetWindowTitle(title) }
+func (ebitenWindow) SetTitle(title string)         { ebiten.SetWindowTitle(title) }
+func (ebitenWindow) IsFullscreen() bool            { return ebiten.IsFullscreen() }
+func (ebitenWindow) SetFullscreen(fullscreen bool) { ebiten.SetFullscreen(fullscreen) }
 
 // ToggleDebugger opens the Debugger's trays if they are shut or shutting,
 // and shuts them if they are open or opening. ToggleKey calls it. While
@@ -148,25 +106,4 @@ func (g *Game) ToggleDebugger() {
 		return
 	}
 	g.drawer.open = !g.drawer.open
-}
-
-// slideTrays moves the trays one tick, and fits the window around them: as
-// big as the canvas, so nothing is scaled, and moved left by the left tray's
-// extent, so the picture stays where it is on screen. The screen's left edge
-// stops the window, and the picture moves right as far as it must; shifted
-// remembers how far the window really moved, so shutting the trays puts it
-// back.
-func (g *Game) slideTrays() {
-	before := g.drawer.tick
-	g.drawer.step()
-	if g.drawer.tick == before {
-		return
-	}
-	side, _ := g.drawer.extent()
-	x, y := g.window.Position()
-	pictureX := x + g.shifted
-	newX := max(pictureX-side, 0)
-	g.shifted = pictureX - newX
-	g.window.SetPosition(newX, y)
-	g.window.SetSize(g.Layout(0, 0))
 }
