@@ -257,8 +257,7 @@ func (n stripNote) draw(dst *ebiten.Image, bar image.Rectangle) {
 
 	x := max(min(n.over.Min.X, bar.Max.X-widget.Unit-size.X), widget.Unit)
 	plate := image.Rectangle{Max: size}.Add(image.Pt(x, bar.Min.Y-widget.Unit-size.Y))
-	widget.Fill(dst, plate, widget.Bezel)
-	widget.Outline(dst, plate, widget.Rule)
+	widget.Tray(dst, plate)
 	tx, ty := float64(plate.Min.X+widget.Unit), float64(plate.Min.Y+widget.Unit)
 	for _, s := range first {
 		widget.Text(dst, s, widget.Label, tx, ty, widget.Silk)
@@ -270,15 +269,22 @@ func (n stripNote) draw(dst *ebiten.Image, bar image.Rectangle) {
 	}
 }
 
+// state is how c is drawn when the mouse isn't holding it.
+func (c stripControl) state() widget.ButtonState {
+	if c.press == nil {
+		return widget.ButtonDisabled
+	}
+	return widget.ButtonNormal
+}
+
 // draw draws the bar and its controls on dst, an image of the layout's size.
-func (l stripLayout) draw(dst *ebiten.Image) {
-	widget.Fill(dst, l.bar, widget.Bezel)
-	widget.HRule(dst, l.bar.Min.X, l.bar.Max.X, l.bar.Min.Y)
+// look is how each control is drawn.
+func (l stripLayout) draw(dst *ebiten.Image, look func(stripControl) widget.ButtonState) {
+	// Only its top edge shows: the others run off the window.
+	bar := l.bar.Inset(-widget.TrayEdge)
+	bar.Min.Y = l.bar.Min.Y
+	widget.Tray(dst, bar)
 	for _, c := range l.controls {
-		state := widget.ButtonNormal
-		if c.press == nil {
-			state = widget.ButtonDisabled
-		}
-		widget.Button(dst, c.rect, widget.NoIcon, c.label, state)
+		widget.Button(dst, c.rect, widget.NoIcon, c.label, look(c))
 	}
 }

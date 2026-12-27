@@ -1,6 +1,6 @@
 # Frontend and Debugger UI design
 
-The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6). So has the Console view's look (4.2, 4.6), in the prototype on the branch `prototype/console-view`. The rest of the motion has not.
+The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6). So has the Console view's look (4.2, 4.6), in the prototype on the branch `prototype/console-view`. The rest of the motion has not. The Debugger's modelled look was chosen in [Debugger as a modelled oscilloscope bench](https://github.com/seanscott00/kablaam-emu/issues/291), from the prototype on the branch `prototype/debugger-bench`.
 
 ## Contents
 
@@ -41,9 +41,9 @@ The shared frame (every System):
 
 | Name | Hex | Role |
 |---|---|---|
-| bezel | `#34414C` | Tray surface, the instrument's body |
-| well | `#1B2329` | Recessed areas: the picture's surround, value fields, memory views. The scope's screen glass |
-| rule | `#4C5B67` | Dividers between panels, the picture's outline |
+| bezel | `#2F3B45` | Tray surface, the instrument's body |
+| well | `#171E23` | Recessed areas: the picture's surround, value fields, memory views. The scope's screen glass |
+| rule | `#4C5B67` | The picture's outline, a trace's graticule |
 | silk | `#D3DADF` | Text and labels, like a front panel's silkscreen |
 | dim | `#A1AEB6` | Secondary text: field names, units, explanations, disabled controls |
 | fault | `#E5584F` | Errors only. Never a channel colour, never decoration |
@@ -61,13 +61,13 @@ The four channels (the shared slots; each System says which chip sits on which):
 | ch3 | `#D46BB3` magenta | APU | APU |
 | ch4 | `#7CC46A` green | Cartridge and controllers (outside the console's chips) | Cartridge and joypad |
 
-The unlit LED of the Audio tab (4.8): ch3 unlit `#744665`, ch3 as a lamp's plastic looks with no light behind it.
+The unlit LED of the Audio tab (4.8): ch3 unlit, about `#744665`, ch3 as a lamp's plastic looks with no light behind it.
 
 Rules for channel colours:
 
-- A channel colour says **which chip a value belongs to**. It is never used for state (running, paused), for buttons, or for decoration. The one exception, made on purpose, is the LED on each channel's button in the Audio tab (4.8), lit while the channel is heard: its colour still says which chip, and the crossed speaker and the thicker border say it is muted without colour.
-- It appears as a 4 px spine down a tray's left edge, the tick before a panel's name, a lane on the raster ruler, the outline of a highlight in a memory view, and the flash on a value that changed.
-- Text stays silk on bezel or well. Channel colour is never used for body text, so legibility doesn't depend on telling yellow from green. Every coloured mark also has a label or a position that says the same thing (accessible without colour vision).
+- A channel colour says **which chip a value belongs to**. It is never used for state (running, paused), for buttons, or for decoration. The one exception, made on purpose, is the LED on each channel's button in the Audio tab (4.8), lit while the channel is heard: its colour still says which chip, and the crossed speaker and the pushed-in key say it is muted without colour.
+- It appears as a 4 px spine let into a tray's face down its left side, the tick before a panel's name, a lane on the raster ruler, the outline of a highlight in a memory view, and the flash on a value that changed.
+- Text stays silk or dim on bezel or well. Dim is never used on a raised key, where it is only 3.6:1. Channel colour is never used for body text, so legibility doesn't depend on telling yellow from green. Every coloured mark also has a label or a position that says the same thing (accessible without colour vision).
 
 **The System's own accent** sits inside the frame, never on it: for the NES, the picture, real palette swatches, and the 8x8 tile grid (the layout unit below and the optional dot grid from #106).
 
@@ -89,7 +89,7 @@ Rules for channel colours:
 
 ### Layout
 
-- **The unit is 8 px**, the NES tile. Tray widths, gaps and panel heights are multiples of it. Padding inside a panel is 8; the gap between panels is 16 with a 1 px rule in the middle.
+- **The unit is 8 px**, the NES tile. Tray widths, gaps and panel heights are multiples of it. Padding inside a panel is 8; the gap between panels is 16 with an engraved groove in the middle.
 - **Side trays are 400 px wide** (50 units), the left one's last 24 px left free for the raster ruler: about 38 value characters, enough for a disassembly line with its bytes.
 - **The bottom tray is 274 px tall**: a 32 px control row, then 240 px of content (the four nametables at half size), then 2 px of padding. There is no separate row for the tabs: they sit at the right end of the control row, before the tray's place control.
 - **The picture takes what's left**: the largest whole-number scale that fits the space between the trays, centred in it, sitting in a well. Spare space is well, never stretched picture.
@@ -109,8 +109,15 @@ The 3x case in a maximised window is tight by a few pixels (taskbar height varie
 
 ### Shape
 
-- Panels are square-cornered sections of a tray, divided by rules. No cards, no shadows.
-- Things you press (buttons, tabs, the slider's thumb) have a 3 px radius and a 1 px rule outline; the selected one is filled silk with bezel text. A button that stays pressed in, such as a muted channel's, keeps its fill and size, and its outline thickens inward to 3 px. The rounding marks "this is a control".
+- **Depth says what a thing is.** Raised is pressable, or a separate instrument, as each tray is. Sunken holds a value or an image. Flush can't be pressed. The exception is the Input tab's controller buttons: they picture a real controller's, so they are raised, though the mouse can't press them.
+- **One light**: warm from the upper left, with a cool fill from the right, as on the TV.
+- Panels are sections of a tray, divided by engraved grooves.
+- Texture goes on a tray's face, never behind a value in a well.
+- The bottom tray's lower edge runs off the window, because its views leave no room for one.
+- Decoration goes only in spare space, and never takes any from the picture or a tray.
+- A tray's shadow never falls on the picture or the raster ruler: it would change the picture's colours.
+- The trays, wells and controls are images of modelled parts, with every value, label, trace and channel mark drawn live on top. `internal/widget/kit/README.md` says how they are made, cut and scaled.
+- Things you press (buttons, tabs, the slider's thumb) are keys. A key is raised when it can be pressed, with silk text. Disabled, it is flush with the tray, with a hairline round it and dim text. Selected, as the open tab is, it is pushed in and silk, with bezel text. A key that stays pressed in, such as a muted channel's, is pushed in and keeps its colour. The mouse pushes a key in at once, and it comes up when the button is let go or the mouse slides off. The control strip and the idle TV's prompt have the same keys and surface.
 - Focus (keyboard): a 2 px silk outline, offset 2 px. Always visible.
 
 ### Motion
@@ -201,7 +208,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass. Until the ROM browser (#284) and drag-and-drop (#285) are built, its button is dim and it says to run `kablaam game.nes` instead.
+- The prompt sits on a raised plate with a tray's face: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass. Until the ROM browser (#284) and drag-and-drop (#285) are built, its button is dim and it says to run `kablaam game.nes` instead.
 - Pause, Reset and Power off are disabled (dim) with no ROM (4.5 has the strip). Every action is a button; the shortcut is printed beside it where there is one.
 - The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`frontend/tv/model/build_tv.py`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. `frontend/tv/model/README.md` records how it was made and its licence, CC BY 4.0.
 - **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
@@ -275,7 +282,7 @@ With effects at 0 or reduced motion on, the cut and the timing are the same: the
 
 The picture fills the TV's screen at whatever scale fits (the shader smooths non-whole scales here; whole-number scale is a Debugger rule). The control strip shows when the mouse moves and fades after 2.5 s. Nothing else is on the screen.
 
-**The control strip** is a 40 px bezel bar across the window's bottom edge, over the TV, so the picture never moves for it. In a window too narrow for its buttons it shrinks to fit.
+**The control strip** is a 40 px bar with a tray's face across the window's bottom edge, over the TV, so the picture never moves for it. In a window too narrow for its buttons it shrinks to fit.
 
 - It stays while the mouse rests on it, or keyboard focus is on it. The mouse pointer hides with the strip, and moving the mouse brings both back.
 - Tab shows it and moves focus through it, dim buttons included; Enter or Space presses, and Esc lets go. A click shows a hidden strip but presses nothing.
@@ -447,7 +454,7 @@ Audio (ch3): a row for each of the APU's channels, with its name, its registers 
 
 - **Sizes**: a 16 px line of headings, then five 40 px rows, 4 px apart. The left block is 208 px wide, with 104 px for the name; the traces are 320 px; the right-hand column is 200 px.
 - **Registers**: Control is `$4000`, `$4004`, `$4008`, `$400C` or `$4010`, with bits the hardware ignores as 0. Period is the 11-bit timer period, or noise's period index; the DMC's rate is in its Control. Both flash after a step that changed them. The line under them decodes them, and for a silent channel says why in place of its pitch: `silent: off in $4015`, `length 0`, `linear 0` or `swept out of range`.
-- **Muting**: clicking a channel's name mutes it in the Frontend's mix, and clicking again lets it be heard. The Core still emits it, the way unplugging the audio lead or turning the TV down doesn't change what the console puts out. The name is a button with an LED (`●`), a speaker and the name. Heard, the LED is lit in ch3 magenta. Muted, it goes to ch3 unlit, the speaker is crossed, the button's outline thickens inward, and the trace dims but keeps moving. The change is instant. The LED shows only the mute: a silent channel that isn't muted stays lit.
+- **Muting**: clicking a channel's name mutes it in the Frontend's mix, and clicking again lets it be heard. The Core still emits it, the way unplugging the audio lead or turning the TV down doesn't change what the console puts out. The name is a button with an LED (`●`), a speaker and the name. Heard, the LED is lit in ch3 magenta. Muted, it goes to ch3 unlit, the speaker is crossed, the key stays pushed in, and the trace dims but keeps moving. The change is instant. The LED shows only the mute: a silent channel that isn't muted stays lit.
 - **Traces**: one Frame across, 93 CPU cycles to a pixel, each column drawn from the lowest level to the highest in its cycles, so a pulse one cycle wide still shows. The scale is fixed: 0 to 15, and 0 to 127 for the DMC.
 - **While running**, the pulses and the triangle are held steady, as a scope's trigger does: the wave rises at the first division, so a held note stands still. Noise and the DMC have no one wave to hold, and show the latest Frame.
 - **Otherwise** (paused, stepped, at a breakpoint or an error) every trace's right edge is now, and the heading adds `ending now`. A reset keeps the traces; a new Console clears them.
@@ -627,9 +634,20 @@ Where it strains (for later Systems, not the NES):
 ## 6. Open risks
 
 - **Four colours on a dark ground could still read as a "hacker" theme** if the channels leak into decoration. The rule in section 2 is what stops it; it needs holding to during implementation.
-- **The dark well `#1B2329` is close to a tinted near-black**, one of the defaults. It is kept on purpose (a scope screen, and a dark surround for the game picture), and was confirmed on the rendered still (last item).
+- **The dark well `#171E23` is close to a tinted near-black**, one of the defaults. It is kept on purpose (a scope screen, and a dark surround for the game picture), and was confirmed on the rendered still (last item).
 - **The TV art does a lot of the Console view's work** (settled, 4.2). Without good art the first screen falls flat. The Blender render was tried in the prototype with the game running in it, and confirmed.
 - **3x in a maximised window at 1080p is a few pixels from failing.** The 2x floor holds, but the default experience may be 2x for some taskbar sizes.
-- **Contrast**, measured in the substrate prototype: silk on bezel 7.4:1, dim on bezel 4.6:1, dim in a well 7.0:1. Dim was `#93A1AB` (3.95:1 on bezel, too faint for field names) and was lightened to `#A1AEB6`, the least change that reaches 4.5:1.
+- **Contrast** is measured at the worst pixel of each rendered part, and `internal/widget`'s tests keep it at 4.5:1 or more:
+
+  | Text and surface | Contrast |
+  |---|---|
+  | silk / dim on a tray | 7.6:1 / 4.7:1 |
+  | silk / dim in a well | 11.9:1 / 7.4:1 |
+  | silk on a raised key | 5.8:1 |
+  | silk on a pushed-in key | 7.4:1 |
+  | dim on a disabled key | 5.0:1 |
+  | bezel colour on a selected key | 7.1:1 |
+
+  Dim passes on a tray because the tray is darker than the flat bezel was (`#34414C`). A changed value's flash is the exception: it starts at 2.4:1 to 3.9:1 behind its text, and fades past 4.5:1 within about 0.2 s.
 - **The tile grid follows the background's scroll, not the screen** (settled, #167). Once a game scrolls, its background tiles sit up to 7 Dots off the screen's 8 Dot grid, and a split screen (the status bar in Super Mario Bros.) scrolls each part differently. A grid that marks real tile edges needs the scroll on each Scanline, and the raster ruler's ticks need the register writes. Neither is state, so the PPU reports both to an optional observer, added in milestone 5 (ADR 0009). The tile grid now follows each Scanline's drawn scroll, and falls back to the screen's grid where the background is off.
 - **ASCII can't show colour, type or motion.** This document settles structure. The palette and type were confirmed on a rendered still of 4.8 in the real fonts and colours, drawn by [UI substrate](https://github.com/seanscott00/kablaam-emu/issues/149) (`cmd/ui-substrate-prototype/stills/debugger-view-4.8-confirmed.png` on the branch `prototype/ui-substrate`, never merged).

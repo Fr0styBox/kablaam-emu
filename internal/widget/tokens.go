@@ -1,6 +1,6 @@
 // Package widget is the Frontend's small kit of custom widgets (ADR 0007,
-// UI substrate), drawn with Ebitengine's vector and text/v2 packages: the
-// design's tokens from docs/design/ui.md, section 2, and the pieces the
+// UI substrate), drawn with Ebitengine from the images of modelled parts in kit,
+// its vector and text/v2 packages: the design's tokens from docs/design/ui.md, section 2, and the pieces the
 // Debugger's trays are built from. Wells, channel spines, panel names,
 // buttons and value fields that flash; hit regions; and the explain line,
 // with hover and pin.
@@ -20,9 +20,9 @@ func hex(v uint32) color.RGBA {
 
 // The shared frame's colours.
 var (
-	Bezel = hex(0x34414C) // tray surface, the instrument's body
-	Well  = hex(0x1B2329) // recessed areas: value fields, the picture's surround
-	Rule  = hex(0x4C5B67) // dividers, outlines of controls
+	Bezel = hex(0x2F3B45) // tray surface, the instrument's body
+	Well  = hex(0x171E23) // recessed areas: value fields, the picture's surround
+	Rule  = hex(0x4C5B67) // the picture's outline, a scope's graticule
 	Silk  = hex(0xD3DADF) // text and labels
 	Dim   = hex(0xA1AEB6) // secondary text: field names, captions, disabled controls
 	Fault = hex(0xE5584F) // errors only
@@ -45,17 +45,11 @@ var (
 	OSDShadow = hex(0x0B1A10) // one font pixel down and right of the text
 )
 
-// Ch3Unlit is Ch3 as an LED's plastic looks with no light behind it. The Audio
-// tab's channel LEDs are the one place a channel colour shows state
-// (docs/design/ui.md, 2, Colour).
-var Ch3Unlit = hex(0x744665)
-
 // Layout and shape, in window pixels.
 const (
 	Unit       = 8 // the layout unit, an NES tile; padding inside a panel
 	PanelGap   = 2 * Unit
-	SpineWidth = 4 // a tray's channel spine
-	Radius     = 3 // the corners of things you press
+	SpineWidth = 4 // a tray's channel spine, or a tab's
 )
 
 // Mix blends a toward b by t, from 0 (all a) to 1 (all b).

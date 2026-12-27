@@ -13,9 +13,12 @@ func Fill(dst *ebiten.Image, r image.Rectangle, c color.Color) {
 	vector.FillRect(dst, float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()), c, false)
 }
 
-// HRule draws a 1 px rule across from x0 to x1 at y.
+// HRule draws a divider across a tray from x0 to x1 at y: a groove engraved
+// in its face, which stops short of the tray's rounded edges.
 func HRule(dst *ebiten.Image, x0, x1, y int) {
-	Fill(dst, image.Rect(x0, y, x1, y+1), Rule)
+	x0, x1 = x0+TrayEdge, x1-TrayEdge
+	Fill(dst, image.Rect(x0, y, x1, y+1), grooveColour)
+	Fill(dst, image.Rect(x0, y+1, x1, y+2), lipColour)
 }
 
 // Outline draws a 1 px outline just inside r, such as a highlight's in a
@@ -27,10 +30,18 @@ func Outline(dst *ebiten.Image, r image.Rectangle, c color.Color) {
 	Fill(dst, image.Rect(r.Max.X-1, r.Min.Y+1, r.Max.X, r.Max.Y-1), c) // right
 }
 
-// Spine draws a tray's channel spine down its left edge, and returns the
-// rest of the tray.
+// The channel spine's place on a tray: in from its left edge, and short of its
+// top and bottom, so it is on the face.
+const (
+	spineInset = 7
+	spineEnds  = 12
+)
+
+// Spine draws a tray's channel spine, let into its face down the left side,
+// and returns the tray less the spine's width.
 func Spine(dst *ebiten.Image, tray image.Rectangle, ch color.RGBA) image.Rectangle {
-	Fill(dst, image.Rect(tray.Min.X, tray.Min.Y, tray.Min.X+SpineWidth, tray.Max.Y), ch)
+	x := tray.Min.X + spineInset
+	inlay(dst, image.Rect(x, tray.Min.Y+spineEnds, x+SpineWidth, tray.Max.Y-spineEnds), ch)
 	tray.Min.X += SpineWidth
 	return tray
 }
@@ -38,7 +49,7 @@ func Spine(dst *ebiten.Image, tray image.Rectangle, ch color.RGBA) image.Rectang
 // PanelName draws a panel's name at (x, y), with its channel's tick before
 // it.
 func PanelName(dst *ebiten.Image, x, y int, name string, ch color.RGBA) {
-	Fill(dst, image.Rect(x, y+Unit, x+Unit, y+2*Unit), ch)
+	inlay(dst, image.Rect(x, y+Unit, x+Unit, y+2*Unit), ch)
 	Text(dst, name, Label, float64(x+2*Unit), float64(y), Silk)
 }
 
@@ -73,39 +84,44 @@ func ButtonWidth(icon Icon, label string) int {
 type ButtonState int
 
 const (
-	ButtonNormal   ButtonState = iota // a rule outline and silk label
-	ButtonSelected                    // pressed or selected: filled silk, bezel label
-	ButtonDisabled                    // can't be pressed now: a dim label
-	ButtonPressed                     // pressed in and staying in: the outline thickened inward
+	ButtonNormal   ButtonState = iota // raised: it can be pressed
+	ButtonSelected                    // chosen, as a tab is: pushed in, and silk
+	ButtonDisabled                    // can't be pressed now: flush, with a hairline round it
+	ButtonPressed                     // pushed in: the mouse is holding it, or it stays in
 )
 
-// pressedOutline is how wide a pressed button's outline is. It grows inward
-// from the usual 1 px, so the button stays the same size.
-const pressedOutline = 3
+// part is what a button in state s is drawn from.
+func (s ButtonState) part() part {
+	switch s {
+	case ButtonSelected:
+		return partKeySelected
+	case ButtonDisabled:
+		return partKeyDisabled
+	case ButtonPressed:
+		return partKeyDown
+	default:
+		return partKeyUp
+	}
+}
 
-// Button draws a thing you press in r, in state: rounded corners and a rule
-// outline, or filled silk when selected, and icon, if any, before label.
+// LabelColour is the colour of what is written on a button in state s. Dim is
+// too faint on a raised key, so only a disabled one has it.
+func (s ButtonState) LabelColour() color.RGBA {
+	switch s {
+	case ButtonSelected:
+		return Bezel
+	case ButtonDisabled:
+		return Dim
+	default:
+		return Silk
+	}
+}
+
+// Button draws a thing you press in r, in state, and on it icon, if any, before
+// label.
 func Button(dst *ebiten.Image, r image.Rectangle, icon Icon, label string, state ButtonState) {
-	width := float32(1)
-	if state == ButtonPressed {
-		width = pressedOutline
-	}
-	// Half the stroke's width in, so it covers whole pixels just inside r.
-	path := roundedRect(float32(r.Min.X)+width/2, float32(r.Min.Y)+width/2, float32(r.Dx())-width, float32(r.Dy())-width, Radius)
-	var op vector.DrawPathOptions
-	op.AntiAlias = true
-	fg := Silk
-	if state == ButtonSelected {
-		op.ColorScale.ScaleWithColor(Silk)
-		vector.FillPath(dst, path, nil, &op)
-		fg = Bezel
-	} else {
-		op.ColorScale.ScaleWithColor(Rule)
-		vector.StrokePath(dst, path, &vector.StrokeOptions{Width: width}, &op)
-		if state == ButtonDisabled {
-			fg = Dim
-		}
-	}
+	state.part().stretch(dst, r)
+	fg := state.LabelColour()
 	x := r.Min.X + Unit
 	if icon != NoIcon {
 		mid := (r.Min.Y + r.Max.Y) / 2
@@ -120,22 +136,6 @@ func Button(dst *ebiten.Image, r image.Rectangle, icon Icon, label string, state
 		x += iconWidth + iconGap
 	}
 	Text(dst, label, Label, float64(x), float64(r.Min.Y), fg)
-}
-
-// roundedRect is the outline of a rectangle with corners of radius rad.
-func roundedRect(x, y, w, h, rad float32) *vector.Path {
-	var p vector.Path
-	p.MoveTo(x+rad, y)
-	p.LineTo(x+w-rad, y)
-	p.ArcTo(x+w, y, x+w, y+rad, rad)
-	p.LineTo(x+w, y+h-rad)
-	p.ArcTo(x+w, y+h, x+w-rad, y+h, rad)
-	p.LineTo(x+rad, y+h)
-	p.ArcTo(x, y+h, x, y+h-rad, rad)
-	p.LineTo(x, y+rad)
-	p.ArcTo(x, y, x+rad, y, rad)
-	p.Close()
-	return &p
 }
 
 // Align is where a value sits in its field.
@@ -162,11 +162,11 @@ func FieldWidth(s string) int {
 // ValueField draws s in a well in r, a line high, flashing in ch by
 // strength, from FlashStrength: 0 is no flash.
 func ValueField(dst *ebiten.Image, r image.Rectangle, s string, align Align, ch color.RGBA, strength float64) {
-	bg := Well
+	well := image.Rect(r.Min.X, r.Min.Y+1, r.Max.X, r.Max.Y-1)
+	WellPanel(dst, well)
 	if strength > 0 {
-		bg = Mix(Well, ch, flashMix*strength)
+		Fill(dst, well.Inset(1), Mix(Well, ch, flashMix*strength))
 	}
-	Fill(dst, image.Rect(r.Min.X, r.Min.Y+1, r.Max.X, r.Max.Y-1), bg)
 	y := float64(r.Min.Y)
 	if align == AlignRight {
 		TextRight(dst, s, Value, float64(r.Max.X-fieldInset), y, Silk)
@@ -178,11 +178,10 @@ func ValueField(dst *ebiten.Image, r image.Rectangle, s string, align Align, ch 
 // caretWidth is the width of a text field's caret.
 const caretWidth = 2
 
-// TextField draws s in a well in r, a line high, as a field you type into,
-// with a rule outline; and with the caret after s while it has focus.
+// TextField draws s in a well in r, a line high, as a field you type into, with
+// the caret after s while it has focus.
 func TextField(dst *ebiten.Image, r image.Rectangle, s string, focused bool) {
-	Fill(dst, r, Well)
-	Outline(dst, r, Rule)
+	WellPanel(dst, r)
 	Text(dst, s, Value, float64(r.Min.X+fieldInset), float64(r.Min.Y), Silk)
 	if focused {
 		x := r.Min.X + fieldInset + int(Width(s, Value)+0.5) + 1
@@ -193,13 +192,15 @@ func TextField(dst *ebiten.Image, r image.Rectangle, s string, focused bool) {
 // LEDSize is how wide and high LED draws an indicator light.
 const LEDSize = 10
 
-// LED draws an indicator light with its top-left corner at (x, y): a round
-// lens in c, lit or unlit, set in a dark rim.
-func LED(dst *ebiten.Image, x, y int, c color.Color) {
-	const radius = LEDSize / 2
-	cx, cy := float32(x+radius), float32(y+radius)
-	Dot(dst, cx, cy, radius, Well)
-	Dot(dst, cx, cy, radius-1, c)
+// LED draws a ch3 indicator light with its top-left corner at (x, y), lit or
+// unlit: a round lens set in a dark rim. The Audio tab's channel LEDs are the
+// one place a channel colour shows state (docs/design/ui.md, 2, Colour).
+func LED(dst *ebiten.Image, x, y int, lit bool) {
+	p := partLEDUnlit
+	if lit {
+		p = partLEDLit
+	}
+	p.stamp(dst, image.Pt(x+LEDSize/2, y+LEDSize/2))
 }
 
 // SpeakerWidth is how wide Speaker draws its mark.
@@ -245,8 +246,8 @@ func Arrow(dst *ebiten.Image, r image.Rectangle, c color.Color) {
 	vector.FillPath(dst, &p, nil, &op)
 }
 
-// ExplainHeight is the height of a tray's explain line: a rule, padding,
-// a label line, a caption line, padding.
+// ExplainHeight is the height of a tray's explain line: a rule, whose lip is in
+// the padding after it, a label line, a caption line, padding.
 const ExplainHeight = 1 + Unit + lineHeight + captionLineHeight + Unit
 
 // The pin before a pinned explanation: a round head on a needle.
