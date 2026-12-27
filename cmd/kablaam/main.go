@@ -36,13 +36,20 @@
 // motion and the TV's sounds, each heard or seen at once. Tab moves through them, and Left
 // and Right move the focused slider. The strip still works while they are open, so
 // the game can be paused to tune it on a still picture. Esc, or a click on the TV,
-// shuts them. They last until kablaam is closed.
+// shuts them.
+//
+// The Display settings, the volume and the ROM folder are kept between runs, in
+// kablaam/settings.json in the user's configuration folder (%AppData% on Windows).
+// They are saved as the window closes, if any has changed. Deleting the file brings
+// the defaults back. -shot, -record and -play neither read nor write it, so they
+// start from the defaults.
 //
 // Ctrl+O, or either Choose a ROM button, opens the ROM browser: a sheet that
 // lists a folder's ROMs, and says which run here and why the others don't. It
-// starts in the folder of the ROM on the command line, or the one kablaam was run
-// from. The arrows move, Enter or a double-click powers a ROM on or opens a
-// folder, typing filters the list, and Esc clears the filter, then closes. On a
+// starts in the folder of the ROM on the command line, or else the last one it was
+// in, or the one kablaam was run from if there is none. The arrows move, Enter or a
+// double-click powers a ROM on or opens a folder, typing filters the list, and Esc
+// clears the filter, then closes. On a
 // gamepad, A or Start opens it from the idle TV, the D-pad moves, A chooses and
 // B goes back. A running game is held while it is open.
 //
@@ -609,7 +616,11 @@ func run(o options, rom []byte) error {
 		case o.record != "":
 			return recordRun(o, game)
 		}
-		return runWindow(game)
+		configDir, err := os.UserConfigDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "the settings won't be kept:", err)
+		}
+		return withSettings(settingsPath(o, configDir), game, os.Stderr, func() error { return runWindow(game) })
 	}
 
 	game.Display = o.display
