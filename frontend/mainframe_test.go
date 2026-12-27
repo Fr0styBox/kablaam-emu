@@ -1,6 +1,7 @@
 package frontend_test
 
 import (
+	"bytes"
 	"image"
 	"slices"
 	"testing"
@@ -165,5 +166,23 @@ func TestMainframeMovesWithTheSlide(t *testing.T) {
 				t.Errorf("the first right vent is at %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestShotStopsTheSlidePartWay(t *testing.T) {
+	g, _ := newTrayGame(t)
+	var out bytes.Buffer
+	const frame = 25 // the trays would be open by then, so they wait for it
+	s := &frontend.Shot{Game: g, Frame: frame, Debugger: true, Slide: traySlideTicks / 2, Out: &out}
+
+	tickUntilReady(t, s)
+	for range 2 { // and it stays there until it is drawn
+		if got := sideTrayOut(g); got != 200 {
+			t.Errorf("the right tray is %d pixels out, want 200, halfway", got)
+		}
+		if got := g.Console.PPU.Frame; got != frame {
+			t.Errorf("PPU.Frame = %d, want %d", got, frame)
+		}
+		shotTick(t, s, 3)
 	}
 }

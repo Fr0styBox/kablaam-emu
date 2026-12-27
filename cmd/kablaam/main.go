@@ -168,7 +168,9 @@
 // x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
 // times, each pixel an n x n block. -tab presses Tab that many times once
 // the trays are open, or in the strip, to show the focus outline; it needs
-// -debugger or -strip.
+// -debugger or -strip. -slide stops the trays that many ticks into the 18 of
+// their slide, from 1 to 17; it needs -debugger, and can't go with -tab or
+// -browse.
 package main
 
 import (
@@ -198,7 +200,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -tone\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
-	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
+	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n|-slide n]]\n" +
 	"                    [-display settings] [-paused] [-strip [-tab n]] [-browse folder [-filter text] [-down n]]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
@@ -218,6 +220,7 @@ type options struct {
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
 	audioTab    bool            // whether to open its Audio tab instead
 	strip       bool            // whether the screenshot shows the Console view's control strip
+	slide       int             // the tick of the trays' slide the screenshot stops them at; 0 opens them
 	tabs        int             // how many times to press Tab in the Debugger or the strip before the screenshot
 	display     tv.Settings     // how the Console view looks in the screenshot
 	paused      bool            // whether the screenshot shows PAUSED on the TV
@@ -282,6 +285,7 @@ func parseArgs(args []string) (options, error) {
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
 	fs.BoolVar(&o.audioTab, "audio", false, "open the Debugger's Audio tab, in the bottom tray")
 	fs.BoolVar(&o.tone, "tone", false, "play a 440 Hz test tone through the audio pipeline, with no ROM")
+	fs.IntVar(&o.slide, "slide", 0, "stop the Debugger's trays this many ticks into their slide")
 	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger or the control strip, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -332,6 +336,12 @@ func parseArgs(args []string) (options, error) {
 			err = fmt.Errorf("-%s needs -browse: it is for the ROM browser's list", f.Name)
 		case (f.Name == "strip" || f.Name == "tab") && o.browse != "":
 			err = fmt.Errorf("-%s can't go with -browse: the ROM browser takes the strip's place, and all the keys", f.Name)
+		case f.Name == "slide" && !o.debugger:
+			err = errors.New("-slide needs -debugger: it stops the trays part way")
+		case f.Name == "slide" && (o.tabs != 0 || o.browse != ""):
+			err = errors.New("-slide can't go with -tab or -browse: they wait for the trays to open")
+		case f.Name == "slide" && (o.slide < 1 || o.slide > frontend.MaxSlide):
+			err = fmt.Errorf("-slide must be from 1 to %d", frontend.MaxSlide)
 		case f.Name == "tab" && !o.debugger && !o.strip:
 			err = errors.New("-tab needs -debugger or -strip: it focuses their controls")
 		}
@@ -552,6 +562,7 @@ func run(o options, rom []byte) error {
 		Game:        game,
 		Frame:       o.frames,
 		Debugger:    o.debugger,
+		Slide:       o.slide,
 		Grid:        o.grid,
 		Breakpoints: o.breakpoints,
 		Size:        o.size,

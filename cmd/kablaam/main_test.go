@@ -116,6 +116,13 @@ func TestParseArgs(t *testing.T) {
 		{"filter without browse, whose list it filters", []string{"-shot", "out.png", "-filter", "mario"}, options{}, true},
 		{"down without browse, whose list it moves in", []string{"-shot", "out.png", "-down", "1"}, options{}, true},
 		{"down negative", []string{"-shot", "out.png", "-browse", "roms", "-down", "-1"}, options{}, true},
+		{"slide stops the trays part way", []string{"-shot", "out.png", "-debugger", "-slide", "9", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, slide: 9, scale: 1}, false},
+		{"slide without debugger, whose trays it stops", []string{"-shot", "out.png", "-slide", "9", "game.nes"}, options{}, true},
+		{"slide with tab, which waits for the trays to open", []string{"-shot", "out.png", "-debugger", "-slide", "9", "-tab", "1", "game.nes"}, options{}, true},
+		{"slide with browse, which does too", []string{"-shot", "out.png", "-debugger", "-slide", "9", "-browse", "roms", "game.nes"}, options{}, true},
+		{"slide before its first tick", []string{"-shot", "out.png", "-debugger", "-slide", "0", "game.nes"}, options{}, true},
+		{"slide all the way open", []string{"-shot", "out.png", "-debugger", "-slide", "18", "game.nes"}, options{}, true},
 		{"tab negative", []string{"-shot", "out.png", "-debugger", "-tab", "-1", "game.nes"}, options{}, true},
 	}
 	for _, tt := range tests {
