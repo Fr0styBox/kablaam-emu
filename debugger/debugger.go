@@ -164,7 +164,7 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 		d.Run.Resume()
 	}
 
-	d.bottom.press.Handle(order, in)
+	d.bottom.held.Handle(order, in)
 
 	// Before the trays, so they lay out what a repeated step left.
 	d.hold.update(&d.Run, console, d.bottom.layout.steps, in)
@@ -198,13 +198,13 @@ func (d *Debugger) replayFileFocused(order widget.Regions) bool {
 	return ok && r.Rect == d.bottom.layout.input.file.rect && !r.Rect.Empty()
 }
 
-// DrawShadows draws the trays' shadows, as the last Update laid the trays out,
-// with their bodies, which Draw then covers. Call it from the Frontend's Draw before the picture and the raster ruler,
-// which stand against the trays in a small window: a shadow over them would
-// change the picture's colours.
+// DrawShadows draws the shadows round the trays, as the last Update laid the
+// trays out. Call it from the Frontend's Draw before the picture and the raster
+// ruler, which stand against the trays in a small window: a shadow over them
+// would change the picture's colours.
 func (d *Debugger) DrawShadows(screen *ebiten.Image) {
 	for _, body := range [...]image.Rectangle{d.cpu.layout.tray, d.ppu.layout.tray, bottomBody(d.bottom.layout.tray)} {
-		widget.Tray(screen, body)
+		widget.Shadow(screen, body)
 	}
 }
 

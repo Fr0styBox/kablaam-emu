@@ -17,6 +17,8 @@ The design in `docs/design/ui.md` (ADR 0008) is built from custom widgets: the F
 - **The hard parts aren't widgets anyway**: the raster ruler, the grid overlay, the Console view's frame and effects, and the eased transitions are plain Ebitengine drawing whichever library draws the trays.
 - **Still to build**: keyboard focus with the design's visible outline, and text fields (Run to Frame). These are what a library would have given for free.
 
+**Amended in milestone 8.5** ([Debugger as a modelled oscilloscope bench](https://github.com/seanscott00/kablaam-emu/issues/291)): the custom widgets draw trays, wells and controls from nine-slice images of modelled parts (`internal/widget/kit`), in place of vector shapes with 1 px rules. They are still the Frontend's own widgets, with no library: the image is only a control's surface, and values, labels, flashes and channel marks are drawn live on top.
+
 Considered:
 
 - **A debugui fork**: debugui has one bitmap font, one unexported style, no colour per widget and no rounded controls. A fork would rewrite its whole drawing layer and keep only its layout and input. Dropped before prototyping.

@@ -28,15 +28,22 @@ type part struct {
 	cut    int // how far in from the image's edges its corners go; 0 if it is never stretched
 }
 
+// How a key is cut: 4 px of shadow, or of the tray, round it, and corners that
+// take in its rounded edge.
+const (
+	keyMargin = 4
+	keyCut    = 10
+)
+
 // The parts that stretch.
 var (
 	partTray        = part{name: "module", margin: TrayShadow, cut: 32}
 	partWell        = part{name: "well", margin: 1, cut: 7}
-	partKeyUp       = part{name: "key-up", margin: 4, cut: 10}
-	partKeyDown     = part{name: "key-down", margin: 4, cut: 10}
-	partKeySelected = part{name: "key-selected", margin: 4, cut: 10}
-	partKeyDisabled = part{name: "key-disabled", margin: 4, cut: 10}
-	partKeyHeld     = part{name: "key-held", margin: 4, cut: 10}
+	partKeyUp       = part{name: "key-up", margin: keyMargin, cut: keyCut}
+	partKeyDown     = part{name: "key-down", margin: keyMargin, cut: keyCut}
+	partKeySelected = part{name: "key-selected", margin: keyMargin, cut: keyCut}
+	partKeyDisabled = part{name: "key-disabled", margin: keyMargin, cut: keyCut}
+	partKeyHeld     = part{name: "key-held", margin: keyMargin, cut: keyCut}
 )
 
 // The parts that are always one size.
@@ -158,7 +165,7 @@ const textureInset = 6
 // and its shadow round it. A side that should run off the window is put
 // TrayEdge outside it.
 func Tray(dst *ebiten.Image, r image.Rectangle) {
-	partTray.stretch(dst, r)
+	Shadow(dst, r)
 	face := r.Inset(textureInset)
 	clip := dst.SubImage(face).(*ebiten.Image)
 	for _, at := range tiles(textureSize, face) {
@@ -168,6 +175,10 @@ func Tray(dst *ebiten.Image, r image.Rectangle) {
 		clip.DrawImage(partTexture.image(), &op)
 	}
 }
+
+// Shadow draws the shadow round a tray at r. The part it is drawn from has the
+// tray's body in it, without its texture, for TrayBody to cover.
+func Shadow(dst *ebiten.Image, r image.Rectangle) { partTray.stretch(dst, r) }
 
 // TrayBody draws a tray's body as Tray does, without the shadow outside r.
 func TrayBody(dst *ebiten.Image, r image.Rectangle) { Tray(dst.SubImage(r).(*ebiten.Image), r) }

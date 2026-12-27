@@ -88,7 +88,7 @@ type bottomTray struct {
 	patterns   [2]view
 	scroll     image.Rectangle // ScrollWindow, from the last update
 
-	press widget.Press // the key the mouse is holding down; the Debugger sets it each tick
+	held widget.Press // the key the mouse is holding down; the Debugger sets it each tick
 }
 
 // bottomTab is which of the bottom tray's views is open.
@@ -132,7 +132,7 @@ func (b button) state() widget.ButtonState {
 
 // look is how btn is drawn this tick: as its state says, or down while the
 // mouse holds it.
-func (b *bottomTray) look(btn button) widget.ButtonState { return b.press.Look(btn.rect, btn.state()) }
+func (b *bottomTray) look(btn button) widget.ButtonState { return b.held.Look(btn.rect, btn.state()) }
 
 // textField is the Run to Frame field: where it is, what is typed in it,
 // whether it has keyboard focus, which shows its caret, and its
@@ -585,7 +585,7 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 		if bottomTab(tab) == b.tab {
 			state = widget.ButtonSelected
 		}
-		state = b.press.Look(r, state)
+		state = b.held.Look(r, state)
 		widget.Button(screen, r, widget.NoIcon, "", state)
 		spine := image.Rect(r.Min.X+tabSpineX, r.Min.Y+tabSpineEnds, r.Min.X+tabSpineX+widget.SpineWidth, r.Max.Y-tabSpineEnds)
 		widget.Fill(screen, spine, tabInfo[tab].channel)
@@ -637,6 +637,7 @@ func (b *bottomTray) drawViews(screen *ebiten.Image) {
 		widget.Text(screen, n.text, widget.Caption, float64(n.at.X), float64(n.at.Y), widget.Dim)
 	}
 	for pal, g := range l.groups {
+		widget.WellPanel(screen, g.Inset(1))
 		for i, c := range l.groupColors[pal] {
 			x := g.Min.X + pickerInset + i*pickerSwatch
 			widget.Fill(screen, image.Rect(x, g.Min.Y+pickerInset, x+pickerSwatch-1, g.Max.Y-pickerInset), c)

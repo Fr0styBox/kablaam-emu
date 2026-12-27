@@ -1,6 +1,6 @@
 // Package widget is the Frontend's small kit of custom widgets (ADR 0007,
-// UI substrate), drawn with Ebitengine's vector and text/v2 packages: the
-// design's tokens from docs/design/ui.md, section 2, and the pieces the
+// UI substrate), drawn with Ebitengine from the images of modelled parts in kit,
+// its vector and text/v2 packages: the design's tokens from docs/design/ui.md, section 2, and the pieces the
 // Debugger's trays are built from. Wells, channel spines, panel names,
 // buttons and value fields that flash; hit regions; and the explain line,
 // with hover and pin.

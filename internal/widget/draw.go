@@ -246,8 +246,8 @@ func Arrow(dst *ebiten.Image, r image.Rectangle, c color.Color) {
 	vector.FillPath(dst, &p, nil, &op)
 }
 
-// ExplainHeight is the height of a tray's explain line: a rule, padding,
-// a label line, a caption line, padding.
+// ExplainHeight is the height of a tray's explain line: a rule, whose lip is in
+// the padding after it, a label line, a caption line, padding.
 const ExplainHeight = 1 + Unit + lineHeight + captionLineHeight + Unit
 
 // The pin before a pinned explanation: a round head on a needle.

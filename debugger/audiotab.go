@@ -432,7 +432,7 @@ func (b *bottomTray) drawChannelName(screen *ebiten.Image, row audioRow, name st
 		state = widget.ButtonPressed
 	}
 	r := row.name
-	state = b.press.Look(r, state)
+	state = b.held.Look(r, state)
 	fg := state.LabelColour()
 	middle := (r.Min.Y + r.Max.Y) / 2
 	widget.Button(screen, r, widget.NoIcon, "", state)

@@ -1,6 +1,6 @@
 # Frontend and Debugger UI design
 
-The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6). The Debugger's modelled look was chosen in [Debugger as a modelled oscilloscope bench](https://github.com/seanscott00/kablaam-emu/issues/291), from the prototype on the branch `prototype/debugger-bench`. So has the Console view's look (4.2, 4.6), in the prototype on the branch `prototype/console-view`. The rest of the motion has not.
+The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6). So has the Console view's look (4.2, 4.6), in the prototype on the branch `prototype/console-view`. The rest of the motion has not. The Debugger's modelled look was chosen in [Debugger as a modelled oscilloscope bench](https://github.com/seanscott00/kablaam-emu/issues/291), from the prototype on the branch `prototype/debugger-bench`.
 
 ## Contents
 
@@ -109,11 +109,12 @@ The 3x case in a maximised window is tight by a few pixels (taskbar height varie
 
 ### Shape
 
-- **Depth says what a thing is.** Raised is pressable, or a separate instrument, as each tray is. Sunken holds a value or an image. Flush can't be pressed.
+- **Depth says what a thing is.** Raised is pressable, or a separate instrument, as each tray is. Sunken holds a value or an image. Flush can't be pressed. The exception is the Input tab's controller buttons: they picture a real controller's, so they are raised, though the mouse can't press them.
 - **One light**: warm from the upper left, with a cool fill from the right, as on the TV.
 - Panels are sections of a tray, divided by engraved grooves.
 - Texture goes on a tray's face, never behind a value in a well.
 - The bottom tray's lower edge runs off the window, because its views leave no room for one.
+- Decoration goes only in spare space, and never takes any from the picture or a tray.
 - A tray's shadow never falls on the picture or the raster ruler: it would change the picture's colours.
 - The trays, wells and controls are images of modelled parts, with every value, label, trace and channel mark drawn live on top. `internal/widget/kit/README.md` says how they are made, cut and scaled.
 - Things you press (buttons, tabs, the slider's thumb) are keys. A key is raised when it can be pressed, with silk text. Disabled, it is flush with the tray, with a hairline round it and dim text. Selected, as the open tab is, it is pushed in and silk, with bezel text. A key that stays pressed in, such as a muted channel's, is pushed in and keeps its colour. The mouse pushes a key in at once, and it comes up when the button is let go or the mouse slides off. The control strip and the idle TV's prompt have the same keys and surface.

@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/internal/widget"
@@ -51,13 +52,20 @@ func TestNineSlice(t *testing.T) {
 }
 
 func TestTiles(t *testing.T) {
-	got := widget.Tiles(256, image.Rect(100, 50, 400, 306))
-	want := []image.Point{{100, 50}, {356, 50}}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Errorf("Tiles = %v, want %v", got, want)
+	tests := []struct {
+		name string
+		r    image.Rectangle
+		want []image.Point
+	}{
+		{"wider than one, exactly one high", image.Rect(100, 50, 400, 306), []image.Point{{100, 50}, {356, 50}}},
+		{"nowhere", image.Rectangle{}, nil},
 	}
-	if got := widget.Tiles(256, image.Rectangle{}); len(got) != 0 {
-		t.Errorf("Tiles of nothing = %v, want none", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := widget.Tiles(256, tt.r); !slices.Equal(got, tt.want) {
+				t.Errorf("Tiles = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
