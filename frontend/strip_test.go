@@ -559,3 +559,20 @@ func TestStripIsInAShotOnlyWhenAsked(t *testing.T) {
 		})
 	}
 }
+
+func TestStripKeyIsDownWhileTheMouseHoldsIt(t *testing.T) {
+	g, w := newTrayGame(t)
+	p := newStripPlayer(t, g, w)
+	p.hover("Pause F5")
+	if got := g.StripLook("Pause F5"); got != widget.ButtonNormal {
+		t.Errorf("before the press Pause looks %v, want %v", got, widget.ButtonNormal)
+	}
+	p.do(widget.Input{Click: true, Held: true})
+	if got := g.StripLook("Resume F5"); got != widget.ButtonPressed {
+		t.Errorf("on the press it looks %v, want %v", got, widget.ButtonPressed)
+	}
+	p.do(widget.Input{})
+	if got := g.StripLook("Resume F5"); got != widget.ButtonNormal {
+		t.Errorf("once let go it looks %v, want %v", got, widget.ButtonNormal)
+	}
+}

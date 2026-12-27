@@ -423,6 +423,10 @@ func (l *ppuLayout) drawPalette(screen *ebiten.Image, body image.Rectangle) {
 		y := l.swatchAt[row*swatchColumns].Min.Y - swatchInset
 		widget.Text(screen, name, widget.Label, float64(l.left), float64(y), widget.Dim)
 	}
+	// Each palette's four swatches sit in one well.
+	for i := 0; i < paletteEntries; i += colorsPerPalette {
+		widget.Recess(screen, l.swatchAt[i].Union(l.swatchAt[i+colorsPerPalette-1]))
+	}
 	for i, r := range l.swatchAt {
 		widget.Fill(screen, r, l.swatches[i].RGBA)
 	}
@@ -436,7 +440,7 @@ func (t *ppuTray) drawSprites(screen *ebiten.Image, body image.Rectangle) {
 	widget.PanelName(screen, l.left, l.spritesY, "Sprites (OAM)", widget.Ch2)
 	for sprite, cell := range l.spriteAt {
 		preview := cell.Inset(spriteCellInset)
-		widget.Fill(screen, preview, widget.Well) // colour 0 is transparent: the well shows through
+		widget.WellPanel(screen, preview.Inset(-1)) // colour 0 is transparent: the well shows through
 		part := sheetCell(sprite)
 		part.Max.Y = part.Min.Y + l.spriteHeight
 		t.sheet.drawPart(screen, part, preview.Min, SpritesScale)

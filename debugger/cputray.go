@@ -323,7 +323,7 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 
 	widget.HRule(screen, body.Min.X, body.Max.X, l.disassemblyY-widget.PanelGap/2)
 	widget.PanelName(screen, l.left, l.disassemblyY, "Disassembly", widget.Ch1)
-	widget.Fill(screen, l.well, widget.Well)
+	widget.WellPanel(screen, l.well)
 	digit := widget.Width("0", widget.Value)
 	for _, ln := range l.lines {
 		t.drawLine(screen, ln, digit)
@@ -356,11 +356,11 @@ type trayHead struct {
 // cpuHead is the CPU tray's title, on channel 1.
 var cpuHead = trayHead{name: "CPU", part: "2A03", channel: "ch1", colour: widget.Ch1}
 
-// draw fills tray, draws its channel spine and the title between left and
+// draw draws the tray's body, its channel spine and the title between left and
 // right, with the channel's name at the right, and the rule under it. It
 // returns the tray right of the spine.
 func (h trayHead) draw(screen *ebiten.Image, tray image.Rectangle, left, right int) image.Rectangle {
-	widget.Fill(screen, tray, widget.Bezel)
+	widget.TrayBody(screen, tray)
 	body := widget.Spine(screen, tray, h.colour)
 	x, y := float64(left), float64(tray.Min.Y+widget.Unit)
 	widget.Text(screen, h.name, widget.Heading, x, y, widget.Silk)

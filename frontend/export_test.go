@@ -199,3 +199,13 @@ type PadEdges = padEdges
 
 // Next returns the buttons of pad that weren't down on the last tick.
 func (e *padEdges) Next(pad nes.Buttons) nes.Buttons { return e.next(pad) }
+
+// StripLook is how the strip's button with label looks, as of the last tick.
+func (g *Game) StripLook(label string) widget.ButtonState {
+	for _, c := range g.strip.layout.controls {
+		if c.label == label {
+			return g.strip.look(c)
+		}
+	}
+	panic("no strip control labelled " + label)
+}

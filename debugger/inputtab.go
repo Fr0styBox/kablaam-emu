@@ -339,18 +339,7 @@ func (b *bottomTray) editFile(in widget.Input) {
 func (b *bottomTray) drawInput(screen *ebiten.Image) {
 	in := &b.layout.input
 	for _, ib := range in.buttons {
-		fill := widget.Well
-		if ib.held {
-			fill = widget.Ch4
-		}
-		if ib.round {
-			c := ib.rect.Min.Add(ib.rect.Max).Div(2)
-			widget.Dot(screen, float32(c.X), float32(c.Y), roundRadius, widget.Rule)
-			widget.Dot(screen, float32(c.X), float32(c.Y), roundRadius-1, fill)
-			continue
-		}
-		widget.Fill(screen, ib.rect, widget.Rule)
-		widget.Fill(screen, ib.rect.Inset(1), fill)
+		widget.PadButton(screen, ib.rect, ib.round, ib.held)
 	}
 	for _, t := range in.text {
 		widget.Text(screen, t.text, widget.Label, float64(t.at.X), float64(t.at.Y), widget.Silk)
@@ -362,7 +351,7 @@ func (b *bottomTray) drawInput(screen *ebiten.Image) {
 		widget.HRule(screen, in.rule.Min.X, in.rule.Max.X, in.rule.Min.Y)
 	}
 	for _, t := range in.transport {
-		widget.Button(screen, t.rect, t.icon, t.label, t.state())
+		widget.Button(screen, t.rect, t.icon, t.label, b.look(t))
 	}
 	if !in.file.rect.Empty() {
 		widget.Text(screen, in.fileLabel.text, widget.Label, float64(in.fileLabel.at.X), float64(in.fileLabel.at.Y), widget.Dim)

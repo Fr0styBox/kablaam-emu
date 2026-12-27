@@ -40,6 +40,7 @@ type strip struct {
 	fade   int         // how far it has faded in, up to stripFadeTicks
 
 	focus  widget.Focus // keyboard focus among the controls
+	held   widget.Press // the control the mouse is holding down
 	byKeys bool         // whether the keyboard pointed at a control last, not the mouse
 
 	layout  stripLayout   // where the controls are; empty while hidden
@@ -86,6 +87,7 @@ func (g *Game) updateStrip(in widget.Input) {
 	g.setPointerHidden(s.fade == 0)
 	if s.fade == 0 {
 		s.focus.Clear()
+		s.held = widget.Press{}
 		s.layout, s.note, s.failure = stripLayout{}, stripNote{}, stripNote{}
 		return
 	}
@@ -96,6 +98,7 @@ func (g *Game) updateStrip(in widget.Input) {
 		in = widget.Input{Cursor: in.Cursor, Tab: in.Tab, Shift: in.Shift}
 	}
 	regions := s.layout.regions(s.press)
+	s.held.Handle(regions, in)
 	if in.Click {
 		s.failure = stripNote{}
 		if r, ok := regions.At(in.Cursor); ok && r.Click != nil {
@@ -127,6 +130,9 @@ func (s *strip) noteAt(cursor image.Point) stripNote {
 	return stripNote{r.Explain, r.Rect}
 }
 
+// look is how c is drawn this tick.
+func (s *strip) look(c stripControl) widget.ButtonState { return s.held.Look(c.rect, c.state()) }
+
 // press presses c, and keeps what went wrong for the plate to say.
 func (s *strip) press(c stripControl) {
 	s.failure = stripNote{}
@@ -150,7 +156,7 @@ func (g *Game) drawStrip(screen *ebiten.Image) {
 		s.canvas = ebiten.NewImage(size.X, size.Y)
 	}
 	s.canvas.Clear()
-	s.layout.draw(s.canvas)
+	s.layout.draw(s.canvas, s.look)
 	s.note.draw(s.canvas, s.layout.bar)
 	if r, ok := s.focus.Focused(s.layout.regions(nil)); ok && s.focus.Visible() {
 		widget.FocusRing(s.canvas, r.Rect)

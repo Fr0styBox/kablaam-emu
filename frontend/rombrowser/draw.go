@@ -126,15 +126,18 @@ const closeLabel = "Close"
 // drawSheet draws the whole sheet on dst, an image of its size.
 func (b *Browser) drawSheet(dst *ebiten.Image) {
 	l := b.layout
-	dst.Fill(widget.Bezel)
-	widget.HRule(dst, 0, l.size.X, 0)
+	// Only its top edge shows: the others run off the window.
+	body := image.Rectangle{Max: l.size}.Inset(-widget.TrayEdge)
+	body.Min.Y = 0
+	dst.Clear()
+	widget.Tray(dst, body)
 	x := float64(l.content.Min.X)
 	widget.Text(dst, "Choose a ROM", widget.Heading, x, float64(l.close.Min.Y), widget.Silk)
 	widget.Button(dst, l.close, widget.NoIcon, closeLabel, widget.ButtonNormal)
 
 	b.drawFolderLine(dst)
 	b.drawColumnNames(dst)
-	widget.Fill(dst, l.list, widget.Well)
+	widget.Recess(dst, l.list)
 	inSight := 0
 	for ; inSight < l.visible && b.top+inSight < len(b.rows); inSight++ {
 		b.drawRow(dst, l.row(inSight), b.rows[b.top+inSight], b.top+inSight == b.selected)
