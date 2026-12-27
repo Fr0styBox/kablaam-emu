@@ -17,5 +17,5 @@ The Frontend is a player first. The Debugger is a fundamental part of it, but it
 ## Consequences
 
 - Building other Systems stays out of scope. Only the design is shared now. NES-specific Frontend code lives in its own package when this design is implemented, and a generic System interface waits for a second System.
-- Making the Frontend a release (builds, persistent settings, key rebinding, documentation for players) is a follow-on after the Destination, not part of this plan.
+- Making the Frontend a release was first left as a follow-on after the Destination. Milestone 8.5 brings part of it forward as v1: a Windows build, a settings file and a README for players. Installers and key rebinding stay a follow-on.
 - The design pass and the choice of UI substrate (a debugui fork, custom widgets, or ebitenui) follow as their own tickets. The substrate's outcome amends ADR 0007 again.

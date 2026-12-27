@@ -66,7 +66,7 @@ Frame counter and frame IRQ, length counters, $4015 and $4017. No sound yet.
 
 - **Gates**: apu_test 1, 2, 3, 5, and 6 (planned as a Landmark, a Gate since it passed when added); apu_reset, except works_immediately, which reads the DMC's `$4015` bits and moved to milestone 8 (#191); cpu_interrupts_v2 1-cli_latency (the CPU side is built in milestone 1; this is its first test with a real IRQ source); instr_timing 2-branch_timing.
 - **Landmarks**: apu_test 4 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack), 4 (IRQ timing during DMA) and 5 (branch-delayed IRQ), all cycle-exact polling, see ADR 0002; instr_timing 1 (times unofficial opcodes).
-- **Tooling**: the APU ROMs' manifest entries; `cmd/kablaam`'s `-shot` flags for Debugger state and cropping (#186), which the agents checking the rebuild's drawing use (both added at the milestone 6 kickoff); the Debugger's panels rebuilt on custom widgets (ADR 0007, *UI substrate*; `docs/design/ui.md`), with the explain line, keyboard focus and text fields, and debugui removed. The rebuild is here because no Gate needs it, and so milestone 7's input panel and milestone 8's audio panel are built once (added at the milestone 5 kickoff). It covers the Debugger view of 4.8, 4.9 and 4.11; the Console view and TV (4.2–4.6), the case-open transition (4.7), the halted-at-power-on prompt (4.10) and tray collapse and the full-width switch (4.12) are not scheduled.
+- **Tooling**: the APU ROMs' manifest entries; `cmd/kablaam`'s `-shot` flags for Debugger state and cropping (#186), which the agents checking the rebuild's drawing use (both added at the milestone 6 kickoff); the Debugger's panels rebuilt on custom widgets (ADR 0007, *UI substrate*; `docs/design/ui.md`), with the explain line, keyboard focus and text fields, and debugui removed. The rebuild is here because no Gate needs it, and so milestone 7's input panel and milestone 8's audio panel are built once (added at the milestone 5 kickoff). It covers the Debugger view of 4.8, 4.9 and 4.11; the Console view and TV (4.2–4.6), the case-open transition (4.7), the halted-at-power-on prompt (4.10) and tray collapse and the full-width switch (4.12) are not scheduled. (Milestone 8.5 takes all of these but 4.12.)
 
 ## 7. Super Mario Bros.
 
@@ -84,6 +84,14 @@ Pulse, triangle, noise and DMC channels, DMC DMA (ADR 0002), mixing, sample outp
 - **Tooling**: Frontend audio: output filters, resampling, ring buffer and rate control (ADR 0006), built against a test tone first, then fed the Core's per-Frame batch: each CPU cycle's five raw channel outputs, mixed by the `apu` package's exported mixer. The apu_test 7 and 8 manifest entries. Added at the milestone 8 kickoff: the Debugger's Audio tab (`docs/design/ui.md`, 4.8), with a scope trace and register summary per channel, and click-to-mute, which only changes which channels the Frontend passes to the mixer.
 
 From here on, every game route is recorded with sound.
+
+## 8.5. Console view (v1)
+
+The Frontend becomes a player: the Console view of `docs/design/ui.md` (4.2–4.7, 4.10), from the idle TV on channel 3 to a ROM chosen, played and adjusted on a CRT. It ends in **v1**, the first release: a player for NROM games, tagged before the Mappers start. The look was settled in a prototype (branch `prototype/console-view`). It is all Tooling, with no Units of work: the Core already has what it needs (`nes.New`, `Reset`, and a typed error for an unsupported Mapper).
+
+- **Gates**: the Console view route, a checklist the author plays: launch to the idle TV, choose Super Mario Bros. from the browser, play with sound, change the display settings, open the Debugger and close it, then relaunch and find the settings kept. `scripts/check.sh` passes, with every earlier Gate in it.
+- **Tooling**: a resizable, fullscreen-capable window that the Debugger divides instead of growing (ADR 0008), built first because the rest sits on it; the TV frame and CRT shader (#106); the idle TV, power on and off; the control strip; the ROM browser, usable from a gamepad; drag-and-drop and load errors; the Display settings popup; volume and the TV's sounds; the settings file; the case-open transition and the Debugger opened with no ROM; the v1 build, README and tag.
+- **Left out**: tray collapse and the full-width switch (4.12), the System picker (4.1), installers and key rebinding.
 
 ## 9. MMC1
 

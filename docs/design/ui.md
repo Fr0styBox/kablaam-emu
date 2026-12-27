@@ -1,6 +1,6 @@
 # Frontend and Debugger UI design
 
-The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6); motion has not.
+The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6). So has the Console view's look (4.2, 4.6), in the prototype on the branch `prototype/console-view`. The rest of the motion has not.
 
 ## Contents
 
@@ -115,7 +115,7 @@ The 3x case in a maximised window is tight by a few pixels (taskbar height varie
 
 ### Motion
 
-Every motion answers something the user did, except the channel-3 snow.
+Every motion answers something the user did, except the channel-3 snow and the shimmer. Nothing flashes the whole picture: that is a photosensitivity risk.
 
 | Motion | Duration | Curve | Reduced motion |
 |---|---|---|---|
@@ -125,8 +125,9 @@ Every motion answers something the user did, except the channel-3 snow.
 | Value changed after a step | flash in its channel colour, fades over 600 ms | ease-out | stays marked until the next step |
 | Console control strip shows / hides | 120 ms fade; hides 2.5 s after the mouse stops | linear | instant |
 | Channel 3 snow | continuous | n/a | a still frame of snow |
+| Shimmer (4.6) | a faint band rolls down the picture every 7 s | soft edges | off |
 
-Reduced motion is a switch in Display settings (4.6). It doesn't persist between runs until persistent settings exist (out of scope: Distribution).
+Reduced motion is a switch in Display settings (4.6). It is kept in the settings file (4.6).
 
 ## 3. What's shared and what each System supplies
 
@@ -174,7 +175,7 @@ Built when a second System exists; v1 starts at the NES's idle TV. The Systems a
 
 ### 4.2 NES idle TV (channel 3)
 
-The Frontend's first screen. Room-coloured background, the TV art centred and as large as fits. The TV shows channel 3 with no signal: snow, and the channel number in the OSD's face, green and shadow (section 2), top right of the screen, as a real TV shows it for a few seconds after changing channel (here it stays).
+The Frontend's first screen. Room-coloured background, with the TV framed as below. The TV shows channel 3 with no signal: snow, and the channel number in the OSD's face, green and shadow (section 2), top right of the screen, as a real TV shows it for a few seconds after changing channel (here it stays).
 
 One prompt over the snow, centred because it is the only thing on the screen. The control strip at the bottom is shown here as if the mouse just moved.
 
@@ -202,7 +203,10 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 
 - The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV.
 - Pause, Reset and Power off are disabled (dim) with no ROM. Every action is a button; the shortcut is printed beside it where there is one.
-- The TV art is original: a generic late-80s set with a wood-effect or grey cabinet, two knobs and a speaker grille. No brand, no logo. It is generated first, then fixed by hand (pixel cleanup, the screen opening made exact for the shader); commissioning art is a later option. The file next to the art records how it was made: the generator, its terms, and the licence the art is released under.
+- The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`tv-model/build_tv.py` on the branch `prototype/console-view`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. A file next to the art records how it was made and the licence it is released under.
+- **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
+- **Launching with a ROM** (`kablaam game.nes`) skips the idle TV and goes straight to the power-on (4.4).
+- **Sound**: quiet static, at the player's volume and with its own switch in Display settings (4.6).
 
 ### 4.3 ROM browser and drag-and-drop
 
@@ -230,7 +234,8 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 ```
 
 - "Runs here?" says plainly what will happen. A row that can't run is drawn dim and can't be powered on: no button offers to do something that can't be done. It can still be selected (keyboard or mouse), and the footer then says why, in full.
-- The folder is remembered for this run only (persistent settings are out of scope).
+- The folder is kept in the settings file (4.6). `[ Change folder... ]` moves through folders in the same list, so it works from a gamepad too.
+- **Gamepad**: the D-pad moves, A chooses, B goes back or closes. Every choice in the browser can be made without a mouse or a keyboard; the filter is the exception.
 
 **Drag-and-drop.** While a file is dragged over the window, the TV's screen shows a drop target: the snow dims and a 2 px silk dashed outline is inset in the screen, with "Drop to power on". Over the Debugger view, the same outline sits in the picture's well.
 
@@ -252,7 +257,8 @@ What a real TV on channel 3 does when the console is switched on: the snow cuts 
 
 ```
  t = 0          the ROM is chosen or dropped; the browser sheet drops away (120 ms)
- t = 120 ms     snow cuts to black: a hard cut, no fade. The OSD "3" stays for 1 s, then goes
+ t = 120 ms     snow cuts to black: a hard cut, no fade, with a power click, and the static
+                stops. The OSD "3" stays for 1 s, then goes
  t = 120-320    200 ms of black, so the cut reads as a switch, not a glitch
  t = 320 ms     the System powers on and runs; the game draws whatever it draws first
 ```
@@ -264,6 +270,8 @@ With effects at 0 or reduced motion on, the cut and the timing are the same: the
 ### 4.5 Console view, running
 
 The picture fills the TV's screen at whatever scale fits (the shader smooths non-whole scales here; whole-number scale is a Debugger rule). The control strip shows when the mouse moves and fades after 2.5 s. Nothing else is on the screen.
+
+The strip also holds a volume control. Changing the volume, from the strip or the keyboard, shows it in the TV's OSD for a moment, in the channel number's place and style (4.2). Alt+Enter goes fullscreen and back: F11 steps a Scanline in the Debugger.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -286,30 +294,51 @@ Paused in the Console view: the picture holds, and the TV's OSD says `PAUSED`, l
 
 ### 4.6 Display settings
 
-A panel rising from the Display button, anchored above it. One slider does the common job; the parts are one click further.
+A popup anchored above the strip's Display button. It is closed until the player opens it, and every control is in it, with nothing folded away: the player tunes by eye, with the picture updating live behind it.
 
 ```
                                                       ┌──────────────────────────────────┐
-                                                      │ Display                          │
+                                                      │ Display                [ Close ] │
                                                       │                                  │
-                                                      │ Effects     ├──────────●───┤ 70  │
-                                                      │             Off            Full  │
+                                                      │ Start from                       │
+                                                      │ [ Light ] [▌Medium▐] [ Heavy ]   │
                                                       │                                  │
-                                                      │ > Adjust each effect             │
-                                                      │     Scanlines ├────●──────┤ 40   │
-                                                      │     Curve     ├────────●──┤ 80   │
-                                                      │     Glow      ├───────●───┤ 70   │
+                                                      │ Effects     ├──────────────● 100 │
+                                                      │ Curve       ├───────●──────┤  55 │
+                                                      │ Scanlines   ├──────●───────┤  45 │
+                                                      │ Glow        ├───────●──────┤  50 │
+                                                      │ Shimmer     ├─────●────────┤  35 │
+                                                      │ Phosphor    ├───●──────────┤  20 │
+                                                      │ Glass       ├───────●──────┤  50 │
+                                                      │ Room light  ├──────────●───┤  70 │
+                                                      │ Overscan    ├────●─────────┤  25 │
                                                       │                                  │
-                                                      │ Frame       ( TV )  ( None )     │
-                                                      │ Fullscreen  [ ] F11              │
-                                                      │ Reduce motion [ ]                │
+                                                      │ Picture [▌Fill the glass▐] [NES] │
+                                                      │ Frame   [▌TV▐]  [ None ]         │
+                                                      │ Fullscreen     [ ]  Alt+Enter    │
+                                                      │ Reduce motion  [ ]               │
+                                                      │ TV sounds      [x]               │
                                                       └──────────────────────────────────┘
                                                                  [ Display ]
 ```
 
-- At 0 the effects are off, and the shader isn't run (#106: the slider is the shader's strength value).
-- The main slider scales all three; moving one of the three sets them apart, and the main slider shows "Custom".
-- The picture updates live as the slider moves: this is the one place the player tunes by eye.
+| Slider | What it does | Light | Medium (default) | Heavy |
+|---|---|---|---|---|
+| Effects | Scales the six below it together; 0 is off | 100 | 100 | 100 |
+| Curve | Bulges the picture like a tube's face | 25 | 55 | 100 |
+| Scanlines | Darkens the gaps between rows, less where the picture is bright | 20 | 45 | 85 |
+| Glow | Bright areas spill into their surroundings | 25 | 50 | 90 |
+| Shimmer | A faint band rolling down every 7 s, and a slow drift between rows | 15 | 35 | 70 |
+| Phosphor | Red, green and blue stripes | 0 | 20 | 60 |
+| Glass | Darker corners, and a soft reflection near the top | 25 | 50 | 90 |
+| Room light | How bright the TV's cabinet is | not changed by a preset; 70 by default | | |
+| Overscan | How much of the picture's edge is lost behind the frame, up to 8% each side | not changed by a preset; 25 by default | | |
+
+- At Effects 0 the shader draws the plain picture (#106: the slider is the shader's strength value). The preset whose values match the sliders shows as selected; once a slider moves off them, none does.
+- **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and crops the corners the curve would leave black, as a real set does. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
+- **Frame, None** drops the TV and draws the picture, effects and all, as large as fits.
+- Below about 3 screen pixels to an NES row the scanlines fade out, and at 2 they are gone, since too few pixels turn them into moiré.
+- **Settings file**: these settings, the volume and the ROM folder are kept between runs, in a small file in the user's configuration folder. A file that is missing or damaged means the defaults, never a failure to start. `-shot`, `-record` and `-play` neither read nor write it, so they give the same result on every machine.
 
 ### 4.7 Console view to Debugger view: the case opens
 
@@ -572,7 +601,7 @@ Where it strains (for later Systems, not the NES):
 
 - **Four colours on a dark ground could still read as a "hacker" theme** if the channels leak into decoration. The rule in section 2 is what stops it; it needs holding to during implementation.
 - **The dark well `#1B2329` is close to a tinted near-black**, one of the defaults. It is kept on purpose (a scope screen, and a dark surround for the game picture), and was confirmed on the rendered still (last item).
-- **The TV art does a lot of the Console view's work.** Without good art the first screen falls flat. It is generated, then fixed by hand (4.2).
+- **The TV art does a lot of the Console view's work** (settled, 4.2). Without good art the first screen falls flat. The Blender render was tried in the prototype with the game running in it, and confirmed.
 - **3x in a maximised window at 1080p is a few pixels from failing.** The 2x floor holds, but the default experience may be 2x for some taskbar sizes.
 - **Contrast**, measured in the substrate prototype: silk on bezel 7.4:1, dim on bezel 4.6:1, dim in a well 7.0:1. Dim was `#93A1AB` (3.95:1 on bezel, too faint for field names) and was lightened to `#A1AEB6`, the least change that reaches 4.5:1.
 - **The tile grid follows the background's scroll, not the screen** (settled, #167). Once a game scrolls, its background tiles sit up to 7 Dots off the screen's 8 Dot grid, and a split screen (the status bar in Super Mario Bros.) scrolls each part differently. A grid that marks real tile edges needs the scroll on each Scanline, and the raster ruler's ticks need the register writes. Neither is state, so the PPU reports both to an optional observer, added in milestone 5 (ADR 0009). The tile grid now follows each Scanline's drawn scroll, and falls back to the screen's grid where the background is off.
