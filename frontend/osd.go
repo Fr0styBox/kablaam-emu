@@ -1,7 +1,8 @@
 package frontend
 
 // This file is what the TV writes over the picture: its channel number, and
-// in the same place PAUSED, like a paused VCR's, and the volume as it changes. The tv package draws it.
+// in the same place PAUSED, like a paused VCR's, and the volume as it changes.
+// The tv package draws it.
 
 import (
 	"fmt"

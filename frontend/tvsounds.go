@@ -5,7 +5,8 @@ package frontend
 // package makes the sounds.
 
 // updateTVSounds tells the Speaker the volume, and what the TV is doing. The
-// power going on is heard at the cut to black, where it is seen.
+// power going on is heard at the cut to black, where it is seen. It must run each
+// tick, Speaker or not, to know when the power goes on or off.
 func (g *Game) updateTVSounds() {
 	on := g.signal() != signalSnow
 	switched := on != g.heardOn
