@@ -20,8 +20,8 @@ import (
 //
 // The capture is what Draw put on the screen: the Console view as the Game's
 // Display has it, with any error over it, or the Debugger view if Debugger is
-// set, or with Slide the way from one to the other, but not the window's frame. The shimmer is held where it would be at
-// Frame. It leaves out PAUSED, which would otherwise be in every capture, since
+// set, or with Slide the way from one to the other, but not the window's frame.
+// The shimmer is held where it would be at Frame. It leaves out PAUSED, which would otherwise be in every capture, since
 // a Shot pauses to take it, unless Paused asks for it. The Game still takes
 // input while the Shot runs, so a key pressed in its window, or the mouse over
 // the Debugger's panels, can change the picture; the control strip, the volume
@@ -94,8 +94,8 @@ var _ ebiten.Game = (*Shot)(nil)
 // Update runs the Game's tick. The first tick turns the grid to Grid, opens
 // the trays if Debugger is set and Slide isn't, sets the Breakpoints, and sets
 // run control running to Frame, where it pauses, or halts it at once if Halted
-// is set. With Slide the case starts to open only then, so that it stops at the same place and Frame each time. It
-// also asks the Game for Tabs presses of Tab, which it makes one a tick once
+// is set. With Slide the case starts to open only then, so that it stops at the
+// same place and Frame each time. It also asks the Game for Tabs presses of Tab, which it makes one a tick once
 // the trays are open or the strip shows. Once Draw has read the screen, Update crops and scales it, writes it
 // to Out as a PNG and returns ebiten.Termination, which closes the window; or
 // the error of a Crop that runs off the screen, or of the write.

@@ -35,10 +35,10 @@ func TestHaltAtPowerOnHoldsTheConsoleUntilRun(t *testing.T) {
 	}
 }
 
-func TestRunControlsAreDimWithNoROMAndSayWhy(t *testing.T) {
+func TestControlsAreDimWithNoROMAndSayWhy(t *testing.T) {
 	var d debugger.Debugger
 	d.Update(nil, trays, widget.Input{})
-	for _, name := range []string{"Run", "Pause", "Step one instruction", "Step one Scanline", "Step one Frame", "Run to Frame", "Go"} {
+	for _, name := range []string{"Run", "Pause", "Step one instruction", "Step one Scanline", "Step one Frame", "Run to Frame", "Go", "Grid"} {
 		r := bottomRegion(t, &d, name)
 		if r.Click != nil {
 			t.Errorf("%s works with no ROM, want it dim", name)

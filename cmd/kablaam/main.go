@@ -50,7 +50,8 @@
 // file that can't run changes nothing, and a plate over the picture says why.
 //
 // F1 lifts the TV away from the plain picture, and slides the Debugger's trays open
-// around it, and shut again; with reduced motion one fades into the other. The CPU's tray is on the left, the PPU's on the right, and the control row and
+// around it, and shut again; with reduced motion one fades into the other. The
+// CPU's tray is on the left, the PPU's on the right, and the control row and
 // video memory below. The window stays the size it is, and the picture eases
 // to the scale that fits between them. In a short window the PPU's tray leaves
 // out its last panels, and a window too small for the trays shows it all

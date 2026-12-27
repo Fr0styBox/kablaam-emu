@@ -60,23 +60,24 @@ type Game struct {
 	tv          tv.TV  // draws the Console view
 	shimmerTick uint64 // the ticks run, which move the Console view's shimmer and snow
 
-	loadErr    error              // why the ROM didn't load; nil if it did
-	chars      []rune             // the characters typed this tick, reused from tick to tick
-	padIDs     []ebiten.GamepadID // the connected gamepads, reused from tick to tick
-	tabs       int                // Tab presses a Shot has asked for, one a tick once the trays are open or the strip shows
-	picture    *image.RGBA        // the last Frame in colour; nil before the first, and with the power off
-	texture    *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
-	prompt     *ebiten.Image      // the idle TV's prompt, made by the first Draw that shows it (prompt.go)
-	haltPrompt *ebiten.Image      // the same for the Debugger's prompt
-	debugger   debugger.Debugger  // the panels in the trays
-	fadeCanvas *ebiten.Image      // the Debugger view, to be faded in; made by the first crossfade (caseopens.go)
-	stepHold   debugger.StepHold  // the step key held down, which repeats its step
-	stepKey    ebiten.Key         // which key stepHold is holding
-	drawer     drawer             // how far the trays are out, and where they are heading
-	window     window             // the OS window, for its title and fullscreen
-	size       image.Point        // the window's size, from the last Layout
-	screen     image.Point        // the screen the last Layout asked for, which everything is laid out on
-	rulerFade  int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
+	loadErr   error              // why the ROM didn't load; nil if it did
+	chars     []rune             // the characters typed this tick, reused from tick to tick
+	padIDs    []ebiten.GamepadID // the connected gamepads, reused from tick to tick
+	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open or the strip shows
+	picture   *image.RGBA        // the last Frame in colour; nil before the first, and with the power off
+	texture   *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
+	prompt    *ebiten.Image      // the idle TV's prompt, made by the first Draw that shows it (prompt.go)
+	debugger  debugger.Debugger  // the panels in the trays
+	stepHold  debugger.StepHold  // the step key held down, which repeats its step
+	stepKey   ebiten.Key         // which key stepHold is holding
+	drawer    drawer             // how far the case has opened, and which way it is heading
+	window    window             // the OS window, for its title and fullscreen
+	size      image.Point        // the window's size, from the last Layout
+	screen    image.Point        // the screen the last Layout asked for, which everything is laid out on
+	rulerFade int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
+
+	haltPrompt *ebiten.Image // the prompt as the Debugger has it, made as prompt is
+	fadeCanvas *ebiten.Image // the Debugger view, to be faded in; made by the first crossfade (caseopens.go)
 
 	input         func() widget.Input // reads the tick's mouse and keys for the widgets
 	strip         strip               // the Console view's control strip (strip.go)
@@ -181,11 +182,11 @@ func (g *Game) Err() error {
 // Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
-// Update slides the Debugger's trays a tick, moves on a power-on under way,
+// Update opens or shuts the case by a tick (caseopens.go), moves on a power-on under way,
 // which starts the Console when it is due (power.go), then runs one Frame through the
 // Debugger's run control, which runs nothing while paused and steps on the
 // run control keys, and plays the Frame's sound. debugger.ToggleKey starts the
-// trays opening or shutting from the next tick, and fullscreenKeys take the
+// case opening or shutting from the next tick, and fullscreenKeys take the
 // window in and out of fullscreen. While any tray shows, it lays out the
 // panels from the state the Frame left, so they match the picture Draw shows.
 // Last it colours the picture, so a step made from the panels shows at once,
