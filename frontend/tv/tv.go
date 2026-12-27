@@ -77,7 +77,7 @@ func levelsFor(p Placement, s Settings, tick uint64) levels {
 		Glass:     effect(s.Glass),
 		Overscan:  float32(over),
 		Width:     float32(p.Picture.Dx()) / float32(max(p.Glass.Dx(), 1)),
-		Rows:      float32(float64(p.Glass.Dy()) / (palette.Height * (1 - 2*over))),
+		Rows:      float32(p.rows(s)),
 		Time:      float32(tick%shimmerTicks) / ticksPerSecond,
 	}
 	if s.Shape == FillGlass {
@@ -88,6 +88,16 @@ func levelsFor(p Placement, s Settings, tick uint64) levels {
 	}
 	return l
 }
+
+// rows is how many screen pixels p gives an NES row.
+func (p Placement) rows(s Settings) float64 {
+	return float64(p.Glass.Dy()) / (palette.Height * (1 - 2*overscan(s)))
+}
+
+// ShowsScanlines reports whether p's picture is large enough for the shader to
+// draw scanlines on, however faint. crt.kage fades them out from 3 screen pixels
+// to an NES row down to 2.
+func (p Placement) ShowsScanlines(s Settings) bool { return p.rows(s) > 2 }
 
 // overscan is the share of the picture s loses off each edge.
 func overscan(s Settings) float64 { return float64(s.Overscan) / 100 * maxOverscan }

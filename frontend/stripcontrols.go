@@ -23,6 +23,8 @@ type stripControl struct {
 	// if that fails, or nothing. It is nil while the button is dim.
 	press func() widget.Explanation
 
+	on bool // whether it is pushed in: what it opens is open
+
 	left bool            // whether it is at the strip's left end, not its right
 	gap  int             // the space before it, or after it at the right end
 	rect image.Rectangle // where layoutStrip puts it
@@ -51,10 +53,13 @@ func (g *Game) stripControls() []stripControl {
 		g.resetControl(),
 		g.powerOffControl(),
 		{label: "Volume", why: notBuilt("Volume"), gap: stripButtonGap},
-		{label: "Display", why: notBuilt("Display"), gap: stripButtonGap},
+		{label: displayLabel, press: done(g.toggleDisplayPopup), on: g.displayPopup.open, gap: stripButtonGap},
 		g.debuggerControl(),
 	}
 }
+
+// displayLabel is the button the Display settings popup is over.
+const displayLabel = "Display"
 
 // able makes c a control that can act, by doing press, unless why has a reason
 // that it can't.
@@ -267,6 +272,9 @@ func (n stripNote) draw(dst *ebiten.Image, bar image.Rectangle) {
 func (c stripControl) state() widget.ButtonState {
 	if c.press == nil {
 		return widget.ButtonDisabled
+	}
+	if c.on {
+		return widget.ButtonSelected
 	}
 	return widget.ButtonNormal
 }

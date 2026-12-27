@@ -68,10 +68,7 @@ func (g *Game) updateStrip(in widget.Input) {
 		return
 	}
 	s := &g.strip
-	if g.stripMode == stripHeld {
-		// The real mouse and keys would change the Shot.
-		in = widget.Input{Cursor: image.Pt(-1, -1), Tab: in.Tab, Shift: in.Shift}
-	}
+	in = g.withoutRealInput(in)
 	if s.screen != g.screen {
 		// The focused control can't be found again by where it was, and the
 		// mouse is somewhere else in the window without having moved.
@@ -80,7 +77,7 @@ func (g *Game) updateStrip(in widget.Input) {
 	}
 	s.layout = layoutStrip(g.screen, g.stripControls())
 	seen := s.fade > 0
-	s.update(in, g.Display.ReduceMotion)
+	s.update(in, g.displayPopup.open, g.Display.ReduceMotion)
 	if g.stripMode == stripHeld {
 		s.open, s.still, s.fade = true, 0, stripFadeTicks
 	}
@@ -109,6 +106,15 @@ func (g *Game) updateStrip(in widget.Input) {
 	// A press can change what every control says.
 	s.layout = layoutStrip(g.screen, g.stripControls())
 	s.note = s.noteAt(in.Cursor)
+}
+
+// withoutRealInput is in, or for a Shot only its own presses of Tab: the real
+// mouse and keys would change it.
+func (g *Game) withoutRealInput(in widget.Input) widget.Input {
+	if g.stripMode == stripHeld {
+		return widget.Input{Cursor: image.Pt(-1, -1), Tab: in.Tab, Shift: in.Shift}
+	}
+	return in
 }
 
 // noteAt is what the plate says with the mouse at cursor: why the control
@@ -158,7 +164,7 @@ func (g *Game) drawStrip(screen *ebiten.Image) {
 	s.canvas.Clear()
 	s.layout.draw(s.canvas, s.look)
 	s.note.draw(s.canvas, s.layout.bar)
-	if r, ok := s.focus.Focused(s.layout.regions(nil)); ok && s.focus.Visible() {
+	if r, ok := s.focus.Focused(s.layout.regions(nil)); ok && s.focus.Visible() && !g.displayPopup.open {
 		widget.FocusRing(s.canvas, r.Rect)
 	}
 
@@ -182,8 +188,8 @@ func (g *Game) setPointerHidden(hide bool) {
 
 // update opens and shuts the strip on a tick's input, and moves its fade. A
 // click or Tab opens it as moving the mouse does, and it stays open while the
-// mouse is on it, or keyboard focus.
-func (s *strip) update(in widget.Input, reduceMotion bool) {
+// mouse is on it, or keyboard focus, or while hold is set.
+func (s *strip) update(in widget.Input, hold, reduceMotion bool) {
 	inWindow := in.Cursor.In(image.Rectangle{Max: s.layout.window})
 	moved := inWindow && (in.Click || s.seen && in.Cursor != s.cursor)
 	s.cursor, s.seen = in.Cursor, true
@@ -193,7 +199,7 @@ func (s *strip) update(in widget.Input, reduceMotion bool) {
 	switch {
 	case moved, in.Tab:
 		s.open, s.still = true, 0
-	case s.focus.Visible(), s.open && in.Cursor.In(s.layout.onScreen(s.layout.bar)):
+	case hold, s.focus.Visible(), s.open && in.Cursor.In(s.layout.onScreen(s.layout.bar)):
 		s.still = 0
 	default:
 		s.still++

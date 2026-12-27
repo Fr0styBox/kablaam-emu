@@ -278,7 +278,9 @@ func TestStripSaysWhyAControlIsDim(t *testing.T) {
 		{"Choose a ROM while a Replay plays", playing, "Choose a ROM", ""},
 		{"Choose a ROM while recording", recording, "Choose a ROM", "Choose a ROM: a Replay is recording, and can't reproduce it."},
 		{"Volume, until #287", newTrayGame, "Volume", "Volume: not built yet."},
-		{"Display, until #286", newTrayGame, "Display", "Display: not built yet."},
+		{"Display while a game runs", newTrayGame, "Display", ""},
+		{"Display with no ROM", idle, "Display", ""},
+		{"Display while recording", recording, "Display", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -504,14 +506,14 @@ func TestStripFocusEndsWhenTheWindowIsResized(t *testing.T) {
 func TestStripReasonFollowsTheLastPointedAt(t *testing.T) {
 	g, w := newIdleGame()
 	p := newStripPlayer(t, g, w)
-	p.hover("Volume")
+	p.hover("Power off")
 	p.do(widget.Input{Tab: true})
 	p.do(widget.Input{Tab: true})
 	if got := g.StripReason(); got != "Pause: no ROM loaded." {
 		t.Errorf("StripReason() after Tab = %q, want the focused button's", got)
 	}
-	p.hover("Display")
-	if got := g.StripReason(); got != "Display: not built yet." {
+	p.hover("Reset")
+	if got := g.StripReason(); got != "Reset: no ROM loaded." {
 		t.Errorf("StripReason() after moving the mouse = %q, want the button's under it", got)
 	}
 	p.move(overTV)
