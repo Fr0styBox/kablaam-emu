@@ -290,7 +290,7 @@ The strip also holds a volume control. Changing the volume, from the strip or th
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Paused in the Console view: the picture holds, and the TV's OSD says `PAUSED`, like a paused VCR's, in the channel number's place and style (4.2): its top right corner 12 NES pixels in from the visible picture's, so the overscan never hides it. It is written on the picture before the effects, so it bends and glows with it. It appears and goes at once, with no blink or fade, whatever the reason for the pause, a Replay that finished included. No dimming: you can still study the picture. A stop on an error shows the error instead, and screenshots (`-shot`) leave `PAUSED` out unless `-paused` asks for it.
+Paused in the Console view: the picture holds, and the TV's OSD says `PAUSED`, like a paused VCR's, in the channel number's place and style (4.2): its top right corner 12 NES pixels in from the edges the overscan leaves, so it is never hidden. It is written on the picture before the effects, so it bends and glows with it, and a strong curve brings it a few pixels nearer the edge. It appears and goes at once, with no blink or fade, whatever the reason for the pause, a Replay that finished included. No dimming: you can still study the picture. A stop on an error shows the error instead, and screenshots (`-shot`) leave `PAUSED` out unless `-paused` asks for it.
 
 ### 4.6 Display settings
 
@@ -335,7 +335,7 @@ A popup anchored above the strip's Display button. It is closed until the player
 | Overscan | How much of the picture's edge is lost behind the frame, up to 8% each side | not changed by a preset; 25 by default | | |
 
 - At Effects 0 the shader draws the plain picture (#106: the slider is the shader's strength value). The preset whose values match the sliders shows as selected; once a slider moves off them, none does.
-- **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and crops the corners the curve would leave black, as a real set does. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
+- **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and enlarges it until the curve leaves no corner black, as a real set does, which loses a little of the middle of each edge. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
 - **Frame, None** drops the TV and draws the picture, effects and all, as large as fits: 4:3, or the NES's own shape with **NES shape**, with no black at its sides.
 - Below about 3 screen pixels to an NES row the scanlines fade out, and at 2 they are gone, since too few pixels turn them into moiré.
 - **Settings file**: these settings, the volume and the ROM folder are kept between runs, in a small file in the user's configuration folder. A file that is missing or damaged means the defaults, never a failure to start. `-shot`, `-record` and `-play` neither read nor write it, so they give the same result on every machine.

@@ -34,6 +34,13 @@ const (
 	sourceHeight = palette.Height * sourceScale
 )
 
+// The source is shrunk to these fractions of its size, one after the other, and
+// enlarged again to blur it.
+const (
+	quarterDivisor = 4
+	eighthDivisor  = 8
+)
+
 // osdInset is how far in from the visible picture's top and right edges the
 // on-screen display sits, in NES pixels: about the 5% a TV's own display keeps
 // clear of the screen's edge.
@@ -46,7 +53,7 @@ const maxOverscan = 0.08
 // jump, after shimmerTicks: 14 s.
 const (
 	ticksPerSecond = 60
-	shimmerTicks   = 14 * ticksPerSecond
+	shimmerTicks   = 14 * ticksPerSecond // shimmerSeconds in crt.kage
 )
 
 // levels is what crt.kage's uniforms of the same names are set to.
@@ -115,8 +122,8 @@ func (t *TV) load() {
 		panic(fmt.Sprintf("tv: decode the TV's art: %v", err))
 	}
 	t.source = ebiten.NewImage(sourceWidth, sourceHeight)
-	t.quarter = ebiten.NewImage(sourceWidth/4, sourceHeight/4)
-	t.eighth = ebiten.NewImage(sourceWidth/8, sourceHeight/8)
+	t.quarter = ebiten.NewImage(sourceWidth/quarterDivisor, sourceHeight/quarterDivisor)
+	t.eighth = ebiten.NewImage(sourceWidth/eighthDivisor, sourceHeight/eighthDivisor)
 	t.blur = ebiten.NewImage(sourceWidth, sourceHeight)
 }
 

@@ -279,8 +279,7 @@ func (g *Game) colour() {
 // they are this tick.
 func (g *Game) view() view { return divide(g.screen, g.drawer.out(), g.Display) }
 
-// Draw draws the Console view, or while any of the trays is out, the Debugger
-// view.
+// Draw draws the Console view or the Debugger view.
 func (g *Game) Draw(screen *ebiten.Image) {
 	if g.picture != nil {
 		if g.texture == nil {
@@ -288,11 +287,18 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 		g.texture.WritePixels(g.picture.Pix)
 	}
-	if g.drawer.showing() {
-		g.drawDebugger(screen)
-	} else {
+	if g.consoleShows() {
 		g.drawConsole(screen)
+	} else {
+		g.drawDebugger(screen)
 	}
+}
+
+// consoleShows reports whether the window shows the Console view: the trays
+// are shut, and the screen is no longer the larger one a small window needs
+// for them. The next Layout after they shut sees to that.
+func (g *Game) consoleShows() bool {
+	return !g.drawer.showing() && g.screen == screenSize(g.size, false)
 }
 
 // drawConsole draws the last Frame on the TV, with PAUSED on it while it is
@@ -308,8 +314,8 @@ func (g *Game) drawConsole(screen *ebiten.Image) {
 // errorAt is where an error goes over picture: in from its top-left corner,
 // which the TV's frame rounds off.
 func errorAt(picture image.Rectangle) image.Point {
-	const share = 12 // of the picture's height
-	inset := picture.Dy() / share
+	const insets = 12 // how many times the inset goes into the picture's height
+	inset := picture.Dy() / insets
 	return picture.Min.Add(image.Pt(inset, inset))
 }
 

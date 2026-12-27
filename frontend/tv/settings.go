@@ -75,10 +75,11 @@ func Default() Settings { return Settings{RoomLight: 70, Overscan: 25}.With(Medi
 // With is s with p's sliders. The settings a preset doesn't cover, RoomLight
 // and those after it, stay as they are.
 func (s Settings) With(p Preset) Settings {
-	out := presets[p]
-	out.RoomLight, out.Overscan = s.RoomLight, s.Overscan
-	out.Shape, out.Frame, out.ReduceMotion = s.Shape, s.Frame, s.ReduceMotion
-	return out
+	from := presets[p]
+	s.Effects = from.Effects
+	s.Curve, s.Scanlines, s.Glow = from.Curve, from.Scanlines, from.Glow
+	s.Shimmer, s.Phosphor, s.Glass = from.Shimmer, from.Phosphor, from.Glass
+	return s
 }
 
 // Preset is the preset whose sliders s has, and false if it has none's.

@@ -68,7 +68,7 @@ func TestPlaceWithNoFrameIsAsLargeAsFits(t *testing.T) {
 
 func TestPlacePutsThePictureOnTheGlass(t *testing.T) {
 	// The glass is (286, 99)-(1191, 783), 905 x 684. The NES's shape at that
-	// height is 834 wide, which leaves 35 or 36 at each side.
+	// height is 833.8 wide, which leaves 36 at each side to the nearest pixel.
 	tests := []struct {
 		name  string
 		shape tv.Shape

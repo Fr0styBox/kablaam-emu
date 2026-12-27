@@ -16,9 +16,17 @@ var Overscan float // the share of the picture lost off each edge
 var Width float    // the share of the glass's width the picture takes
 var Fill float     // 1 pushes the curved picture's corners out to the glass's
 var Rows float     // screen pixels to an NES row
-var Time float     // seconds, from 0 to 14
+var Time float     // seconds, from 0 to shimmerSeconds
 
-const rowHeight = 3 // image 0's pixels to an NES row
+const rowHeight = 3 // image 0's pixels to an NES row; sourceScale in tv.go
+const bulge = 0.10  // how much larger the picture's corners are at Curve 1
+
+// The shimmer. Time starts again after shimmerSeconds (shimmerTicks in tv.go),
+// so the band's rolls and the rows' drifts each fit it a whole number of times.
+const shimmerSeconds = 14.0
+const bandRolls = 2.0  // one every 7 s
+const rowDrifts = 11.0 // one every 1.3 s
+
 const tau = 6.2831853
 
 // picture samples image 0 at p, in its pixels, smoothly. It is bilinear by
@@ -47,8 +55,8 @@ func Fragment(dst vec4, src vec2, color vec4) vec4 {
 
 	// Bulge: the edges bow, and their middles stay put, unless filling the
 	// glass, when the corners do.
-	q := p * (1 + Curve*0.10*p.yx*p.yx)
-	q /= 1 + Fill*Curve*0.10
+	q := p * (1 + Curve*bulge*p.yx*p.yx)
+	q /= 1 + Fill*Curve*bulge
 	q.x /= Width
 	// How many screen pixels p is inside the picture's edge. A pixel wholly
 	// inside has its middle half a pixel in.
@@ -74,12 +82,11 @@ func Fragment(dst vec4, src vec2, color vec4) vec4 {
 	// Glow, as a screen blend, which never goes past white.
 	c = 1 - (1-clamp(c, 0, 1))*(1-Glow*0.45*blurred(at))
 
-	// Shimmer: a soft, faint band rolling down every 7 s, and a slow drift
-	// between neighbouring rows, 11 to the 14 s. The picture as a whole never
-	// flashes.
-	band := fract(Time/7)*1.6 - 0.3
+	// Shimmer: a soft, faint band rolling down, and a slow drift between
+	// neighbouring rows. The picture as a whole never flashes.
+	band := fract(Time*bandRolls/shimmerSeconds)*1.6 - 0.3
 	d := (p.y*0.5 + 0.5 - band) / 0.11
-	c *= 1 + Shimmer*(0.10*exp(-d*d)+0.035*sin(floor(row)*2.4+Time*tau*11/14))
+	c *= 1 + Shimmer*(0.10*exp(-d*d)+0.035*sin(floor(row)*2.4+Time*tau*rowDrifts/shimmerSeconds))
 
 	c = mix(vec3(0.012, 0.014, 0.016), c, inside) // an unlit tube, not quite black
 

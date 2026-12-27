@@ -69,6 +69,9 @@ func (g *Game) MarkCheckpoint() { g.markCheckpoint() }
 // PausedOSDShows reports whether Draw writes PAUSED over the picture.
 func (g *Game) PausedOSDShows() bool { return g.pausedOSDShows() }
 
+// ConsoleShows reports whether Draw draws the Console view.
+func (g *Game) ConsoleShows() bool { return g.consoleShows() }
+
 // OSD returns what the TV writes over the picture.
 func (g *Game) OSD() string { return g.osd() }
 

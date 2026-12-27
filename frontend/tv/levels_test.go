@@ -112,13 +112,22 @@ func TestShimmerComesRoundEvery14Seconds(t *testing.T) {
 	s := tv.Default()
 	p := tv.Place(image.Pt(1568, 994), s)
 	tests := []struct {
+		name string
 		tick uint64
 		want float64
-	}{{0, 0}, {90, 1.5}, {839, 839.0 / 60}, {840, 0}, {840_000_000_060, 1}}
+	}{
+		{"the start", 0, 0},
+		{"a second and a half in", 90, 1.5},
+		{"the last tick", 839, 839.0 / 60},
+		{"round again", 840, 0},
+		{"a second in, after very many rounds", 840_000_000_060, 1},
+	}
 	for _, tt := range tests {
-		if l := tv.LevelsFor(p, s, tt.tick); !near(l.Time, tt.want) {
-			t.Errorf("tick %d: Time = %v s, want %v", tt.tick, l.Time, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			if l := tv.LevelsFor(p, s, tt.tick); !near(l.Time, tt.want) {
+				t.Errorf("tick %d: Time = %v s, want %v", tt.tick, l.Time, tt.want)
+			}
+		})
 	}
 }
 
@@ -126,16 +135,19 @@ func TestOSDStaysInTheVisiblePicture(t *testing.T) {
 	// The word's top right corner is 12 NES pixels in from the edges the
 	// overscan leaves, in the 3x picture it is written on.
 	tests := []struct {
+		name     string
 		overscan int
 		want     image.Point
 	}{
-		{0, image.Pt(768-36, 36)},
-		{100, image.Pt(768-36-61, 36+58)}, // 8% of 768 and of 720 lost
+		{"no overscan", 0, image.Pt(768-36, 36)},
+		{"the most, 8% of 768 and of 720 lost", 100, image.Pt(768-36-61, 36+58)},
 	}
 	for _, tt := range tests {
-		if got := tv.OSDCorner(tv.Settings{Overscan: tt.overscan}); got != tt.want {
-			t.Errorf("Overscan %d: %v, want %v", tt.overscan, got, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tv.OSDCorner(tv.Settings{Overscan: tt.overscan}); got != tt.want {
+				t.Errorf("OSDCorner() at Overscan %d = %v, want %v", tt.overscan, got, tt.want)
+			}
+		})
 	}
 }
 

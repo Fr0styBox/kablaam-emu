@@ -15,8 +15,7 @@
 // fullscreen and back, and the TV is fitted to it.
 //
 // F1 leaves the TV for the plain picture, and slides the Debugger's trays open
-// around it, and shut again:
-// the CPU's on the left, the PPU's on the right, and the control row and
+// around it, and shut again: the CPU's on the left, the PPU's on the right, and the control row and
 // video memory below. The window stays the size it is, and the picture eases
 // to the scale that fits between them. In a short window the PPU's tray leaves
 // out its last panels, and a window too small for the trays shows it all
@@ -109,8 +108,8 @@
 // error over it, or with -debugger the Debugger view, its trays all the way
 // open, but not the window's frame, and not PAUSED. It counts Frames, not
 // seconds, so the same command gives the same picture each time, and it runs
-// them as fast as it can rather than at 60 a second. The window opens without taking focus. The flags go before
-// the ROM.
+// them as fast as it can rather than at 60 a second. The window opens without
+// taking focus. The flags go before the ROM.
 //
 // -display sets how the Console view looks, for the screenshot only:
 //

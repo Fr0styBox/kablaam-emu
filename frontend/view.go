@@ -18,7 +18,8 @@ import (
 const bottomTrayMinWidth = 768
 
 // The least space each view can be laid out in: the Console view in the
-// picture's own size, and the picture at 1x with the trays around it. A smaller window shows the view shrunk to fit.
+// picture's own size, and the picture at 1x with the trays around it. A
+// smaller window shows the view shrunk to fit.
 var (
 	shutMin = image.Pt(palette.Width, palette.Height)
 	openMin = image.Pt(

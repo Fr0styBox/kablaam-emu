@@ -37,8 +37,9 @@ type Shot struct {
 	Tabs        int           // how many times to press Tab, once the trays are open, to show the focus outline
 	// Size is the window the Game is laid out for, whatever size the real one
 	// is, so the PNG doesn't depend on the screen. The zero Point is
-	// 1568x994, which the real window opens at where there is room. A Size too small for the view gives a PNG as large as the view
-	// needs, which a real window would show shrunk.
+	// 1568x994, which the real window opens at where there is room. A Size too
+	// small for the view gives a PNG as large as the view needs, which a real
+	// window would show shrunk.
 	Size image.Point
 	// Crop is the part of the screen, in window pixels, the PNG keeps; the
 	// zero Rectangle keeps it all. Scale enlarges what is kept that many
