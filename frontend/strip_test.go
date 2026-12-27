@@ -205,7 +205,7 @@ func TestStripControlsInOrder(t *testing.T) {
 	p := newStripPlayer(t, g, w)
 	p.move(overTV.Add(image.Pt(1, 0)))
 
-	want := []string{"Choose a ROM", "Pause F5", "Reset", "Power off", "Volume", "Display", "Debugger F1"}
+	want := []string{"Choose a ROM", "Pause F5", "Reset", "Power off", "-", "Volume 80", "+", "Display", "Debugger F1"}
 	var got []string
 	right := 0
 	const barHeight = 40
@@ -277,7 +277,6 @@ func TestStripSaysWhyAControlIsDim(t *testing.T) {
 		{"Choose a ROM while a game runs", newTrayGame, "Choose a ROM", ""},
 		{"Choose a ROM while a Replay plays", playing, "Choose a ROM", ""},
 		{"Choose a ROM while recording", recording, "Choose a ROM", "Choose a ROM: a Replay is recording, and can't reproduce it."},
-		{"Volume, until #287", newTrayGame, "Volume", "Volume: not built yet."},
 		{"Display, until #286", newTrayGame, "Display", "Display: not built yet."},
 	}
 	for _, tt := range tests {
@@ -378,9 +377,10 @@ func TestStripSaysWhyThePowerStayedOn(t *testing.T) {
 	if got := g.StripReason(); !strings.Contains(got, "save the recording") {
 		t.Errorf("StripReason() = %q, want the error from saving the recording", got)
 	}
-	p.hover("Volume")
-	if got := g.StripReason(); got != "Volume: not built yet." {
-		t.Errorf("StripReason() pointing at Volume = %q, want its own reason, not the error", got)
+	g.Volume = 0
+	p.hover("-")
+	if got := g.StripReason(); got != "Volume: already at 0, silent." {
+		t.Errorf("StripReason() pointing at the volume's minus = %q, want its own reason, not the error", got)
 	}
 	p.click("Power off")
 	checkTV(t, g, frontend.SignalSnow, "3", true)
@@ -504,7 +504,7 @@ func TestStripFocusEndsWhenTheWindowIsResized(t *testing.T) {
 func TestStripReasonFollowsTheLastPointedAt(t *testing.T) {
 	g, w := newIdleGame()
 	p := newStripPlayer(t, g, w)
-	p.hover("Volume")
+	p.hover("Reset")
 	p.do(widget.Input{Tab: true})
 	p.do(widget.Input{Tab: true})
 	if got := g.StripReason(); got != "Pause: no ROM loaded." {
@@ -527,6 +527,7 @@ func TestStripIsInAShotOnlyWhenAsked(t *testing.T) {
 			var out bytes.Buffer
 			s := &frontend.Shot{Game: g, Frame: 5, Strip: asked, Out: &out}
 			if asked {
+				g.Volume = 0 // so that the focused button is dim
 				s.Tabs = 5
 			}
 			// The real mouse moves and clicks over the Shot's window meanwhile.
@@ -541,7 +542,7 @@ func TestStripIsInAShotOnlyWhenAsked(t *testing.T) {
 
 			want, focus, reason := float32(0), "", ""
 			if asked {
-				want, focus, reason = 1, "Volume", "Volume: not built yet."
+				want, focus, reason = 1, "-", "Volume: already at 0, silent."
 				// Not Resume: the Shot leaves PAUSED out too.
 				if got := g.StripControls()[1].Label; got != "Pause F5" {
 					t.Errorf("the second button says %q, want Pause F5", got)

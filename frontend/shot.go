@@ -22,7 +22,7 @@ import (
 // Frame. It leaves out PAUSED, which would otherwise be in every capture, since
 // a Shot pauses to take it, unless Paused asks for it. The Game still takes
 // input while the Shot runs, so a key pressed in its window, or the mouse over
-// the Debugger's panels, can change the picture; the control strip and the ROM browser take none.
+// the Debugger's panels, can change the picture; the control strip, the volume and the ROM browser take none.
 //
 // A Game with no ROM is captured at once, on the idle TV with Frame's snow.
 //
@@ -36,6 +36,7 @@ type Shot struct {
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
 	AudioTab    bool          // the same for the Audio tab, in place of the Input tab
+	Volume      *int          // the volume to show on the TV, as when it has just changed, and in the strip; nil leaves it as it is and out of the picture
 	Paused      bool          // whether to show PAUSED on the TV; it shows only without Debugger
 	Strip       bool          // whether to show the control strip, which is left out otherwise; it shows only without Debugger
 	Tabs        int           // how many times to press Tab, once the trays are open or in the strip, to show the focus outline
@@ -95,6 +96,7 @@ func (s *Shot) Update() error {
 		s.Game.tabs = s.Tabs
 		s.Game.noPausedOSD = !s.Paused
 		s.Game.stripMode = stripOff
+		s.Game.volumeKeyDown = func(ebiten.Key) bool { return false }
 		s.Game.browseKeys = func() browseKeys { return s.browse.keys } // never the real ones
 		if s.Browse != "" {
 			s.Game.input = func() widget.Input { return s.browse.typed }
@@ -120,6 +122,9 @@ func (s *Shot) Update() error {
 		}
 	}
 	s.stepBrowse()
+	if s.Volume != nil {
+		s.Game.Volume, s.Game.volumeShown = *s.Volume, 2 // so it is still shown after the tick
+	}
 	err := s.Game.Update()
 	// The ticks it takes to get here can vary, so the shimmer and the snow don't
 	// count them.

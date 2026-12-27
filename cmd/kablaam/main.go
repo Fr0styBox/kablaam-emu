@@ -20,10 +20,16 @@
 //
 // Moving the mouse shows the control strip along the bottom of the window, and
 // the pointer; both go 2.5 s after it stops, unless it rests on the strip. The
-// strip pauses and resumes, resets, takes the power off and opens the Debugger.
+// strip pauses and resumes, resets, takes the power off, turns the volume down
+// and up and opens the Debugger.
 // Its Reset runs on, where the Debugger's pauses. A button that can't act is dim,
 // and pointing at it says why. Tab shows the strip too, and moves keyboard focus
 // through it, which holds it open until Esc.
+//
+// - and =, or the numpad's - and +, turn the volume down and up, and the TV shows
+// it for a second. In the Debugger the window's title shows it instead. The TV has
+// sounds of its own, at the same volume: quiet static on channel 3, and a click as
+// the power goes on or off.
 //
 // Ctrl+O, or either Choose a ROM button, opens the ROM browser: a sheet that
 // lists a folder's ROMs, and says which run here and why the others don't. It
@@ -140,7 +146,8 @@
 // from 0 to 100 (effects, curve, scanlines, glow, shimmer, phosphor, glass, room
 // or overscan); shape=fill or shape=nes; frame=tv or frame=none; and motion=full
 // or motion=reduced. effects=0 turns every effect off. -paused shows PAUSED on
-// the TV, and -strip the control strip. None goes with -debugger, whose picture is
+// the TV, -volume the volume from 0 to 100, as when it has just changed, and
+// -strip the control strip. None goes with -debugger, whose picture is
 // always plain.
 //
 // -browse opens the ROM browser at a folder, with -filter typed into its filter
@@ -199,7 +206,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
 	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
-	"                    [-display settings] [-paused] [-strip [-tab n]] [-browse folder [-filter text] [-down n]]\n" +
+	"                    [-display settings] [-paused] [-volume n] [-strip [-tab n]] [-browse folder [-filter text] [-down n]]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
 // options is what the command line asks for.
@@ -221,6 +228,7 @@ type options struct {
 	tabs        int             // how many times to press Tab in the Debugger or the strip before the screenshot
 	display     tv.Settings     // how the Console view looks in the screenshot
 	paused      bool            // whether the screenshot shows PAUSED on the TV
+	volume      *int            // the volume the screenshot shows on the TV; nil for none
 	browse      string          // the folder the screenshot's ROM browser is open at; "" leaves it shut
 	filter      string          // what is typed into its filter
 	down        int             // how many times to press Down in it
@@ -277,6 +285,14 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&o.filter, "filter", "", "type this into the ROM browser's filter")
 	fs.IntVar(&o.down, "down", 0, "press Down this many times in the ROM browser")
 	fs.BoolVar(&o.paused, "paused", false, "show PAUSED on the TV, which a screenshot leaves out")
+	fs.Func("volume", "show the TV as the volume changes to this, from 0 to 100", func(s string) error {
+		v, err := strconv.Atoi(s)
+		if err != nil || v < 0 || v > audio.MaxVolume {
+			return fmt.Errorf("want a volume from 0 to %d, not %q", audio.MaxVolume, s)
+		}
+		o.volume = &v
+		return nil
+	})
 	fs.BoolVar(&o.strip, "strip", false, "show the Console view's control strip, which a screenshot leaves out")
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
@@ -324,6 +340,8 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-display can't go with -debugger: the Debugger view's picture is always plain")
 		case f.Name == "paused" && o.debugger:
 			err = errors.New("-paused can't go with -debugger: the control row says it is paused, and the TV isn't there")
+		case f.Name == "volume" && o.debugger:
+			err = errors.New("-volume can't go with -debugger: the TV shows it, and isn't there")
 		case f.Name == "strip" && o.debugger:
 			err = errors.New("-strip can't go with -debugger: the control strip is in the Console view")
 		case f.Name == "browse" && o.browse == "":
@@ -562,6 +580,7 @@ func run(o options, rom []byte) error {
 		Strip:       o.strip,
 		Tabs:        o.tabs,
 		Paused:      o.paused,
+		Volume:      o.volume,
 		Out:         &buf,
 
 		Browse:       o.browse,
