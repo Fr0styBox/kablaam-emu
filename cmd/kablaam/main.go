@@ -42,13 +42,14 @@
 // kablaam/settings.json in the user's configuration folder (%AppData% on Windows).
 // They are saved as the window closes, if any has changed. Deleting the file brings
 // the defaults back. -shot, -record and -play neither read nor write it, so they
-// have the defaults.
+// start from the defaults.
 //
 // Ctrl+O, or either Choose a ROM button, opens the ROM browser: a sheet that
 // lists a folder's ROMs, and says which run here and why the others don't. It
 // starts in the folder of the ROM on the command line, or else the last one it was
 // in, or the one kablaam was run from if there is none. The arrows move, Enter or a
-// double-click powers a ROM on or opens a folder, typing filters the list, and Esc clears the filter, then closes. On a
+// double-click powers a ROM on or opens a folder, typing filters the list, and Esc
+// clears the filter, then closes. On a
 // gamepad, A or Start opens it from the idle TV, the D-pad moves, A chooses and
 // B goes back. A running game is held while it is open.
 //
