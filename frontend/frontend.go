@@ -80,6 +80,8 @@ type Game struct {
 	stripMode     stripMode           // whether it comes and goes; a Shot holds it or leaves it out
 	pointerHidden bool                // whether the mouse pointer is hidden over the window
 
+	displayPopup displayPopup // the Display settings, over the strip's button (displaypopup.go)
+
 	browser    *rombrowser.Browser // the ROM browser's sheet (browse.go)
 	browseKeys func() browseKeys   // reads the tick's keys and gamepad for it
 	padEdges   padEdges            // which gamepad buttons go down on a tick, for it
@@ -241,6 +243,7 @@ func (g *Game) Update() error {
 	if g.drawer.showing() {
 		g.debugger.Update(g.Console, g.view().Trays, in)
 	}
+	in = g.updateDisplayPopup(in)
 	g.updatePrompt(in)
 	g.updatePlate(in)
 	g.updateStrip(in)
@@ -287,9 +290,12 @@ func (g *Game) runKeys(pressed, held func(ebiten.Key) bool) {
 // either Alt and either Enter. pressed and held are as in runKeys.
 func (g *Game) fullscreenKeys(pressed, held func(ebiten.Key) bool) {
 	if held(ebiten.KeyAlt) && enterPressed(pressed) {
-		g.window.SetFullscreen(!g.window.IsFullscreen())
+		g.toggleFullscreen()
 	}
 }
+
+// toggleFullscreen takes the window in or out of fullscreen.
+func (g *Game) toggleFullscreen() { g.window.SetFullscreen(!g.window.IsFullscreen()) }
 
 // enterKey reports whether Enter was pressed this tick for the Debugger's
 // widgets. With Alt held it is fullscreenKeys' instead.
@@ -317,6 +323,8 @@ func (g *Game) readInput() widget.Input {
 		Enter:      enterKey(inpututil.IsKeyJustPressed, ebiten.IsKeyPressed),
 		Space:      inpututil.IsKeyJustPressed(ebiten.KeySpace),
 		Backspace:  inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
+		Left:       ebiten.IsKeyPressed(ebiten.KeyArrowLeft),
+		Right:      ebiten.IsKeyPressed(ebiten.KeyArrowRight),
 		Chars:      g.chars,
 	}
 	// A Shot's Tab presses wait for the trays to open, or the strip to show,
@@ -384,6 +392,7 @@ func (g *Game) drawConsole(screen *ebiten.Image) {
 		g.drawPrompt(screen, g.view().Picture)
 	}
 	g.drawPlate(screen)
+	g.drawDisplayPopup(screen)
 	g.drawStrip(screen)
 }
 

@@ -42,7 +42,8 @@ type Shot struct {
 	Volume      *int          // the volume to set, and show on the TV as when it has just changed; nil does neither. It shows only without Debugger
 	Paused      bool          // whether to show PAUSED on the TV; it shows only without Debugger
 	Strip       bool          // whether to show the control strip, which is left out otherwise; it shows only without Debugger
-	Tabs        int           // how many times to press Tab, once the trays are open or in the strip, to show the focus outline
+	Settings    bool          // whether to open the Display settings popup, with the strip it is over; it shows only without Debugger
+	Tabs        int           // how many times to press Tab, once the trays are open, or in the strip or the popup, to show the focus outline
 	// Size is the window the Game is laid out for, whatever size the real one
 	// is, so the PNG doesn't depend on the screen. The zero Point is
 	// 1568x994, which the real window opens at where there is room. A Size too
@@ -112,9 +113,10 @@ func (s *Shot) Update() error {
 		if s.Browse != "" {
 			s.Game.input = func() widget.Input { return s.browse.typed }
 		}
-		if s.Strip {
+		if s.Strip || s.Settings {
 			s.Game.stripMode = stripHeld
 		}
+		s.Game.displayPopup.open = s.Settings
 		if s.InputTab {
 			s.Game.debugger.OpenInput()
 		}
@@ -187,11 +189,13 @@ func (s *Shot) stepBrowse() {
 func (s *Shot) dropped() bool { return s.landed && s.Game.dropping == nil }
 
 // ready reports whether the screen shows what the Shot captures: the Game is
-// ready, and the ROM browser and the drop, if they are asked for, are done.
+// ready, and the Display settings and the ROM browser, if they are asked for, are
+// as they were asked for.
 func (s *Shot) ready() bool {
 	b := s.browse
 	browsed := b.filtered && b.downs == s.BrowseDown && s.Game.browser.AtRest()
-	return s.gameReady() && (s.Browse == "" || browsed) && (s.Drop == nil || s.dropped())
+	settings := !s.Settings || s.Game.displayPopup.fade == stripFadeTicks
+	return s.gameReady() && settings && (s.Browse == "" || browsed) && (s.Drop == nil || s.dropped())
 }
 
 // gameReady reports whether the Game has got to what the Shot captures:

@@ -131,6 +131,7 @@ Every motion answers something the user did, except the channel-3 snow and the s
 | Case opens (Console to Debugger, 4.7) | 400 ms total | staged | 100 ms crossfade |
 | Value changed after a step | flash in its channel colour, fades over 600 ms | ease-out | stays marked until the next step |
 | Console control strip shows / hides | 120 ms fade; hides 2.5 s after the mouse stops | linear | instant |
+| Display settings open / shut (4.6) | 120 ms fade | linear | instant |
 | Channel 3 snow | continuous | n/a | a still frame of snow |
 | ROM browser rises / drops away (4.3) | 300 ms / 120 ms | smoothstep | instant |
 | Shimmer (4.6) | a faint band rolls down the picture every 7 s | soft edges | off |
@@ -288,7 +289,7 @@ The picture fills the TV's screen at whatever scale fits (the shader smooths non
 - Tab shows it and moves focus through it, dim buttons included; Enter or Space presses, and Esc lets go. A click shows a hidden strip but presses nothing.
 - Pointing at a dim button, or focusing it, says why on a plate just above it: no ROM loaded, a Replay recording, and so on. The plate also says why Power off failed.
 - Pause says Resume while paused. Reset runs on, as a NES's does, even from a pause or an error; the Debugger's Reset pauses.
-- Display (#286) is dim until it is built.
+- Display opens the Display settings (4.6), and is pushed in while they are open.
 
 **Volume** is two small buttons round the level, always in the strip: `[-] Volume 80 [+]`. It goes from 0 to 100, 10 a press, and starts at 80.
 
@@ -344,6 +345,8 @@ A popup anchored above the strip's Display button. It is closed until the player
                                                       │ Fullscreen     [ ]  Alt+Enter    │
                                                       │ Reduce motion  [ ]               │
                                                       │ TV sounds      [x]               │
+                                                      │──────────────────────────────────│
+                                                      │ Esc closes.                      │
                                                       └──────────────────────────────────┘
                                                                  [ Display ]
 ```
@@ -360,6 +363,11 @@ A popup anchored above the strip's Display button. It is closed until the player
 | Room light | How bright the TV's cabinet is | not changed by a preset; 70 by default | | |
 | Overscan | How much of the picture's edge is lost behind the frame, up to 8% each side | not changed by a preset; 25 by default | | |
 
+- **Opening and shutting it**: the Display button does both, and fades it over 120 ms, as the strip. Close, Esc or a click on the TV shuts it too, and so does whatever takes the strip away (the ROM browser, the Debugger). While it is open the strip stays, and its buttons work, so the player can pause and tune a still picture.
+- **Sliders**: the thumb is a key that runs in a well. It follows the mouse until the button is let go, and a click beside it brings it there. Left and Right move the focused one by 5, and repeat while held.
+- **Keyboard**: opened with Enter or Space, it has focus on its first control. Tab stays inside it, and Esc shuts it and gives focus back to the Display button.
+- **A control that would change nothing is dim**, and the line at the foot says why when it is pointed at or focused: the six effects at Effects 0, Shimmer with Reduce motion on, Room light with no TV, Scanlines in a picture too small for them.
+- **Size**: 352 x 528. It has its own size in a window 584 px high or more, inside. In a smaller one it shrinks to fit, down to the smallest the Console view supports, 256 x 240, where it is at about 40%, with every control still on it.
 - At Effects 0 the shader draws the plain picture (#106: the slider is the shader's strength value). The preset whose values match the sliders shows as selected; once a slider moves off them, none does.
 - **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and enlarges it until the curve leaves no corner black, as a real set does, which loses a little of the middle of each edge. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
 - **Frame, None** drops the TV and draws the picture, effects and all, as large as fits: 4:3, or the NES's own shape with **NES shape**, with no black at its sides.

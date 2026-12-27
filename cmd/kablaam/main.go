@@ -31,6 +31,13 @@
 // sounds of its own, at the same volume: quiet static on channel 3, and a click as
 // the power goes on or off.
 //
+// The strip's Display button opens the Display settings over it: the presets, a
+// slider for each effect, the picture's shape and frame, fullscreen, reduced
+// motion and the TV's sounds, each heard or seen at once. Tab moves through them, and Left
+// and Right move the focused slider. The strip still works while they are open, so
+// the game can be paused to tune it on a still picture. Esc, or a click on the TV,
+// shuts them. They last until kablaam is closed.
+//
 // Ctrl+O, or either Choose a ROM button, opens the ROM browser: a sheet that
 // lists a folder's ROMs, and says which run here and why the others don't. It
 // starts in the folder of the ROM on the command line, or the one kablaam was run
@@ -149,16 +156,16 @@
 // from 0 to 100 (effects, curve, scanlines, glow, shimmer, phosphor, glass, room
 // or overscan); shape=fill or shape=nes; frame=tv or frame=none; and motion=full
 // or motion=reduced. effects=0 turns every effect off. -paused shows PAUSED on
-// the TV, -volume the volume from 0 to 100, as when it has just changed, and
-// -strip the control strip. None goes with -debugger, whose picture is
-// always plain.
+// the TV, -volume the volume from 0 to 100, as when it has just changed, -strip
+// the control strip, and -settings the strip with the Display settings popup open
+// over it. None goes with -debugger, whose picture is always plain.
 //
 // -browse opens the ROM browser at a folder, with -filter typed into its filter
 // and Down pressed -down times:
 //
 //	go run ./cmd/kablaam -shot out.png -browse path/to/roms -filter mario -down 1
 //
-// It goes with -debugger too, but not with -strip or -tab.
+// It goes with -debugger too, but not with -strip, -settings or -tab.
 //
 // -drop drops a file on the window once the game has reached Frame -frames, to
 // show the plate that says why it wasn't loaded:
@@ -185,8 +192,8 @@
 // would shrink it. -crop keeps only the rectangle
 // x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
 // times, each pixel an n x n block. -tab presses Tab that many times once
-// the trays are open, or in the strip, to show the focus outline; it needs
-// -debugger or -strip.
+// the trays are open, or in the strip or the Display settings, to show the focus
+// outline; it needs -debugger, -strip or -settings.
 package main
 
 import (
@@ -217,7 +224,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
 	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
-	"                    [-display settings] [-paused] [-volume n] [-strip [-tab n]] [-browse folder [-filter text] [-down n]] [-drop file]\n" +
+	"                    [-display settings] [-paused] [-volume n] [-strip|-settings [-tab n]] [-browse folder [-filter text] [-down n]] [-drop file]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
 // options is what the command line asks for.
@@ -236,7 +243,8 @@ type options struct {
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
 	audioTab    bool            // whether to open its Audio tab instead
 	strip       bool            // whether the screenshot shows the Console view's control strip
-	tabs        int             // how many times to press Tab in the Debugger or the strip before the screenshot
+	settings    bool            // whether the screenshot shows the Display settings popup, with the strip under it
+	tabs        int             // how many times to press Tab in the Debugger, the strip or the popup before the screenshot
 	display     tv.Settings     // how the Console view looks in the screenshot
 	paused      bool            // whether the screenshot shows PAUSED on the TV
 	volume      *int            // the volume the screenshot shows on the TV; nil for none
@@ -307,11 +315,12 @@ func parseArgs(args []string) (options, error) {
 		return nil
 	})
 	fs.BoolVar(&o.strip, "strip", false, "show the Console view's control strip, which a screenshot leaves out")
+	fs.BoolVar(&o.settings, "settings", false, "open the Display settings popup, over the control strip")
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
 	fs.BoolVar(&o.audioTab, "audio", false, "open the Debugger's Audio tab, in the bottom tray")
 	fs.BoolVar(&o.tone, "tone", false, "play a 440 Hz test tone through the audio pipeline, with no ROM")
-	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger or the control strip, to show the focus outline")
+	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, the control strip or the Display settings, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -357,6 +366,8 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-volume can't go with -debugger: the TV shows it, and isn't there")
 		case f.Name == "strip" && o.debugger:
 			err = errors.New("-strip can't go with -debugger: the control strip is in the Console view")
+		case f.Name == "settings" && o.debugger:
+			err = errors.New("-settings can't go with -debugger: the Display settings are for the Console view")
 		case f.Name == "browse" && o.browse == "":
 			err = errors.New("-browse needs a folder to open the ROM browser at")
 		case f.Name == "drop" && o.drop == "":
@@ -365,10 +376,10 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-drop can't go with -browse: dropping a file shuts the ROM browser")
 		case (f.Name == "filter" || f.Name == "down") && o.browse == "":
 			err = fmt.Errorf("-%s needs -browse: it is for the ROM browser's list", f.Name)
-		case (f.Name == "strip" || f.Name == "tab") && o.browse != "":
+		case (f.Name == "strip" || f.Name == "settings" || f.Name == "tab") && o.browse != "":
 			err = fmt.Errorf("-%s can't go with -browse: the ROM browser takes the strip's place, and all the keys", f.Name)
-		case f.Name == "tab" && !o.debugger && !o.strip:
-			err = errors.New("-tab needs -debugger or -strip: it focuses their controls")
+		case f.Name == "tab" && !o.debugger && !o.strip && !o.settings:
+			err = errors.New("-tab needs -debugger, -strip or -settings: it focuses their controls")
 		}
 	})
 	if err != nil {
@@ -595,6 +606,7 @@ func run(o options, rom []byte) error {
 		InputTab:    o.inputTab,
 		AudioTab:    o.audioTab,
 		Strip:       o.strip,
+		Settings:    o.settings,
 		Tabs:        o.tabs,
 		Paused:      o.paused,
 		Volume:      o.volume,

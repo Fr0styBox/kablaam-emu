@@ -23,7 +23,9 @@ type stripControl struct {
 	// if that fails, or nothing. It is nil while the button is dim.
 	press func() widget.Explanation
 
-	text bool            // whether it is text, not a button
+	text bool // whether it is text, not a button
+	on   bool // whether it is pushed in: what it opens is open
+
 	left bool            // whether it is at the strip's left end, not its right
 	gap  int             // the space before it, or after it at the right end
 	rect image.Rectangle // where layoutStrip puts it
@@ -34,9 +36,6 @@ const (
 	stripButtonGap = widget.Unit
 	stripGroupGap  = 3 * widget.Unit
 )
-
-// notBuilt is why a control waits for a later issue.
-func notBuilt(name string) widget.Explanation { return because(name, "not built yet") }
 
 // because is why the control called name is dim.
 func because(name, why string) widget.Explanation {
@@ -54,10 +53,13 @@ func (g *Game) stripControls() []stripControl {
 	}
 	controls = append(controls, g.volumeControls()...)
 	return append(controls,
-		stripControl{label: "Display", why: notBuilt("Display"), gap: stripButtonGap},
+		stripControl{label: displayLabel, press: done(g.toggleDisplayPopup), on: g.displayPopup.open, gap: stripButtonGap},
 		g.debuggerControl(),
 	)
 }
+
+// displayLabel is the button the Display settings popup is over.
+const displayLabel = "Display"
 
 // able makes c a control that can act, by doing press, unless why has a reason
 // that it can't.
@@ -277,6 +279,9 @@ func (n stripNote) draw(dst *ebiten.Image, bar image.Rectangle) {
 func (c stripControl) state() widget.ButtonState {
 	if c.press == nil {
 		return widget.ButtonDisabled
+	}
+	if c.on {
+		return widget.ButtonSelected
 	}
 	return widget.ButtonNormal
 }

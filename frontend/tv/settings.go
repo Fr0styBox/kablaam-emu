@@ -20,7 +20,7 @@ type Settings struct {
 
 	Shape        Shape
 	Frame        Frame
-	ReduceMotion bool // stills the shimmer
+	ReduceMotion bool // stills the shimmer and the snow, and shows and hides things at once
 }
 
 // Shape is what the picture does with the TV's 4:3 screen.
