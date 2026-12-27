@@ -19,11 +19,11 @@ func newStoppedChooseDebugger(t *testing.T, trays debugger.Trays) (*debugger.Deb
 	d := &debugger.Debugger{ChooseROM: func() { chosen++ }}
 	d.Run.RunFrame(console)
 	d.Update(console, trays, widget.Input{})
-	d.Update(console, trays, widget.Input{Cursor: middleOf(bottomRegion(t, d, controlChooseROM).Rect), Click: true})
+	d.Update(console, trays, widget.Input{Cursor: chooseMiddle(bottomRegion(t, d, controlChooseROM).Rect), Click: true})
 	return d, &chosen
 }
 
-func middleOf(r image.Rectangle) image.Point { return r.Min.Add(r.Max).Div(2) }
+func chooseMiddle(r image.Rectangle) image.Point { return r.Min.Add(r.Max).Div(2) }
 
 func TestAnErrorOffersToChooseAROM(t *testing.T) {
 	_, chosen := newStoppedChooseDebugger(t, traysInHeight(994, 3))
@@ -33,7 +33,7 @@ func TestAnErrorOffersToChooseAROM(t *testing.T) {
 }
 
 func TestErrorButtonsFitTheirColumn(t *testing.T) {
-	// The tray is at its shortest text room at 1x, with the hint above the caption.
+	// The column has the least room at 1x, with a hint above the caption.
 	trays := traysInHeight(514, 1)
 	d, _ := newStoppedChooseDebugger(t, trays)
 	reset, choose := bottomRegion(t, d, controlReset).Rect, bottomRegion(t, d, controlChooseROM).Rect

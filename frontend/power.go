@@ -57,9 +57,6 @@ type powerSequence struct {
 	tick    int // ticks since the ROM was chosen
 }
 
-// errRecording is ChooseROM's refusal while a Replay records.
-var errRecording = errors.New("choose a ROM: a Replay is recording; stop it first")
-
 // ChooseROM plugs in the iNES file rom, called name, in place of any there
 // already, and powers it on. The TV cuts to snow, then to black, and then the
 // Console starts, all from the next Updates. With the Debugger's trays out
@@ -69,7 +66,7 @@ var errRecording = errors.New("choose a ROM: a Replay is recording; stop it firs
 // while recording: a Replay can't reproduce a change of ROM.
 func (g *Game) ChooseROM(name string, rom []byte) error {
 	if g.recorder != nil {
-		return errRecording
+		return errors.New("choose a ROM: a Replay is recording; stop it first")
 	}
 	cart, err := loadROM(rom)
 	if err != nil {
@@ -103,7 +100,8 @@ func (g *Game) plugIn(name string, cart cartridge.Mapper, rom []byte) {
 
 // unplug takes the power off and the cartridge out, and forgets everything that
 // belonged to that ROM: its picture, Replay, and run control with its
-// breakpoints and any pause. It gives up on a file dropped before now. The player's settings, mutes and open trays stay.
+// breakpoints and any pause. It gives up on a file dropped before now. The
+// player's settings, mutes and open trays stay.
 func (g *Game) unplug() {
 	g.stopDrop()
 	g.Console, g.cart, g.loadErr = nil, nil, nil

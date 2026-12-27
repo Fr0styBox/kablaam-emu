@@ -54,8 +54,8 @@ func newDropPlayer(t *testing.T, running bool) *stripPlayer {
 	return newStripPlayer(t, g, w)
 }
 
-// openTrays opens the Debugger and waits for its trays.
-func openTrays(p *stripPlayer) {
+// openDropTrays opens the Debugger and waits for its trays.
+func openDropTrays(p *stripPlayer) {
 	p.t.Helper()
 	p.g.ToggleDebugger()
 	p.still(traySlideTicks + rulerFadeTicks)
@@ -87,7 +87,7 @@ func TestDroppingAROMPowersItOn(t *testing.T) {
 
 func TestDroppingAROMOnTheDebuggerPowersOnAtOnce(t *testing.T) {
 	p := newDropPlayer(t, true)
-	openTrays(p)
+	openDropTrays(p)
 	old := p.g.Console
 	dropFile(p, "dropped.nes", nromFile(loopForever))
 
@@ -105,7 +105,7 @@ func TestDroppingAFileThatCannotRunChangesNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := newDropPlayer(t, true)
 			if debugger {
-				openTrays(p)
+				openDropTrays(p)
 			}
 			console, title := p.g.Console, p.w.title
 			dropFile(p, "bad.nes", badROM)
@@ -129,13 +129,24 @@ func TestDroppingAFileThatCannotRunChangesNothing(t *testing.T) {
 }
 
 func TestDroppingWhileRecordingIsRefused(t *testing.T) {
+	// Whatever it is: the recording comes first.
+	t.Run("a ROM", func(t *testing.T) {
+		checkRecordingRefuses(t, fstest.MapFS{"dropped.nes": {Data: nromFile(loopForever)}})
+	})
+	t.Run("a folder", func(t *testing.T) { checkRecordingRefuses(t, fstest.MapFS{"games/dropped.nes": {}}) })
+}
+
+// checkRecordingRefuses drops files while recording, and checks that they are
+// refused until the recording stops.
+func checkRecordingRefuses(t *testing.T, files fs.FS) {
+	t.Helper()
 	p := newDropPlayer(t, true)
 	p.g.SetLog(io.Discard)
 	if err := p.g.StartRecording(filepath.Join(t.TempDir(), "out.replay")); err != nil {
 		t.Fatalf("StartRecording: %v", err)
 	}
 	console := p.g.Console
-	dropFile(p, "dropped.nes", nromFile(loopForever))
+	dropFiles(p, files)
 
 	if !p.g.Recording() || p.g.Console != console {
 		t.Error("the recording didn't go on, want it untouched")
@@ -206,6 +217,20 @@ func TestALaterChoiceBeatsASlowDrop(t *testing.T) {
 
 	if p.w.title != "kablaam - chosen.nes" {
 		t.Errorf("window title = %q, want kablaam - chosen.nes, chosen after the drop", p.w.title)
+	}
+}
+
+func TestOpeningTheBrowserGivesUpOnASlowDrop(t *testing.T) {
+	p := newDropPlayer(t, false)
+	slow := slowFS{fstest.MapFS{"slow.nes": {Data: badROM}}, make(chan struct{})}
+	defer close(slow.gate)
+	p.g.SetDropped(func() fs.FS { return slow })
+	p.still(1)
+	p.g.SetDropped(func() fs.FS { return nil })
+	p.openSheet()
+
+	if p.g.DropPending() || !p.g.BrowserOpen() {
+		t.Error("the drop would still land and shut the browser, want it given up on")
 	}
 }
 

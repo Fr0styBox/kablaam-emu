@@ -144,7 +144,7 @@ func TestLaunchingABadROMShowsItsPlate(t *testing.T) {
 		if got := plateLabels(g); got != "Choose a ROM" {
 			t.Errorf("%s its buttons = %s, want only Choose a ROM", view, got)
 		}
-		openTrays(p)
+		openDropTrays(p)
 	}
 }
 
@@ -186,7 +186,7 @@ func TestPlateIsAtTheTopOfThePicture(t *testing.T) {
 func TestDebuggersChooseAROMOpensTheBrowser(t *testing.T) {
 	p := newStoppedPlayer(t)
 	p.g.ROMFolder = romFolder(t)
-	openTrays(p)
+	openDropTrays(p)
 	p.g.DebuggerChooseROM()
 	if !p.g.BrowserOpen() {
 		t.Error("the ROM browser didn't open")

@@ -256,7 +256,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 - One ROM at a time: two files, or a folder, are refused.
 - While a Replay is recording a drop is refused, as any change of ROM is (4.4), and the plate says that F7 stops the recording.
 - A drop shuts the ROM browser, which would hide what came of it.
-- The file is read in the background, as the browser reads one. A ROM chosen meanwhile wins.
+- The file is read in the background, as the browser reads one. Choosing another, or opening the browser, gives up on it.
 
 ### 4.4 Flash to black and power-on
 

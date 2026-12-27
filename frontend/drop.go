@@ -5,8 +5,6 @@ package frontend
 // one is dragged over.
 
 import (
-	"errors"
-
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend/rombrowser"
 )
@@ -20,10 +18,16 @@ type refusal struct {
 
 // updateDrop runs a tick of drag-and-drop: it starts reading a file that has
 // landed, and powers on one that has been read. It shuts the ROM browser, which
-// would hide what came of it.
+// would hide what came of it. While recording it refuses whatever lands, since a
+// Replay can't reproduce a change of ROM.
 func (g *Game) updateDrop() {
 	if files := g.dropped(); files != nil {
 		g.stopDrop()
+		g.browser.Close()
+		if g.recorder != nil {
+			g.refused = refusal{"A Replay is recording, and can't reproduce a change of ROM. Nothing was loaded.", true}
+			return
+		}
 		g.dropping = rombrowser.ReadDropped(files)
 	}
 	rom, done, err := g.dropping.Poll()
@@ -31,15 +35,10 @@ func (g *Game) updateDrop() {
 		return
 	}
 	g.dropping = nil
-	g.browser.Close()
 	if err == nil {
 		err = g.ChooseROM(rom.Name, rom.Data)
 	}
-	switch {
-	case err == nil:
-	case errors.Is(err, errRecording):
-		g.refused = refusal{"A Replay is recording, and can't reproduce a change of ROM. Nothing was loaded.", true}
-	default:
+	if err != nil {
 		g.refused = refusal{text: rombrowser.LoadError(rom.Name, err)}
 	}
 }

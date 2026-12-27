@@ -176,6 +176,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // Last it colours the picture, so a step made from the panels shows at once,
 // part of a Frame and all.
 //
+// A ROM dropped on the window powers on before any of that (drop.go), and the
+// plate that says what went wrong takes its clicks after it (errorplate.go).
+//
 // While the ROM browser is open it has the tick's input, and the Console is held
 // where it was, without a pause (browse.go).
 //
@@ -188,7 +191,7 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // its own Frame and leaves the picture at the last one.
 //
 // On the CPU's error, run control stops emulation until the Debugger's
-// Reset, and Err returns the error for Draw to show; the picture still
+// Reset, and Draw shows a plate that says why; the picture still
 // takes the part of the Frame drawn before it, and the panels keep showing
 // the state it stopped in. It always returns nil, even then: a non-nil
 // error makes Ebitengine close the window, and the window is where the
