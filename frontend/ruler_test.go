@@ -11,7 +11,7 @@ func TestRulerFadesInOnceTheTraysAreOpen(t *testing.T) {
 		ticks int // more ticks run
 		want  float32
 	}{
-		{traySlideTicks, 0}, // the trays have just come to rest
+		{caseOpenTicks, 0}, // the trays have just come to rest
 		{rulerFadeTicks / 2, 0.5},
 		{rulerFadeTicks / 2, 1},
 		{5, 1},

@@ -17,7 +17,7 @@ func TestGridFadesInWithTheRuler(t *testing.T) {
 	}
 
 	g.ToggleDebugger()
-	tick(t, g, traySlideTicks+rulerFadeTicks/2)
+	tick(t, g, caseOpenTicks+rulerFadeTicks/2)
 	if got := g.GridAlpha(); got != 0.5 {
 		t.Errorf("halfway through the ruler's fade: GridAlpha() = %v, want 0.5", got)
 	}

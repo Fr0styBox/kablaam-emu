@@ -59,13 +59,13 @@ func TestShotRunsToItsFrameAndStops(t *testing.T) {
 }
 
 func TestShotWaitsForTheTraysToOpen(t *testing.T) {
-	// The trays take 18 ticks to slide open, longer than the 2 Frames, so
+	// The case takes 24 ticks to open, longer than the 2 Frames, so
 	// the Shot waits for them with emulation paused at Frame 2.
 	g, _ := newTrayGame(t)
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Out: &out}
 
-	shotTick(t, s, traySlideTicks-1)
+	shotTick(t, s, caseOpenTicks-1)
 	if s.Ready() {
 		t.Errorf("Ready() a tick before the trays open = true, want false while they slide")
 	}
@@ -180,13 +180,13 @@ func TestShotPressesTabBeforeItsCapture(t *testing.T) {
 	// Tab moves keyboard focus a control at a time, so the capture can
 	// show the focus outline. Tab is pressed one tick at a time once the
 	// trays are open, and the capture waits for the last press.
-	const tabs = 2 * traySlideTicks
+	const tabs = 2 * caseOpenTicks
 	g, _ := newTrayGame(t)
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Tabs: tabs, Out: &out}
 
 	// The trays are open, and only the first few presses made.
-	shotTick(t, s, traySlideTicks+1)
+	shotTick(t, s, caseOpenTicks+1)
 	if s.Ready() {
 		t.Errorf("Ready() with Tab presses still to come = true, want false")
 	}

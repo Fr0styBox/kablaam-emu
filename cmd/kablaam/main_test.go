@@ -9,6 +9,12 @@ import (
 	"github.com/seanscott00/kablaam-emu/frontend/tv"
 )
 
+// reduced is s with reduced motion.
+func reduced(s tv.Settings) tv.Settings {
+	s.ReduceMotion = true
+	return s
+}
+
 func TestParseArgs(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -139,7 +145,18 @@ func TestParseArgs(t *testing.T) {
 		{"slide with tab, which waits for the trays to open", []string{"-shot", "out.png", "-debugger", "-slide", "9", "-tab", "1", "game.nes"}, options{}, true},
 		{"slide with browse, which does too", []string{"-shot", "out.png", "-debugger", "-slide", "9", "-browse", "roms", "game.nes"}, options{}, true},
 		{"slide before its first tick", []string{"-shot", "out.png", "-debugger", "-slide", "0", "game.nes"}, options{}, true},
-		{"slide all the way open", []string{"-shot", "out.png", "-debugger", "-slide", "18", "game.nes"}, options{}, true},
+		{"slide all the way open", []string{"-shot", "out.png", "-debugger", "-slide", "24", "game.nes"}, options{}, true},
+		{"slide with display, for the TV on its way out", []string{"-shot", "out.png", "-debugger", "-display", "motion=reduced", "-slide", "5", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, slide: 5, scale: 1, display: reduced(tv.Default())}, false},
+		{"slide all the way through reduced motion's crossfade", []string{"-shot", "out.png", "-debugger", "-display", "motion=reduced", "-slide", "6", "game.nes"}, options{}, true},
+		{"slide with paused, for the TV on its way out", []string{"-shot", "out.png", "-debugger", "-paused", "-slide", "5", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, slide: 5, scale: 1, paused: true}, false},
+		{"halted at power-on", []string{"-shot", "out.png", "-debugger", "-halted", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, debugger: true, halted: true, scale: 1}, false},
+		{"halted without debugger, which it halts for", []string{"-shot", "out.png", "-halted", "game.nes"}, options{}, true},
+		{"halted with no ROM to halt", []string{"-shot", "out.png", "-debugger", "-halted"}, options{}, true},
+		{"halted with frames, which it never runs", []string{"-shot", "out.png", "-debugger", "-halted", "-frames", "3", "game.nes"}, options{}, true},
+		{"halted with break, which it never reaches", []string{"-shot", "out.png", "-debugger", "-halted", "-break", "C000", "game.nes"}, options{}, true},
 		{"tab negative", []string{"-shot", "out.png", "-debugger", "-tab", "-1", "game.nes"}, options{}, true},
 	}
 	for _, tt := range tests {

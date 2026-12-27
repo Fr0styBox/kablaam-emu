@@ -379,7 +379,7 @@ func (t *ppuTray) draw(screen *ebiten.Image) {
 	}
 	body := ppuHead.draw(screen, l.tray, l.left, l.right)
 	if l.noROM {
-		widget.Text(screen, "No ROM loaded.", widget.Label, float64(l.left), float64(l.tray.Min.Y+headerHeight), widget.Dim)
+		widget.Text(screen, noROMText, widget.Label, float64(l.left), float64(l.tray.Min.Y+headerHeight), widget.Dim)
 		widget.DrawExplain(screen, body, l.left, &t.explain)
 		return
 	}

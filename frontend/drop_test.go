@@ -58,7 +58,7 @@ func newDropPlayer(t *testing.T, running bool) *stripPlayer {
 func openDropTrays(p *stripPlayer) {
 	p.t.Helper()
 	p.g.ToggleDebugger()
-	p.still(traySlideTicks + rulerFadeTicks)
+	p.still(caseOpenTicks + rulerFadeTicks)
 }
 
 func TestDroppingAROMPowersItOn(t *testing.T) {

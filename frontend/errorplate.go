@@ -122,12 +122,11 @@ func (l plateLayout) onScreen(r, at image.Rectangle) image.Rectangle {
 // plateWidth is the widest a plate gets for its text.
 const plateWidth = noteWidth + 2*platePadding
 
-// placePlate lays p out for the picture, and says where it goes on the screen:
+// placePlate lays p out over picture, and says where it goes on the screen:
 // in the middle at the top of the picture, in from the corners, which the TV's
 // frame rounds off.
-func (g *Game) placePlate(p plate) (plateLayout, image.Rectangle) {
+func placePlate(p plate, picture image.Rectangle) (plateLayout, image.Rectangle) {
 	const insets = 12 // how many times the space above it goes into the picture's height
-	picture := g.view().Picture
 	l := layoutPlate(p, min(plateWidth, picture.Dx()*9/10))
 	at := placeIn(picture, l.size)
 	top := min(at.Min.Y, picture.Min.Y+picture.Dy()/insets)
@@ -148,7 +147,7 @@ func (g *Game) updatePlate(in widget.Input) {
 	if in.Click && g.onStrip(in.Cursor) {
 		return
 	}
-	l, at := g.placePlate(p)
+	l, at := placePlate(p, g.view().Picture)
 	var regions widget.Regions
 	for _, c := range l.controls {
 		if c.press != nil {
@@ -161,13 +160,13 @@ func (g *Game) updatePlate(in widget.Input) {
 	}
 }
 
-// drawPlate draws the plate over the picture, if there is one.
-func (g *Game) drawPlate(screen *ebiten.Image) {
+// drawPlate draws the plate over picture, if there is one.
+func (g *Game) drawPlate(screen *ebiten.Image, picture image.Rectangle) {
 	p, ok := g.plate()
 	if !ok {
 		return
 	}
-	l, at := g.placePlate(p)
+	l, at := placePlate(p, picture)
 	shadow := image.Pt(widget.TrayShadow, widget.TrayShadow)
 	size := l.size.Add(shadow.Mul(2))
 	if g.plateCanvas != nil && g.plateCanvas.Bounds().Size() != size {

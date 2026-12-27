@@ -403,7 +403,7 @@ func TestInputTabWithoutAROM(t *testing.T) {
 	d.Update(nil, trays, widget.Input{Cursor: clickAt, Click: true})
 	d.Update(nil, trays, widget.Input{})
 
-	if got := inputText(&d); !strings.Contains(got, "No ROM loaded.") {
+	if got := inputText(&d); !strings.Contains(got, "No ROM yet.") {
 		t.Errorf("the tab says %q, want it to say no ROM is loaded", got)
 	}
 	if hasBottomRegion(&d, "Port 1 A") {

@@ -22,8 +22,13 @@ func (g *Game) fadeRuler() {
 }
 
 // rulerAlpha is how far the raster ruler has faded in, from 0 (unseen) to
-// 1.
-func (g *Game) rulerAlpha() float32 { return float32(g.rulerFade) / rulerFadeTicks }
+// 1. With reduced motion it is there from the first, and the whole view fades.
+func (g *Game) rulerAlpha() float32 {
+	if g.Display.ReduceMotion && g.drawer.showing() {
+		return 1
+	}
+	return float32(g.rulerFade) / rulerFadeTicks
+}
 
 // gridAlpha is how far the grid overlay has faded in, from 0 (unseen) to 1.
 // It fades in with the raster ruler, so it shows only in the Debugger view,
@@ -39,47 +44,35 @@ func (g *Game) gridAlpha() float32 {
 // with the raster ruler all the way faded in.
 func (g *Game) traysAtRest() bool {
 	if g.drawer.open {
-		return g.drawer.opened() && g.rulerFade == rulerFadeTicks
+		return g.drawer.opened() && g.rulerAlpha() == 1
 	}
 	return g.drawer.tick == 0
 }
 
-// slideTicks is how many ticks the trays take to open or shut: 0.3 s at
-// 60 Hz.
-const slideTicks = 18
-
-// drawer is the trays' slide: open is where they are heading, and tick how
-// far along they are, from 0 (shut) to slideTicks (open). Each tick moves
-// tick one step toward open, so toggling mid-slide turns the slide around
-// from where it is.
+// drawer is the way from the Console view to the Debugger's: open is where it
+// is heading, and tick how far along it is, from 0 (shut) to caseTicks (open).
+// caseopens.go says what shows on the way. Each tick moves tick toward open, so
+// toggling part way turns it around from where it is.
 type drawer struct {
 	open bool
 	tick int
 }
 
-// step moves the slide one tick toward where it is heading.
-func (d *drawer) step() {
-	switch {
-	case d.open && d.tick < slideTicks:
-		d.tick++
-	case !d.open && d.tick > 0:
-		d.tick--
+// step moves tick by stride toward where it is heading.
+func (d *drawer) step(stride int) {
+	if d.open {
+		d.tick = min(d.tick+stride, caseTicks)
+	} else {
+		d.tick = max(d.tick-stride, 0)
 	}
 }
 
 // opened reports whether the trays are all the way open, at rest.
-func (d drawer) opened() bool { return d.open && d.tick == slideTicks }
+func (d drawer) opened() bool { return d.open && d.tick == caseTicks }
 
-// showing reports whether any of the trays is out.
+// showing reports whether any of the Debugger view shows: the case has started
+// to open, or hasn't finished shutting.
 func (d drawer) showing() bool { return d.tick > 0 }
-
-// out is how far out the trays are, from 0 (shut) to 1 (open). It follows
-// smoothstep, an S-curve that starts and finishes slowly, so the trays ease
-// out rather than jump.
-func (d drawer) out() float64 {
-	t := float64(d.tick) / slideTicks
-	return t * t * (3 - 2*t)
-}
 
 // window is the OS window, as far as the Frontend changes it. It has no way
 // to move or resize it: that is the player's to do (ADR 0008).

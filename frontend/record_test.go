@@ -148,7 +148,7 @@ func TestGameRecordRefusesTheDebugger(t *testing.T) {
 	}
 
 	g.ToggleDebugger()
-	tick(t, g, traySlideTicks+1)
+	tick(t, g, caseOpenTicks+1)
 
 	if got := sideTrayOut(g); got != 0 {
 		t.Errorf("the right tray is %d pixels out, want 0: the trays stay shut while recording", got)

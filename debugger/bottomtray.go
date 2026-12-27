@@ -95,6 +95,10 @@ type bottomTray struct {
 	held widget.Press // the key the mouse is holding down; the Debugger sets it each tick
 }
 
+// noROMText is what the trays say in place of their panels with no ROM in. The
+// prompt over the picture's empty well says what to do about it.
+const noROMText = "No ROM yet."
+
 // bottomTab is which of the bottom tray's views is open.
 type bottomTab int
 
@@ -391,7 +395,7 @@ func (b *bottomTray) layoutColumn(l *bottomLayout, console *nes.Console, run *Ru
 	// outline to fit under it.
 	bottom := top + NametablesHeight/nametablesScale - widget.FocusOffset - widget.FocusWidth
 
-	status := "No ROM loaded."
+	status := noROMText
 	if console != nil {
 		status = run.Status(console)
 		l.stopped = run.State() == Stopped
@@ -441,6 +445,9 @@ func (b *bottomTray) layoutColumn(l *bottomLayout, console *nes.Console, run *Ru
 			Second: "Click to cycle it: off, tiles, pixels, tiles and pixels.",
 		},
 		click: func() { *grid = grid.Next() },
+	}
+	if console == nil {
+		l.grid.explain, l.grid.click = unavailable("Grid", block{why: "no ROM loaded"}), nil
 	}
 }
 
@@ -514,7 +521,7 @@ func (b *bottomTray) regions() {
 		addControl(&run, c.rect, c.explain, c.click)
 	}
 	add(&video, l.captionRegion, explainCaption, nil)
-	add(&video, l.grid.rect, l.grid.explain, l.grid.click)
+	addControl(&video, l.grid.rect, l.grid.explain, l.grid.click)
 	b.runRegions, b.videoRegions, b.order = run, video, order
 }
 
@@ -614,8 +621,13 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 		b.drawInput(screen)
 	case b.tab == tabAudio && !l.noROM:
 		b.drawAudio(screen)
+	case b.tab == tabAudio:
+		widget.Text(screen, noROMText, widget.Label, float64(l.nametables.Min.X), float64(l.nametables.Min.Y), widget.Dim)
 	case l.noROM:
-		widget.Text(screen, "No ROM loaded.", widget.Label, float64(l.nametables.Min.X), float64(l.nametables.Min.Y), widget.Dim)
+		for _, well := range [...]image.Rectangle{l.nametables, l.patterns[0], l.patterns[1]} {
+			widget.Recess(screen, well)
+			widget.Fill(screen, well, widget.Well)
+		}
 	default:
 		b.drawViews(screen)
 	}

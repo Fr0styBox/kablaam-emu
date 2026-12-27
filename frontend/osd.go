@@ -28,9 +28,11 @@ func (g *Game) osd() string {
 }
 
 // pausedOSDShows reports whether PAUSED is over the picture: while run control
-// is paused, whatever the reason, and the trays are shut. With any of the
-// trays out, the control row's state message says it. A stop on an error isn't
-// a pause, and shows its error. A Shot leaves it out unless asked.
+// is paused, whatever the reason, and the trays are in. With any of the trays
+// out, the control row's state message says it, but for reduced motion's
+// crossfade, where the TV fades with it on. A stop on an error isn't a pause,
+// and shows its error. A Shot leaves it out unless asked.
 func (g *Game) pausedOSDShows() bool {
-	return g.Console != nil && g.debugger.Run.State() == debugger.Paused && !g.drawer.showing() && !g.noPausedOSD
+	onTV := !g.traysOut() || g.crossfading()
+	return g.Console != nil && g.debugger.Run.State() == debugger.Paused && onTV && !g.noPausedOSD
 }

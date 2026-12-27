@@ -144,6 +144,18 @@ func (t *TV) load() {
 // 1x, or black if it is nil, with osd written on it unless that is empty. tick
 // counts 60 Hz ticks, and moves the shimmer.
 func (t *TV) Draw(screen, picture *ebiten.Image, osd string, s Settings, tick uint64) {
+	t.receive(picture, osd, s)
+	screen.Fill(room)
+	p := Place(screen.Bounds().Size(), s)
+	t.drawGlass(screen, p.Glass, levelsFor(p, s, tick), 1)
+	if s.Frame == FrameTV {
+		t.drawArt(screen, p.Scale, p.X, p.Y, s, 1)
+	}
+}
+
+// receive makes the shader's images: picture, or black if it is nil, with osd
+// written on it, and the same blurred.
+func (t *TV) receive(picture *ebiten.Image, osd string, s Settings) {
 	if t.shader == nil {
 		t.load()
 	}
@@ -158,26 +170,27 @@ func (t *TV) Draw(screen, picture *ebiten.Image, osd string, s Settings, tick ui
 	stretch(t.quarter, t.source, ebiten.FilterLinear)
 	stretch(t.eighth, t.quarter, ebiten.FilterLinear)
 	stretch(t.blur, t.eighth, ebiten.FilterLinear)
-
-	screen.Fill(room)
-	p := Place(screen.Bounds().Size(), s)
-	t.drawGlass(screen, p.Glass, levelsFor(p, s, tick))
-	if s.Frame == FrameTV {
-		var op ebiten.DrawImageOptions
-		op.GeoM.Scale(p.Scale, p.Scale)
-		op.GeoM.Translate(p.X, p.Y)
-		op.Filter = ebiten.FilterLinear
-		light := float32(s.RoomLight) / 100
-		op.ColorScale.Scale(light, light, light, 1)
-		screen.DrawImage(t.art, &op)
-	}
 }
 
-// drawGlass draws the source through the shader, stretched over glass.
-func (t *TV) drawGlass(screen *ebiten.Image, glass image.Rectangle, l levels) {
+// drawArt draws the art at scale with its top-left corner at (x, y), in s's room
+// light, faded by alpha, from 0 (unseen) to 1.
+func (t *TV) drawArt(screen *ebiten.Image, scale, x, y float64, s Settings, alpha float32) {
+	var op ebiten.DrawImageOptions
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate(x, y)
+	op.Filter = ebiten.FilterLinear
+	light := float32(s.RoomLight) / 100
+	op.ColorScale.Scale(light, light, light, 1)
+	op.ColorScale.ScaleAlpha(alpha)
+	screen.DrawImage(t.art, &op)
+}
+
+// drawGlass draws the source through the shader, stretched over glass, faded by
+// alpha, from 0 (unseen) to 1.
+func (t *TV) drawGlass(screen *ebiten.Image, glass image.Rectangle, l levels, alpha float32) {
 	corner := func(x, y int, srcX, srcY float32) ebiten.Vertex {
 		return ebiten.Vertex{DstX: float32(x), DstY: float32(y), SrcX: srcX, SrcY: srcY,
-			ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1}
+			ColorR: alpha, ColorG: alpha, ColorB: alpha, ColorA: alpha}
 	}
 	var op ebiten.DrawTrianglesShaderOptions
 	op.Images[0], op.Images[1] = t.source, t.blur

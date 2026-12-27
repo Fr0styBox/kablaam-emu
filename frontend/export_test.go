@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"fmt"
 	"image"
 	"io"
 	"io/fs"
@@ -151,20 +152,25 @@ func (g *Game) PromptShows() bool { return g.promptShows() }
 // PlaceIn returns where a plate of a size goes over a picture.
 var PlaceIn = placeIn
 
-// PromptPlate returns the prompt plate's size.
-func PromptPlate() image.Point { return layoutPrompt().size }
+// PromptPlate returns the prompt plate's size, on the TV or, if halts is set, in
+// the Debugger.
+func PromptPlate(halts bool) image.Point { return layoutPrompt(halts).size }
 
 // PromptParts returns where the prompt's button and lines are on its plate.
-func PromptParts() map[string]image.Rectangle {
-	l := layoutPrompt()
+func PromptParts(halts bool) map[string]image.Rectangle {
+	l := layoutPrompt(halts)
 	line := func(at image.Point, s string, r widget.Role) image.Rectangle {
 		return image.Rectangle{Max: image.Pt(int(widget.Width(s, r)), int(r.LineHeight()))}.Add(at)
 	}
-	return map[string]image.Rectangle{
+	parts := map[string]image.Rectangle{
 		"the way in":   line(l.lead, promptLead, widget.Label),
 		"the button":   l.button,
 		"the shortcut": line(l.key, promptKey, widget.Label),
 	}
+	for i, n := range l.note {
+		parts[fmt.Sprintf("the note's line %d", i+1)] = line(n.at, n.text, n.role)
+	}
+	return parts
 }
 
 // PromptButton returns where the prompt's button is on the screen.
@@ -215,7 +221,7 @@ func (g *Game) PlateNote() string {
 // PlateRect returns where the plate is on the screen.
 func (g *Game) PlateRect() image.Rectangle {
 	p, _ := g.plate()
-	_, at := g.placePlate(p)
+	_, at := placePlate(p, g.view().Picture)
 	return at
 }
 
@@ -225,7 +231,7 @@ func (g *Game) PlateControls() []StripControl {
 	if !ok {
 		return nil
 	}
-	l, at := g.placePlate(p)
+	l, at := placePlate(p, g.view().Picture)
 	var cs []StripControl
 	for _, c := range l.controls {
 		cs = append(cs, StripControl{c.label, l.onScreen(c.rect, at), c.press != nil})

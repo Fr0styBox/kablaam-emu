@@ -63,28 +63,24 @@ func TestPausedOSDWithoutAROM(t *testing.T) {
 	}
 }
 
-func TestPausedOSDHidesWhileTheTraysShow(t *testing.T) {
+func TestPausedOSDGoesAsTheTraysStartOut(t *testing.T) {
 	g, _ := newTrayGame(t)
 	g.RunControl().Pause()
 	tick(t, g, 1)
 
 	g.ToggleDebugger()
-	for i := range traySlideTicks + 3 {
+	for i := 1; i <= caseOpenTicks+3; i++ {
 		tick(t, g, 1)
-		if g.PausedOSDShows() {
-			t.Fatalf("opening, tick %d: PausedOSDShows() = true, want false from the first", i+1)
+		if got, want := g.PausedOSDShows(), i <= caseTraysStartTick; got != want {
+			t.Fatalf("opening, tick %d: PausedOSDShows() = %t, want %t: the TV has it until the trays start out", i, got, want)
 		}
 	}
 	g.ToggleDebugger()
-	for i := range traySlideTicks - 1 {
+	for i := 1; i <= caseOpenTicks; i++ {
 		tick(t, g, 1)
-		if g.PausedOSDShows() {
-			t.Fatalf("shutting, tick %d: PausedOSDShows() = true, want false until they are shut", i+1)
+		if got, want := g.PausedOSDShows(), i >= traySlideTicks; got != want {
+			t.Fatalf("shutting, tick %d: PausedOSDShows() = %t, want %t: it is back once the trays are in", i, got, want)
 		}
-	}
-	tick(t, g, 1)
-	if !g.PausedOSDShows() {
-		t.Error("PausedOSDShows() = false with the trays shut again, want true: it is still paused")
 	}
 }
 

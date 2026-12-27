@@ -308,7 +308,7 @@ func (t *cpuTray) draw(screen *ebiten.Image) {
 	left := float64(l.left)
 
 	if l.noROM {
-		widget.Text(screen, "No ROM loaded.", widget.Label, left, float64(l.tray.Min.Y+headerHeight), widget.Dim)
+		widget.Text(screen, noROMText, widget.Label, left, float64(l.tray.Min.Y+headerHeight), widget.Dim)
 		widget.DrawExplain(screen, body, l.left, &t.explain)
 		return
 	}

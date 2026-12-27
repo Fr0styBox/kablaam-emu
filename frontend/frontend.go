@@ -16,6 +16,7 @@ package frontend
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"io"
 	"io/fs"
 	"os"
@@ -59,21 +60,23 @@ type Game struct {
 	tv          tv.TV  // draws the Console view
 	shimmerTick uint64 // the ticks run, which move the Console view's shimmer and snow
 
-	loadErr   error              // why the ROM didn't load; nil if it did
-	chars     []rune             // the characters typed this tick, reused from tick to tick
-	padIDs    []ebiten.GamepadID // the connected gamepads, reused from tick to tick
-	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open or the strip shows
-	picture   *image.RGBA        // the last Frame in colour; nil before the first, and with the power off
-	texture   *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
-	prompt    *ebiten.Image      // the idle TV's prompt, made by the first Draw that shows it (prompt.go)
-	debugger  debugger.Debugger  // the panels in the trays
-	stepHold  debugger.StepHold  // the step key held down, which repeats its step
-	stepKey   ebiten.Key         // which key stepHold is holding
-	drawer    drawer             // how far the trays are out, and where they are heading
-	window    window             // the OS window, for its title and fullscreen
-	size      image.Point        // the window's size, from the last Layout
-	screen    image.Point        // the screen the last Layout asked for, which everything is laid out on
-	rulerFade int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
+	loadErr    error              // why the ROM didn't load; nil if it did
+	chars      []rune             // the characters typed this tick, reused from tick to tick
+	padIDs     []ebiten.GamepadID // the connected gamepads, reused from tick to tick
+	tabs       int                // Tab presses a Shot has asked for, one a tick once the trays are open or the strip shows
+	picture    *image.RGBA        // the last Frame in colour; nil before the first, and with the power off
+	texture    *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
+	prompt     *ebiten.Image      // the idle TV's prompt, made by the first Draw that shows it (prompt.go)
+	haltPrompt *ebiten.Image      // the same for the Debugger's prompt
+	debugger   debugger.Debugger  // the panels in the trays
+	fadeCanvas *ebiten.Image      // the Debugger view, to be faded in; made by the first crossfade (caseopens.go)
+	stepHold   debugger.StepHold  // the step key held down, which repeats its step
+	stepKey    ebiten.Key         // which key stepHold is holding
+	drawer     drawer             // how far the trays are out, and where they are heading
+	window     window             // the OS window, for its title and fullscreen
+	size       image.Point        // the window's size, from the last Layout
+	screen     image.Point        // the screen the last Layout asked for, which everything is laid out on
+	rulerFade  int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
 
 	input         func() widget.Input // reads the tick's mouse and keys for the widgets
 	strip         strip               // the Console view's control strip (strip.go)
@@ -211,8 +214,8 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 func (g *Game) Update() error {
 	g.shimmerTick++
 	g.fadeRuler()
-	if g.screen == screenSize(g.size, g.traysInView()) {
-		g.drawer.step()
+	if g.screen == screenSize(g.size, g.needsTrayRoom()) {
+		g.drawer.step(stride(g.Display.ReduceMotion))
 	}
 	g.debugger.Run.NextTick()
 	g.stepPower()
@@ -240,7 +243,7 @@ func (g *Game) Update() error {
 	g.showTitle()
 	g.debugger.Replay = g.replayStatus()
 	g.showMutes()
-	if g.drawer.showing() {
+	if g.traysOut() {
 		g.debugger.Update(g.Console, g.view().Trays, in)
 	}
 	in = g.updateDisplayPopup(in)
@@ -338,22 +341,33 @@ func (g *Game) readInput() widget.Input {
 
 // colour converts the frame buffer into picture, which is made on the first
 // call and reused after, so a tick allocates nothing.
+//
+// In the first Frame the rows the beam hasn't finished are black, as a TV has
+// them with nothing drawn yet. The frame buffer has zeroes there, which are the
+// palette's grey.
 func (g *Game) colour() {
 	if g.picture == nil {
 		g.picture = image.NewRGBA(image.Rect(0, 0, palette.Width, palette.Height))
 	}
-	for y, row := range &g.Console.PPU.FrameBuffer {
+	p := &g.Console.PPU
+	for y, row := range &p.FrameBuffer {
+		drawn := p.Frame > 0 || y < p.Scanline
 		for x, pixel := range row {
-			g.picture.SetRGBA(x, y, palette.RGBA(pixel))
+			c := color.RGBA{A: 0xFF}
+			if drawn {
+				c = palette.RGBA(pixel)
+			}
+			g.picture.SetRGBA(x, y, c)
 		}
 	}
 }
 
 // view is where everything goes on the screen, with the trays as far out as
 // they are this tick.
-func (g *Game) view() view { return divide(g.screen, g.drawer.out(), g.Display) }
+func (g *Game) view() view { return divide(g.screen, g.stage().Out, g.Display) }
 
-// Draw draws the Console view or the Debugger view.
+// Draw draws the Console view or the Debugger view, or the way from one to the
+// other (caseopens.go).
 func (g *Game) Draw(screen *ebiten.Image) {
 	if g.picture != nil {
 		if g.texture == nil {
@@ -361,47 +375,59 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 		g.texture.WritePixels(g.picture.Pix)
 	}
-	if g.consoleShows() {
+	switch {
+	case g.consoleShows():
 		g.drawConsole(screen)
-	} else {
+	case g.crossfading():
+		g.drawCrossfade(screen)
+	default:
 		g.drawDebugger(screen)
 	}
 	g.browser.Draw(screen)
 }
 
-// consoleShows reports whether the window shows the Console view: the trays
-// are shut, and the screen is no longer the larger one a small window needs
-// for them. The next Layout after they shut sees to that.
-func (g *Game) consoleShows() bool {
-	return !g.drawer.showing() && g.screen == screenSize(g.size, false)
-}
+// consoleShows reports whether the window shows the Console view, with none of
+// the Debugger's.
+func (g *Game) consoleShows() bool { return !g.drawer.showing() }
 
-// drawConsole draws what the TV is receiving, the last Frame or snow or black,
-// with the channel number or PAUSED on it, and over it the prompt when there is
-// no ROM, or the plate that says what went wrong, if anything did.
-func (g *Game) drawConsole(screen *ebiten.Image) {
-	var picture *ebiten.Image // nil is black
+// received is the picture the TV is receiving: the last Frame or snow, or nil
+// for black.
+func (g *Game) received() *ebiten.Image {
 	switch {
 	case g.signal() == signalSnow:
-		picture = g.tv.Snow(g.Display, g.shimmerTick)
+		return g.tv.Snow(g.Display, g.shimmerTick)
 	case g.picture != nil:
-		picture = g.texture
+		return g.texture
+	default:
+		return nil
 	}
-	g.tv.Draw(screen, picture, g.osd(), g.Display, g.shimmerTick)
+}
+
+// drawConsole draws what the TV is receiving, with the channel number or PAUSED
+// on it, and over it the prompt when there is no ROM, or the plate that says
+// what went wrong, if anything did.
+func (g *Game) drawConsole(screen *ebiten.Image) {
+	g.tv.Draw(screen, g.received(), g.osd(), g.Display, g.shimmerTick)
+	picture := divide(g.screen, 0, g.Display).Picture
 	if g.promptShows() {
-		g.drawPrompt(screen, g.view().Picture)
+		g.drawPrompt(screen, picture, false)
 	}
-	g.drawPlate(screen)
+	g.drawPlate(screen, picture)
 	g.drawDisplayPopup(screen)
 	g.drawStrip(screen)
 }
 
 // drawDebugger draws the last Frame plain, in the bezel, outlined, and the
-// Debugger's trays around it as far as they are out, in the mainframe.
+// Debugger's trays around it as far as they are out, in the mainframe. While the
+// TV lifts away, what is left of it is over the mainframe, the picture in it.
+// With no ROM the picture's well is empty but for the prompt.
 func (g *Game) drawDebugger(screen *ebiten.Image) {
 	v := g.view()
+	lifted := g.crossfading() || g.stage().Lift == 1
 	g.drawMainframe(screen)
-	if g.picture != nil {
+	if !lifted {
+		g.tv.DrawLifting(screen, g.received(), g.osd(), g.Display, g.shimmerTick, g.lift())
+	} else if g.picture != nil {
 		var op ebiten.DrawImageOptions
 		// The default filter is nearest, so pixels stay sharp, between
 		// whole-number scales too, while the trays slide.
@@ -414,17 +440,23 @@ func (g *Game) drawDebugger(screen *ebiten.Image) {
 	if g.picture != nil {
 		g.debugger.DrawGrid(screen, g.texture, v.Picture.Min, v.Trays.Scale, g.gridAlpha())
 	}
-	g.debugger.DrawPictureOutline(screen, v.Picture)
+	if lifted {
+		g.debugger.DrawPictureOutline(screen, v.Picture)
+	}
 	if alpha := g.rulerAlpha(); alpha > 0 {
 		g.debugger.DrawRuler(screen, g.Console, v.Ruler, v.Trays.Scale, alpha)
 	}
-	g.drawPlate(screen)
-	g.debugger.Draw(screen)
+	if g.promptShows() {
+		g.drawPrompt(screen, v.Picture, g.promptHalts())
+	}
+	g.drawPlate(screen, v.Picture)
+	if g.traysOut() {
+		g.debugger.Draw(screen)
+	}
 }
 
-// traysInView reports whether the screen needs room for the trays: any of them
-// is out, or about to be.
-func (g *Game) traysInView() bool { return g.drawer.open || g.drawer.showing() }
+// debuggerInView reports whether any of the Debugger view shows, or is about to.
+func (g *Game) debuggerInView() bool { return g.drawer.open || g.drawer.showing() }
 
 // Layout takes the window's size, whatever the player has made it, and returns
 // the screen's: the same, so nothing is scaled, unless the window is too small
@@ -432,6 +464,6 @@ func (g *Game) traysInView() bool { return g.drawer.open || g.drawer.showing() }
 // shrinks it to fit.
 func (g *Game) Layout(width, height int) (int, int) {
 	g.size = image.Pt(width, height)
-	g.screen = screenSize(g.size, g.traysInView())
+	g.screen = screenSize(g.size, g.needsTrayRoom())
 	return g.screen.X, g.screen.Y
 }

@@ -49,12 +49,13 @@
 // A ROM dropped on the window powers on too, in place of any there already. A
 // file that can't run changes nothing, and a plate over the picture says why.
 //
-// F1 leaves the TV for the plain picture, and slides the Debugger's trays open
-// around it, and shut again: the CPU's on the left, the PPU's on the right, and the control row and
+// F1 lifts the TV away from the plain picture, and slides the Debugger's trays open
+// around it, and shut again; with reduced motion one fades into the other. The CPU's tray is on the left, the PPU's on the right, and the control row and
 // video memory below. The window stays the size it is, and the picture eases
 // to the scale that fits between them. In a short window the PPU's tray leaves
 // out its last panels, and a window too small for the trays shows it all
-// shrunk to fit. The CPU's tray shows the registers, the Disassembly
+// shrunk to fit. Opened with no ROM, it has the prompt to choose one, and that ROM
+// halts before its first instruction. The CPU's tray shows the registers, the Disassembly
 // panel, the code around PC, where clicking a line's gutter sets or clears
 // a breakpoint, and the Breakpoints list, where clicking one clears it. Each
 // side tray's last line explains whatever the mouse is over, the bottom
@@ -158,7 +159,8 @@
 // or motion=reduced. effects=0 turns every effect off. -paused shows PAUSED on
 // the TV, -volume the volume from 0 to 100, as when it has just changed, -strip
 // the control strip, and -settings the strip with the Display settings popup open
-// over it. None goes with -debugger, whose picture is always plain.
+// over it. None goes with -debugger, whose picture is always plain, but -display
+// and -paused do where -slide shows the TV on its way out.
 //
 // -browse opens the ROM browser at a folder, with -filter typed into its filter
 // and Down pressed -down times:
@@ -193,9 +195,12 @@
 // x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
 // times, each pixel an n x n block. -tab presses Tab that many times once
 // the trays are open, or in the strip or the Display settings, to show the focus
-// outline; it needs -debugger, -strip or -settings. -slide stops the trays that many ticks into
-// the 18 of their slide, from 1 to 17; it needs -debugger, and can't go with -tab
-// or -browse.
+// outline; it needs -debugger, -strip or -settings. -slide stops the way from the TV
+// to the Debugger that many ticks into its 24, from 1 to 23, or into the 6 of
+// -display motion=reduced, from 1 to 5; shutting shows the same frames backwards.
+// It needs -debugger, and can't go with -tab or -browse. -halted halts the ROM
+// before its first instruction, as the first one chosen with the Debugger open
+// does; it needs -debugger, and can't go with -frames or -break.
 package main
 
 import (
@@ -225,7 +230,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -tone\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
-	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n|-slide n]]\n" +
+	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-halted] [-tab n|-slide n]]\n" +
 	"                    [-display settings] [-paused] [-volume n] [-strip|-settings [-tab n]] [-browse folder [-filter text] [-down n]] [-drop file]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
@@ -245,7 +250,8 @@ type options struct {
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
 	audioTab    bool            // whether to open its Audio tab instead
 	strip       bool            // whether the screenshot shows the Console view's control strip
-	slide       int             // the tick of the trays' slide the screenshot stops them at; 0 opens them
+	slide       int             // the tick of the case opening the screenshot stops at; 0 opens it all the way
+	halted      bool            // whether the screenshot's ROM halts at power-on
 	settings    bool            // whether the screenshot shows the Display settings popup, with the strip under it
 	tabs        int             // how many times to press Tab in the Debugger, the strip or the popup before the screenshot
 	display     tv.Settings     // how the Console view looks in the screenshot
@@ -323,7 +329,8 @@ func parseArgs(args []string) (options, error) {
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
 	fs.BoolVar(&o.audioTab, "audio", false, "open the Debugger's Audio tab, in the bottom tray")
 	fs.BoolVar(&o.tone, "tone", false, "play a 440 Hz test tone through the audio pipeline, with no ROM")
-	fs.IntVar(&o.slide, "slide", 0, "stop the Debugger's trays this many ticks into their slide")
+	fs.IntVar(&o.slide, "slide", 0, "stop this many ticks into the case opening from the TV to the Debugger")
+	fs.BoolVar(&o.halted, "halted", false, "halt the ROM at power-on, as the first one chosen in the Debugger does")
 	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, the control strip or the Display settings, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -352,7 +359,7 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-record needs a file to write the Replay to")
 		case o.shot == "" && f.Name != "shot" && f.Name != "record" && f.Name != "play" && f.Name != "tone":
 			err = fmt.Errorf("-%s needs -shot", f.Name)
-		case o.rom == "" && slices.Contains([]string{"record", "play", "break", "paused"}, f.Name):
+		case o.rom == "" && slices.Contains([]string{"record", "play", "break", "paused", "halted"}, f.Name):
 			err = fmt.Errorf("-%s needs a ROM", f.Name)
 		case f.Name == "grid" && !o.debugger:
 			err = errors.New("-grid needs -debugger: the grid shows only with the trays open")
@@ -362,10 +369,10 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-audio needs -debugger: the Audio tab is in the Debugger's bottom tray")
 		case f.Name == "audio" && o.inputTab:
 			err = errors.New("-audio can't go with -input: the bottom tray shows one tab at a time")
-		case f.Name == "display" && o.debugger:
-			err = errors.New("-display can't go with -debugger: the Debugger view's picture is always plain")
-		case f.Name == "paused" && o.debugger:
-			err = errors.New("-paused can't go with -debugger: the control row says it is paused, and the TV isn't there")
+		case f.Name == "display" && o.debugger && o.slide == 0:
+			err = errors.New("-display can't go with -debugger, but for -slide: the Debugger view's picture is always plain")
+		case f.Name == "paused" && o.debugger && o.slide == 0:
+			err = errors.New("-paused can't go with -debugger, but for -slide: the control row says it is paused, and the TV isn't there")
 		case f.Name == "volume" && o.debugger:
 			err = errors.New("-volume can't go with -debugger: the TV shows it, and isn't there")
 		case f.Name == "strip" && o.debugger:
@@ -383,11 +390,15 @@ func parseArgs(args []string) (options, error) {
 		case (f.Name == "strip" || f.Name == "settings" || f.Name == "tab") && o.browse != "":
 			err = fmt.Errorf("-%s can't go with -browse: the ROM browser takes the strip's place, and all the keys", f.Name)
 		case f.Name == "slide" && !o.debugger:
-			err = errors.New("-slide needs -debugger: it stops the trays part way")
+			err = errors.New("-slide needs -debugger: it stops the case opening part way")
 		case f.Name == "slide" && (o.tabs != 0 || o.browse != ""):
 			err = errors.New("-slide can't go with -tab or -browse: they wait for the trays to open")
-		case f.Name == "slide" && (o.slide < 1 || o.slide > frontend.MaxSlide):
-			err = fmt.Errorf("-slide must be from 1 to %d", frontend.MaxSlide)
+		case f.Name == "slide" && (o.slide < 1 || o.slide > frontend.MaxSlide(o.display.ReduceMotion)):
+			err = fmt.Errorf("-slide must be from 1 to %d", frontend.MaxSlide(o.display.ReduceMotion))
+		case f.Name == "halted" && !o.debugger:
+			err = errors.New("-halted needs -debugger: only a ROM chosen there halts at power-on")
+		case (f.Name == "frames" || f.Name == "break") && o.halted:
+			err = fmt.Errorf("-%s can't go with -halted: the ROM doesn't run", f.Name)
 		case f.Name == "tab" && !o.debugger && !o.strip && !o.settings:
 			err = errors.New("-tab needs -debugger, -strip or -settings: it focuses their controls")
 		}
@@ -609,6 +620,7 @@ func run(o options, rom []byte) error {
 		Frame:       o.frames,
 		Debugger:    o.debugger,
 		Slide:       o.slide,
+		Halted:      o.halted,
 		Grid:        o.grid,
 		Breakpoints: o.breakpoints,
 		Size:        o.size,

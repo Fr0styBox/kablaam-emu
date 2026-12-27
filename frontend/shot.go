@@ -20,7 +20,7 @@ import (
 //
 // The capture is what Draw put on the screen: the Console view as the Game's
 // Display has it, with any error over it, or the Debugger view if Debugger is
-// set, but not the window's frame. The shimmer is held where it would be at
+// set, or with Slide the way from one to the other, but not the window's frame. The shimmer is held where it would be at
 // Frame. It leaves out PAUSED, which would otherwise be in every capture, since
 // a Shot pauses to take it, unless Paused asks for it. The Game still takes
 // input while the Shot runs, so a key pressed in its window, or the mouse over
@@ -35,13 +35,14 @@ type Shot struct {
 	Game        *Game
 	Frame       uint64        // the Frame to capture at the start of; 1 or more
 	Debugger    bool          // whether to open the Debugger's trays for the capture
-	Slide       int           // how many ticks into their slide to stop the trays, from 1 to MaxSlide; 0 lets them open, as Tabs and Browse need
+	Slide       int           // how many ticks into the case opening to stop it, from 1 to MaxSlide; 0 lets it open, as Tabs and Browse need
+	Halted      bool          // whether to halt the Console at power-on, in place of running it to Frame
 	Grid        debugger.Grid // the grid over the picture; it shows only with Debugger
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
 	AudioTab    bool          // the same for the Audio tab, in place of the Input tab
 	Volume      *int          // the volume to set, and show on the TV as when it has just changed; nil does neither. It shows only without Debugger
-	Paused      bool          // whether to show PAUSED on the TV; it shows only without Debugger
+	Paused      bool          // whether to show PAUSED on the TV; with Debugger it shows only early in Slide
 	Strip       bool          // whether to show the control strip, which is left out otherwise; it shows only without Debugger
 	Settings    bool          // whether to open the Display settings popup, with the strip it is over; it shows only without Debugger
 	Tabs        int           // how many times to press Tab, once the trays are open, or in the strip or the popup, to show the focus outline
@@ -78,16 +79,22 @@ type Shot struct {
 	screen  *image.RGBA // the screen Draw read once ready; nil before
 }
 
-// MaxSlide is the last tick of the trays' slide before they are open.
-const MaxSlide = slideTicks - 1
+// MaxSlide is the last tick of the case opening before it is open, with reduced
+// motion or without.
+func MaxSlide(reduceMotion bool) int { return caseTicks/stride(reduceMotion) - 1 }
+
+// slid reports whether the case has got as far as Slide.
+func (s *Shot) slid() bool {
+	return s.Game.drawer.tick == s.Slide*stride(s.Game.Display.ReduceMotion)
+}
 
 // Shot is handed to ebiten.RunGame, so it must stay an ebiten.Game.
 var _ ebiten.Game = (*Shot)(nil)
 
 // Update runs the Game's tick. The first tick turns the grid to Grid, opens
 // the trays if Debugger is set and Slide isn't, sets the Breakpoints, and sets
-// run control running to Frame, where it pauses. With Slide the trays start
-// out only then, so that they stop at the same place and Frame each time. It
+// run control running to Frame, where it pauses, or halts it at once if Halted
+// is set. With Slide the case starts to open only then, so that it stops at the same place and Frame each time. It
 // also asks the Game for Tabs presses of Tab, which it makes one a tick once
 // the trays are open or the strip shows. Once Draw has read the screen, Update crops and scales it, writes it
 // to Out as a PNG and returns ebiten.Termination, which closes the window; or
@@ -135,13 +142,17 @@ func (s *Shot) Update() error {
 		for _, pc := range s.Breakpoints {
 			run.AddBreakpoint(pc)
 		}
-		if c := s.Game.Console; c != nil {
+		switch c := s.Game.Console; {
+		case c == nil:
+		case s.Halted:
+			run.HaltAtPowerOn()
+		default:
 			run.RunToFrame(c, s.Frame)
 		}
 	}
 	if s.Slide > 0 && !s.running() {
 		switch {
-		case s.Game.drawer.tick == s.Slide:
+		case s.slid():
 			return nil // held there until Draw has read the screen
 		case !s.Game.drawer.open:
 			s.Game.ToggleDebugger()
@@ -213,11 +224,11 @@ func (s *Shot) ready() bool {
 
 // gameReady reports whether the Game has got to what the Shot captures:
 // emulation has stopped running, paused at Frame or unable to run, the trays
-// are at rest or as far as Slide, and Tab has been pressed Tabs times.
+// are at rest or the case is as far open as Slide, and Tab has been pressed Tabs times.
 func (s *Shot) gameReady() bool {
 	trays := s.Game.traysAtRest()
 	if s.Slide > 0 {
-		trays = s.Game.drawer.tick == s.Slide
+		trays = s.slid()
 	}
 	return s.started && !s.running() && trays && s.Game.tabs == 0
 }

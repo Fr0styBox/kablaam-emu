@@ -55,7 +55,7 @@ func (s *strip) alpha() float32 { return float32(s.fade) / stripFadeTicks }
 // stripShows reports whether the window has a place for the strip: the TV is
 // showing, the trays aren't about to open, and the ROM browser isn't over it.
 func (g *Game) stripShows() bool {
-	return g.consoleShows() && !g.traysInView() && !g.browser.Showing() && g.stripMode != stripOff
+	return g.consoleShows() && !g.debuggerInView() && !g.browser.Showing() && g.stripMode != stripOff
 }
 
 // updateStrip runs a tick of the strip on in, and hides the mouse pointer with it, so

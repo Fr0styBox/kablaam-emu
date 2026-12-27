@@ -59,8 +59,9 @@ type powerSequence struct {
 
 // ChooseROM plugs in the iNES file rom, called name, in place of any there
 // already, and powers it on. The TV cuts to snow, then to black, and then the
-// Console starts, all from the next Updates. With the Debugger's trays out
-// there is no TV to show that, and the Console starts at once.
+// Console starts, all from the next Updates. With the Debugger open there is no
+// TV to show that, and the Console is powered on at once. It runs in place of
+// another ROM, but the first ROM halts before its first instruction.
 //
 // It changes nothing, and the error says why, when the ROM doesn't load, or
 // while recording: a Replay can't reproduce a change of ROM.
@@ -72,10 +73,14 @@ func (g *Game) ChooseROM(name string, rom []byte) error {
 	if err != nil {
 		return err
 	}
+	first := g.cart == nil
 	g.unplug()
 	g.plugIn(name, cart, rom)
-	if g.traysInView() {
+	if g.drawer.open {
 		g.powerOn()
+		if first {
+			g.debugger.Run.HaltAtPowerOn()
+		}
 		return nil
 	}
 	g.power = powerSequence{running: true}
@@ -143,17 +148,15 @@ func (g *Game) signal() signal {
 	}
 }
 
-// promptShows reports whether the prompt to choose a ROM is over the TV: with
+// promptShows reports whether the prompt to choose a ROM shows, in either view: with
 // no ROM in, no plate to say what went wrong, and the ROM browser shut.
 func (g *Game) promptShows() bool {
 	_, wrong := g.plate()
 	return g.idle() && !wrong
 }
 
-// idle reports whether the TV is there with nothing to play.
-func (g *Game) idle() bool {
-	return g.cart == nil && !g.drawer.showing() && !g.browser.IsOpen()
-}
+// idle reports whether there is nothing to play, and the ROM browser is shut.
+func (g *Game) idle() bool { return g.cart == nil && !g.browser.IsOpen() }
 
 // Title is the window's title for the ROM file called name, or for none if it
 // is empty.
