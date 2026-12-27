@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
 // Shot is an ebiten.Game that runs Game to the start of Frame, captures the
@@ -21,7 +22,7 @@ import (
 // Frame. It leaves out PAUSED, which would otherwise be in every capture, since
 // a Shot pauses to take it, unless Paused asks for it. The Game still takes
 // input while the Shot runs, so a key pressed in its window, or the mouse over
-// the Debugger's panels, can change the picture; the control strip takes none.
+// the Debugger's panels, can change the picture; the control strip and the ROM browser take none.
 //
 // A Game with no ROM is captured at once, on the idle TV with Frame's snow.
 //
@@ -51,7 +52,16 @@ type Shot struct {
 	Scale int
 	Out   io.Writer // where the PNG goes
 
+	// Browse is the folder to open the ROM browser at once the Game has reached
+	// Frame; empty leaves it shut. BrowseFilter is then typed into its filter,
+	// and Down pressed BrowseDown times. It takes no other input, and nor does
+	// the rest of the Game, so Tabs does nothing with it.
+	Browse       string
+	BrowseFilter string
+	BrowseDown   int
+
 	started bool
+	browse  shotBrowse
 	screen  *image.RGBA // the screen Draw read once ready; nil before
 }
 
@@ -85,6 +95,10 @@ func (s *Shot) Update() error {
 		s.Game.tabs = s.Tabs
 		s.Game.noPausedOSD = !s.Paused
 		s.Game.stripMode = stripOff
+		s.Game.browseKeys = func() browseKeys { return s.browse.keys } // never the real ones
+		if s.Browse != "" {
+			s.Game.input = func() widget.Input { return s.browse.typed }
+		}
 		if s.Strip {
 			s.Game.stripMode = stripHeld
 		}
@@ -105,6 +119,7 @@ func (s *Shot) Update() error {
 			run.RunToFrame(c, s.Frame)
 		}
 	}
+	s.stepBrowse()
 	err := s.Game.Update()
 	// The ticks it takes to get here can vary, so the shimmer and the snow don't
 	// count them.
@@ -112,10 +127,48 @@ func (s *Shot) Update() error {
 	return err
 }
 
-// ready reports whether the screen shows what the Shot captures: emulation
-// has stopped running, paused at Frame or unable to run, the trays are at
-// rest, and Tab has been pressed Tabs times.
+// shotBrowse is how far a Shot has got with the ROM browser.
+type shotBrowse struct {
+	opened, filtered bool
+	downs            int          // presses of Down so far
+	typed            widget.Input // the tick's input
+	keys             browseKeys
+}
+
+// stepBrowse opens the browser once the Game is ready, and then, with the sheet
+// at rest, types BrowseFilter and presses Down, letting go between presses.
+func (s *Shot) stepBrowse() {
+	b := &s.browse
+	pressed := b.keys.Down
+	b.typed, b.keys = widget.Input{Cursor: image.Pt(-1, -1)}, browseKeys{}
+	switch {
+	case s.Browse == "" || !s.gameReady():
+	case !b.opened:
+		b.opened = true
+		s.Game.ROMFolder = s.Browse
+		s.Game.openBrowser()
+	case !s.Game.browser.AtRest():
+	case !b.filtered:
+		b.filtered = true
+		b.typed.Chars = []rune(s.BrowseFilter)
+	case b.downs < s.BrowseDown && !pressed:
+		b.downs++
+		b.keys.Down = true
+	}
+}
+
+// ready reports whether the screen shows what the Shot captures: the Game is
+// ready, and the ROM browser, if it is asked for, is as it was asked for.
 func (s *Shot) ready() bool {
+	b := s.browse
+	browsed := b.filtered && b.downs == s.BrowseDown && s.Game.browser.AtRest()
+	return s.gameReady() && (s.Browse == "" || browsed)
+}
+
+// gameReady reports whether the Game has got to what the Shot captures:
+// emulation has stopped running, paused at Frame or unable to run, the trays
+// are at rest, and Tab has been pressed Tabs times.
+func (s *Shot) gameReady() bool {
 	running := s.Game.Console != nil && s.Game.debugger.Run.State() == debugger.Running
 	return s.started && !running && s.Game.traysAtRest() && s.Game.tabs == 0
 }

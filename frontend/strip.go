@@ -53,22 +53,21 @@ type strip struct {
 func (s *strip) alpha() float32 { return float32(s.fade) / stripFadeTicks }
 
 // stripShows reports whether the window has a place for the strip: the TV is
-// showing, and the trays aren't about to open.
+// showing, the trays aren't about to open, and the ROM browser isn't over it.
 func (g *Game) stripShows() bool {
-	return g.consoleShows() && !g.traysInView() && g.stripMode != stripOff
+	return g.consoleShows() && !g.traysInView() && !g.browser.Showing() && g.stripMode != stripOff
 }
 
-// updateStrip runs a tick of the strip and hides the mouse pointer with it, so
+// updateStrip runs a tick of the strip on in, and hides the mouse pointer with it, so
 // neither is over a game being played. Away from the Console view the strip is
 // gone at once, and the pointer shows.
-func (g *Game) updateStrip() {
+func (g *Game) updateStrip(in widget.Input) {
 	if !g.stripShows() {
 		g.strip = strip{canvas: g.strip.canvas}
 		g.setPointerHidden(false)
 		return
 	}
 	s := &g.strip
-	in := g.input()
 	if g.stripMode == stripHeld {
 		// The real mouse and keys would change the Shot.
 		in = widget.Input{Cursor: image.Pt(-1, -1), Tab: in.Tab, Shift: in.Shift}

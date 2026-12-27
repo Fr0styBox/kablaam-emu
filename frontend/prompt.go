@@ -6,20 +6,17 @@ package frontend
 
 import (
 	"image"
-	"image/color"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
-// The prompt's text. There is no ROM browser (#284) and dropping a file does
-// nothing (#285) yet, so its button is dim, and it says what works instead.
+// The prompt's text. Dropping a file does nothing until #285, so it doesn't say
+// to.
 const (
-	promptButton  = "Choose a ROM..."
-	promptKey     = "Ctrl+O"
-	promptNote    = "Not built yet. To play one now, run:"
-	promptCommand = "kablaam game.nes"
+	promptLabel = "Choose a ROM..."
+	promptKey   = "Ctrl+O"
 )
 
 // platePadding is the space round what is on the plate.
@@ -28,28 +25,39 @@ const platePadding = 2 * widget.Unit
 // promptLayout is where the prompt's parts go on its plate, from the plate's
 // top-left corner.
 type promptLayout struct {
-	size    image.Point
-	button  image.Rectangle
-	key     image.Point // the shortcut, against the right edge
-	note    image.Point
-	command image.Point
+	size   image.Point
+	button image.Rectangle
+	key    image.Point // the shortcut, after the button
 }
 
-// layoutPrompt lays the prompt out: the button and its shortcut, then the two
-// lines under them.
+// layoutPrompt lays the prompt out: the button, then its shortcut.
 func layoutPrompt() promptLayout {
-	width := func(s string, r widget.Role) int { return int(widget.Width(s, r)) + 1 }
 	line := int(widget.Label.LineHeight())
-	buttonWidth := widget.ButtonWidth(widget.NoIcon, promptButton)
-	keyWidth := width(promptKey, widget.Label)
-	inner := max(buttonWidth+2*widget.Unit+keyWidth, width(promptNote, widget.Label), width(promptCommand, widget.Value))
+	buttonWidth := widget.ButtonWidth(widget.NoIcon, promptLabel)
+	keyWidth := int(widget.Width(promptKey, widget.Label)) + 1
 
 	l := promptLayout{button: image.Rect(platePadding, platePadding, platePadding+buttonWidth, platePadding+line)}
-	l.key = image.Pt(platePadding+inner-keyWidth, l.button.Min.Y)
-	l.note = image.Pt(platePadding, l.button.Max.Y+widget.Unit)
-	l.command = l.note.Add(image.Pt(0, line))
-	l.size = image.Pt(inner+2*platePadding, l.command.Y+line+platePadding)
+	l.key = image.Pt(l.button.Max.X+2*widget.Unit, l.button.Min.Y)
+	l.size = image.Pt(l.key.X+keyWidth+platePadding, l.button.Max.Y+platePadding)
 	return l
+}
+
+// promptButton is where the prompt's button is on the screen.
+func (g *Game) promptButton() image.Rectangle {
+	l := layoutPrompt()
+	return widget.MapRect(l.button, l.size, placeIn(g.view().Picture, l.size))
+}
+
+// updatePrompt opens the ROM browser on a click on the prompt's button, unless
+// the control strip is over it. A Shot's window takes no clicks.
+func (g *Game) updatePrompt(in widget.Input) {
+	if !in.Click || !g.promptShows() || !g.consoleShows() || g.stripMode != stripAuto {
+		return
+	}
+	onStrip := g.strip.fade > 0 && in.Cursor.In(g.strip.layout.onScreen(g.strip.layout.bar))
+	if in.Cursor.In(g.promptButton()) && !onStrip {
+		g.openBrowser()
+	}
 }
 
 // placeIn is where a plate of the given size goes over picture: in the middle,
@@ -87,12 +95,8 @@ func newPrompt() *ebiten.Image {
 	plate := image.Rectangle{Min: shadow, Max: shadow.Add(l.size)}
 	img := ebiten.NewImage(plate.Max.X+shadow.X, plate.Max.Y+shadow.Y)
 	widget.Tray(img, plate)
-	text := func(s string, r widget.Role, at image.Point, c color.Color) {
-		widget.Text(img, s, r, float64(plate.Min.X+at.X), float64(plate.Min.Y+at.Y), c)
-	}
-	widget.Button(img, l.button.Add(shadow), widget.NoIcon, promptButton, widget.ButtonDisabled)
-	text(promptKey, widget.Label, l.key, widget.Dim)
-	text(promptNote, widget.Label, l.note, widget.Silk)
-	text(promptCommand, widget.Value, l.command, widget.Silk)
+	widget.Button(img, l.button.Add(shadow), widget.NoIcon, promptLabel, widget.ButtonNormal)
+	key := l.key.Add(shadow)
+	widget.Text(img, promptKey, widget.Label, float64(key.X), float64(key.Y), widget.Dim)
 	return img
 }
