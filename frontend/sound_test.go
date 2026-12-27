@@ -14,7 +14,8 @@ import (
 
 // fakeSpeaker stands in for the audio pipeline, and keeps each Frame's levels.
 type fakeSpeaker struct {
-	frames [][]float32
+	fakeTVSound // volume_test.go
+	frames      [][]float32
 }
 
 func (s *fakeSpeaker) PushFrame(levels []float32) {

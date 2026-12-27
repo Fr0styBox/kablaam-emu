@@ -134,12 +134,17 @@ func (g *Game) logCheckpoint(label string, frame uint64) {
 }
 
 // SetTitle sets the window's title. While recording, the Game adds REC and
-// the number of checkpoints marked so far to it.
+// the number of checkpoints marked so far to it, and in the Debugger view the
+// volume for a moment after a change.
 func (g *Game) SetTitle(title string) { g.title = title }
 
 // windowTitle is the title the window should show: the one SetTitle set,
-// with REC and the checkpoint count while recording.
+// with REC and the checkpoint count while recording, or the volume as it
+// changes in the Debugger view, which has no TV to show it.
 func (g *Game) windowTitle() string {
+	if g.volumeShown > 0 && g.traysInView() {
+		return fmt.Sprintf("%s · Volume %d", g.title, g.Volume)
+	}
 	if g.recorder == nil {
 		return g.title
 	}

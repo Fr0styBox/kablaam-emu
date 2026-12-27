@@ -9,7 +9,7 @@
 // It plays the game's sound on the default audio device, and falls silent while
 // the game is paused or stepped. Without a device it plays on in silence. A ROM
 // that doesn't load, or an opcode the CPU doesn't implement, is shown in the
-// window, which stays open until it is closed.
+// window on a plate with buttons for what can be done about it.
 //
 // While the game is paused, PAUSED shows at the picture's top right, unless the
 // Debugger is open, where the control row says it, and why.
@@ -20,10 +20,16 @@
 //
 // Moving the mouse shows the control strip along the bottom of the window, and
 // the pointer; both go 2.5 s after it stops, unless it rests on the strip. The
-// strip pauses and resumes, resets, takes the power off and opens the Debugger.
+// strip pauses and resumes, resets, takes the power off, turns the volume down
+// and up and opens the Debugger.
 // Its Reset runs on, where the Debugger's pauses. A button that can't act is dim,
 // and pointing at it says why. Tab shows the strip too, and moves keyboard focus
 // through it, which holds it open until Esc.
+//
+// - and =, or the numpad's - and +, turn the volume down and up, and the TV shows
+// it for a second. In the Debugger the window's title shows it instead. The TV has
+// sounds of its own, at the same volume: quiet static on channel 3, and a click as
+// the power goes on or off.
 //
 // The strip's Display button opens the Display settings over it: the presets, a
 // slider for each effect, the picture's shape and frame, fullscreen and reduced
@@ -39,6 +45,9 @@
 // folder, typing filters the list, and Esc clears the filter, then closes. On a
 // gamepad, A or Start opens it from the idle TV, the D-pad moves, A chooses and
 // B goes back. A running game is held while it is open.
+//
+// A ROM dropped on the window powers on too, in place of any there already. A
+// file that can't run changes nothing, and a plate over the picture says why.
 //
 // F1 leaves the TV for the plain picture, and slides the Debugger's trays open
 // around it, and shut again: the CPU's on the left, the PPU's on the right, and the control row and
@@ -147,9 +156,9 @@
 // from 0 to 100 (effects, curve, scanlines, glow, shimmer, phosphor, glass, room
 // or overscan); shape=fill or shape=nes; frame=tv or frame=none; and motion=full
 // or motion=reduced. effects=0 turns every effect off. -paused shows PAUSED on
-// the TV, -strip the control strip, and -settings the strip with the Display
-// settings popup open over it. None goes with -debugger, whose picture is always
-// plain.
+// the TV, -volume the volume from 0 to 100, as when it has just changed, -strip
+// the control strip, and -settings the strip with the Display settings popup open
+// over it. None goes with -debugger, whose picture is always plain.
 //
 // -browse opens the ROM browser at a folder, with -filter typed into its filter
 // and Down pressed -down times:
@@ -157,6 +166,14 @@
 //	go run ./cmd/kablaam -shot out.png -browse path/to/roms -filter mario -down 1
 //
 // It goes with -debugger too, but not with -strip, -settings or -tab.
+//
+// -drop drops a file on the window once the game has reached Frame -frames, to
+// show the plate that says why it wasn't loaded:
+//
+//	go run ./cmd/kablaam -shot out.png -drop notes.txt path/to/game.nes
+//
+// It goes with -debugger too, but not with -browse, and it is an error for the
+// file to be a ROM that runs.
 //
 // More flags set up the Debugger for the screenshot, and trim it:
 //
@@ -207,7 +224,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
 	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
-	"                    [-display settings] [-paused] [-strip|-settings [-tab n]] [-browse folder [-filter text] [-down n]]\n" +
+	"                    [-display settings] [-paused] [-volume n] [-strip|-settings [-tab n]] [-browse folder [-filter text] [-down n]] [-drop file]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
 // options is what the command line asks for.
@@ -230,9 +247,11 @@ type options struct {
 	tabs        int             // how many times to press Tab in the Debugger, the strip or the popup before the screenshot
 	display     tv.Settings     // how the Console view looks in the screenshot
 	paused      bool            // whether the screenshot shows PAUSED on the TV
+	volume      *int            // the volume the screenshot shows on the TV; nil for none
 	browse      string          // the folder the screenshot's ROM browser is open at; "" leaves it shut
 	filter      string          // what is typed into its filter
 	down        int             // how many times to press Down in it
+	drop        string          // the file the screenshot has dropped on the window; "" for none
 	tone        bool            // play the audio test tone instead of a ROM
 }
 
@@ -285,7 +304,16 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&o.browse, "browse", "", "open the ROM browser at this folder for the screenshot")
 	fs.StringVar(&o.filter, "filter", "", "type this into the ROM browser's filter")
 	fs.IntVar(&o.down, "down", 0, "press Down this many times in the ROM browser")
+	fs.StringVar(&o.drop, "drop", "", "drop this file on the window for the screenshot, to show why it isn't loaded")
 	fs.BoolVar(&o.paused, "paused", false, "show PAUSED on the TV, which a screenshot leaves out")
+	fs.Func("volume", "show the TV as the volume changes to this, from 0 to 100", func(s string) error {
+		v, err := strconv.Atoi(s)
+		if err != nil || v < 0 || v > audio.MaxVolume {
+			return fmt.Errorf("want a volume from 0 to %d, not %q", audio.MaxVolume, s)
+		}
+		o.volume = &v
+		return nil
+	})
 	fs.BoolVar(&o.strip, "strip", false, "show the Console view's control strip, which a screenshot leaves out")
 	fs.BoolVar(&o.settings, "settings", false, "open the Display settings popup, over the control strip")
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
@@ -334,12 +362,18 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-display can't go with -debugger: the Debugger view's picture is always plain")
 		case f.Name == "paused" && o.debugger:
 			err = errors.New("-paused can't go with -debugger: the control row says it is paused, and the TV isn't there")
+		case f.Name == "volume" && o.debugger:
+			err = errors.New("-volume can't go with -debugger: the TV shows it, and isn't there")
 		case f.Name == "strip" && o.debugger:
 			err = errors.New("-strip can't go with -debugger: the control strip is in the Console view")
 		case f.Name == "settings" && o.debugger:
 			err = errors.New("-settings can't go with -debugger: the Display settings are for the Console view")
 		case f.Name == "browse" && o.browse == "":
 			err = errors.New("-browse needs a folder to open the ROM browser at")
+		case f.Name == "drop" && o.drop == "":
+			err = errors.New("-drop needs a file to drop on the window")
+		case f.Name == "drop" && o.browse != "":
+			err = errors.New("-drop can't go with -browse: dropping a file shuts the ROM browser")
 		case (f.Name == "filter" || f.Name == "down") && o.browse == "":
 			err = fmt.Errorf("-%s needs -browse: it is for the ROM browser's list", f.Name)
 		case (f.Name == "strip" || f.Name == "settings" || f.Name == "tab") && o.browse != "":
@@ -575,11 +609,15 @@ func run(o options, rom []byte) error {
 		Settings:    o.settings,
 		Tabs:        o.tabs,
 		Paused:      o.paused,
+		Volume:      o.volume,
 		Out:         &buf,
 
 		Browse:       o.browse,
 		BrowseFilter: o.filter,
 		BrowseDown:   o.down,
+	}
+	if o.drop != "" {
+		shot.Drop = droppedFile{o.drop}
 	}
 	// The Shot counts ticks, not seconds, so it needn't wait for the clock:
 	// one tick per drawn frame, with no vsync, runs as fast as it can.
