@@ -80,7 +80,8 @@ func (d Disk) Parent(folder string) (string, bool) {
 }
 
 // List is the folders in folder, then its ROMs, each in the order of their names
-// whatever their case. It leaves out hidden ones and files of any other kind.
+// whatever their case. It leaves out files of any other
+// kind, names that start with a dot, which are hidden, and Windows' own folders.
 func (d Disk) List(ctx context.Context, folder string) ([]Entry, error) {
 	if folder == DriveList {
 		var es []Entry
@@ -98,12 +99,15 @@ func (d Disk) List(ctx context.Context, folder string) ([]Entry, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if strings.HasPrefix(f.Name(), ".") || strings.HasPrefix(f.Name(), "$") {
+		if strings.HasPrefix(f.Name(), ".") {
 			continue
 		}
 		path := filepath.Join(folder, f.Name())
 		switch {
 		case isFolder(f, path):
+			if strings.HasPrefix(f.Name(), "$") { // Windows' own, such as $RECYCLE.BIN
+				continue
+			}
 			es = append(es, Entry{Name: f.Name(), Folder: true})
 		case strings.EqualFold(filepath.Ext(f.Name()), romExt):
 			es = append(es, readEntry(f.Name(), path))

@@ -16,18 +16,12 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes"
 )
 
-// browseKeys is a tick's keys and gamepad for the ROM browser. Up and Down are
-// true while held, and each other field on the tick its key or button went down.
+// browseKeys is a tick's keys and gamepad for the ROM browser: the sheet's own,
+// without the mouse and typing, and those that open it.
 type browseKeys struct {
-	Open bool // Ctrl+O
-
-	Up, Down         bool
-	PageUp, PageDown bool
-	Home, End        bool
-	Wheel            float64
-
-	PadUp, PadDown       bool // a gamepad's D-pad or stick, held
-	PadA, PadB, PadStart bool
+	rombrowser.Input
+	Open     bool // Ctrl+O went down
+	PadStart bool // a gamepad's Start went down
 }
 
 // readBrowseKeys reads the real keyboard, mouse wheel and gamepads. It must run
@@ -40,19 +34,21 @@ func (g *Game) readBrowseKeys() browseKeys {
 	went := g.padEdges.next(pad)
 	_, wheel := ebiten.Wheel()
 	pressed, held := inpututil.IsKeyJustPressed, ebiten.IsKeyPressed
+	padUp, padDown := pad&nes.ButtonUp != 0, pad&nes.ButtonDown != 0
 	return browseKeys{
+		Input: rombrowser.Input{
+			Up:       held(ebiten.KeyArrowUp) || padUp,
+			Down:     held(ebiten.KeyArrowDown) || padDown,
+			PageUp:   pressed(ebiten.KeyPageUp),
+			PageDown: pressed(ebiten.KeyPageDown),
+			Home:     pressed(ebiten.KeyHome),
+			End:      pressed(ebiten.KeyEnd),
+			Wheel:    wheel,
+			Choose:   went&nes.ButtonA != 0,
+			Back:     went&nes.ButtonB != 0,
+			Pad:      padUp || padDown || went != 0,
+		},
 		Open:     browseKey(pressed, held),
-		Up:       held(ebiten.KeyArrowUp),
-		Down:     held(ebiten.KeyArrowDown),
-		PageUp:   pressed(ebiten.KeyPageUp),
-		PageDown: pressed(ebiten.KeyPageDown),
-		Home:     pressed(ebiten.KeyHome),
-		End:      pressed(ebiten.KeyEnd),
-		Wheel:    wheel,
-		PadUp:    pad&nes.ButtonUp != 0,
-		PadDown:  pad&nes.ButtonDown != 0,
-		PadA:     went&nes.ButtonA != 0,
-		PadB:     went&nes.ButtonB != 0,
 		PadStart: went&nes.ButtonStart != 0,
 	}
 }
@@ -94,20 +90,13 @@ func (g *Game) openBrowser() {
 // and powers on the ROM the player chose. It returns the input it leaves for the
 // rest of the window: none while any of the sheet shows.
 func (g *Game) updateBrowser(in widget.Input) widget.Input {
+	if g.browser.IsOpen() {
+		// Before the sheet can shut, so that the button that shuts it counts.
+		g.stillHeld = ^nes.Buttons(0)
+	}
 	keys := g.browseKeys()
-	rom, chosen := g.browser.Update(rombrowser.Input{
-		Input:    in,
-		Up:       keys.Up || keys.PadUp,
-		Down:     keys.Down || keys.PadDown,
-		PageUp:   keys.PageUp,
-		PageDown: keys.PageDown,
-		Home:     keys.Home,
-		End:      keys.End,
-		Wheel:    keys.Wheel,
-		Choose:   keys.PadA,
-		Back:     keys.PadB,
-		Pad:      keys.PadUp || keys.PadDown || keys.PadA || keys.PadB || keys.PadStart,
-	}, g.screen, g.Display.ReduceMotion)
+	keys.Input.Input = in
+	rom, chosen := g.browser.Update(keys.Input, g.screen, g.Display.ReduceMotion)
 	if g.browser.Listed() && g.browser.Folder() != rombrowser.DriveList {
 		g.ROMFolder = g.browser.Folder()
 	}
@@ -121,7 +110,7 @@ func (g *Game) updateBrowser(in widget.Input) widget.Input {
 	}
 
 	// With the power off a gamepad has nothing to play, so it can start here.
-	if keys.Open || g.promptShows() && (keys.PadA || keys.PadStart) {
+	if keys.Open || g.promptShows() && (keys.Choose || keys.PadStart) {
 		g.openBrowser()
 	}
 	if g.browser.Showing() {
@@ -134,9 +123,6 @@ func (g *Game) updateBrowser(in widget.Input) widget.Input {
 // the A that chose a ROM, or a letter typed into the filter, isn't a press in
 // the game. Letting go of one gives it back.
 func (g *Game) releasedSince(buttons nes.Buttons) nes.Buttons {
-	if g.browser.IsOpen() {
-		g.stillHeld = ^nes.Buttons(0)
-	}
 	g.stillHeld &= buttons
 	return buttons &^ g.stillHeld
 }

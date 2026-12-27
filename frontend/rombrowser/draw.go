@@ -29,7 +29,7 @@ const (
 	minHeight = aboveList + minRows*line + belowList
 )
 
-// share is how much of the window's height the sheet takes, where that is enough.
+// share is how much of the window's height the sheet takes. The rest is the TV's.
 const share = 0.6
 
 // dimming is how dark what is behind the sheet gets: down to 40% of its light.
@@ -61,7 +61,7 @@ type layout struct {
 
 // layOut lays the sheet out across the foot of a screen.
 func layOut(screen image.Point) layout {
-	scale := max(1, float64(minWidth)/float64(screen.X), float64(minHeight)/float64(screen.Y))
+	scale := max(1, float64(minWidth)/float64(screen.X), minHeight/(share*float64(screen.Y)))
 	size := image.Pt(
 		int(math.Round(float64(screen.X)*scale)),
 		max(minHeight, int(math.Round(float64(screen.Y)*scale*share))),
@@ -91,10 +91,7 @@ func (l layout) row(i int) image.Rectangle {
 
 // onScreen is where the layout's r is on the screen, with the sheet risen.
 func (l layout) onScreen(r image.Rectangle) image.Rectangle {
-	point := func(p image.Point) image.Point {
-		return l.at.Min.Add(image.Pt(p.X*l.at.Dx()/l.size.X, p.Y*l.at.Dy()/l.size.Y))
-	}
-	return image.Rectangle{Min: point(r.Min), Max: point(r.Max)}
+	return widget.MapRect(r, l.size, l.at)
 }
 
 // Draw dims dst and draws the sheet over its foot, as far as it has risen.
@@ -229,10 +226,19 @@ func (b *Browser) drawRow(dst *ebiten.Image, at image.Rectangle, r row, selected
 	widget.Text(dst, r.RunsText(), widget.Label, runs, y, c)
 }
 
-// drawFolderMark draws a folder, its left edge at x and centred on y.
+// A folder's mark: a folder with a tab at its top left.
+const (
+	folderWide = 15
+	folderHigh = 10
+	tabWide    = 6
+	tabHigh    = 2
+)
+
+// drawFolderMark draws a folder's mark, its left edge at x and centred on y.
 func drawFolderMark(dst *ebiten.Image, x, y int, c color.Color) {
-	widget.Fill(dst, image.Rect(x, y-6, x+6, y-4), c)  // the tab
-	widget.Fill(dst, image.Rect(x, y-4, x+15, y+6), c) // the folder
+	top := y - (tabHigh+folderHigh)/2
+	widget.Fill(dst, image.Rect(x, top, x+tabWide, top+tabHigh), c)
+	widget.Fill(dst, image.Rect(x, top+tabHigh, x+folderWide, top+tabHigh+folderHigh), c)
 }
 
 // ellipsis stands for text left out.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -12,30 +11,6 @@ import (
 	"github.com/seanscott00/kablaam-emu/frontend/rombrowser"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
-
-// ines returns an iNES file for a mapper number, with its PRG-ROM in 16 KiB
-// banks and its CHR-ROM in 8 KiB banks.
-func ines(mapper byte, prgBanks, chrBanks int) []byte {
-	header := []byte{'N', 'E', 'S', 0x1A, byte(prgBanks), byte(chrBanks), mapper << 4, mapper & 0xF0, 0, 0, 0, 0, 0, 0, 0, 0}
-	return append(header, make([]byte, prgBanks*0x4000+chrBanks*0x2000)...)
-}
-
-// romFolder makes a folder holding files, by name, and the folders named.
-func romFolder(t *testing.T, files map[string][]byte, folders ...string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for _, f := range folders {
-		if err := os.Mkdir(filepath.Join(dir, f), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dir
-}
 
 // names is the entries' names, in order.
 func names(entries []rombrowser.Entry) []string {
@@ -49,7 +24,7 @@ func names(entries []rombrowser.Entry) []string {
 func TestListOrdersFoldersThenROMs(t *testing.T) {
 	rom := ines(0, 1, 1)
 	dir := romFolder(t, map[string][]byte{
-		"zelda.nes": rom, "Balloon.NES": rom, "arkanoid.nes": rom, "notes.txt": []byte("hello"), "nes": rom, ".hidden.nes": rom,
+		"zelda.nes": rom, "Balloon.NES": rom, "arkanoid.nes": rom, "notes.txt": []byte("hello"), "nes": rom, ".hidden.nes": rom, "$game.nes": rom,
 	}, "Zap", "homebrew", "folder.nes", ".git", "$RECYCLE.BIN")
 
 	got, err := rombrowser.Disk{}.List(context.Background(), dir)
@@ -58,7 +33,7 @@ func TestListOrdersFoldersThenROMs(t *testing.T) {
 	}
 	// Case doesn't count, a folder is one whatever its name ends in, and
 	// hidden ones and files of other kinds are left out.
-	want := []string{"folder.nes", "homebrew", "Zap", "arkanoid.nes", "Balloon.NES", "zelda.nes"}
+	want := []string{"folder.nes", "homebrew", "Zap", "$game.nes", "arkanoid.nes", "Balloon.NES", "zelda.nes"}
 	if !slices.Equal(names(got), want) {
 		t.Errorf("List = %q, want %q", names(got), want)
 	}
@@ -70,7 +45,7 @@ func TestListOrdersFoldersThenROMs(t *testing.T) {
 }
 
 func TestListSaysWhatRunsHere(t *testing.T) {
-	truncated := ines(0, 1, 1)[:0x4000]
+	truncated := ines(0, 1, 1)[:prgBank]
 	tests := []struct {
 		name       string
 		file       []byte

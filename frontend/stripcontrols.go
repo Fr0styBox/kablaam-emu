@@ -204,10 +204,7 @@ func (l stripLayout) fromWindow(p image.Point) image.Point {
 
 // onScreen is where the layout's r is in the window.
 func (l stripLayout) onScreen(r image.Rectangle) image.Rectangle {
-	point := func(p image.Point) image.Point {
-		return image.Pt(p.X*l.window.X/l.size.X, p.Y*l.window.Y/l.size.Y)
-	}
-	return image.Rectangle{Min: point(r.Min), Max: point(r.Max)}
+	return widget.MapRect(r, l.size, image.Rectangle{Max: l.window})
 }
 
 // regions is the controls as the widgets take them, with press for a click on

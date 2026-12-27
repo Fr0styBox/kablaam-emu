@@ -13,6 +13,7 @@ import (
 
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
+	"github.com/seanscott00/kablaam-emu/frontend/rombrowser"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
 )
@@ -27,8 +28,9 @@ const sheetDropTicks = 7
 func romFolder(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	const flag6, mapper1 = 6, 1 << 4 // the header byte with the mapper's low nibble on top
 	mmc1 := nromFile(loopForever)
-	mmc1[6] = 0x10
+	mmc1[flag6] = mapper1
 	for name, rom := range map[string][]byte{"a.nes": nromFile(loopForever), "b.nes": mmc1} {
 		if err := os.WriteFile(filepath.Join(dir, name), rom, 0o644); err != nil {
 			t.Fatal(err)
@@ -110,9 +112,9 @@ func TestWaysToOpenTheBrowser(t *testing.T) {
 		{"Ctrl+O while a game runs", newTrayGame, key(frontend.BrowseKeys{Open: true}), true},
 		{"Ctrl+O in the Debugger", inDebugger, key(frontend.BrowseKeys{Open: true}), true},
 		{"Ctrl+O while recording, which can't change ROM", recording, key(frontend.BrowseKeys{Open: true}), false},
-		{"a gamepad's A on the idle TV", idle, key(frontend.BrowseKeys{PadA: true}), true},
+		{"a gamepad's A on the idle TV", idle, key(frontend.BrowseKeys{Input: rombrowser.Input{Choose: true}}), true},
 		{"a gamepad's Start on the idle TV", idle, key(frontend.BrowseKeys{PadStart: true}), true},
-		{"a gamepad's A while a game runs, which is the game's", newTrayGame, key(frontend.BrowseKeys{PadA: true}), false},
+		{"a gamepad's A while a game runs, which is the game's", newTrayGame, key(frontend.BrowseKeys{Input: rombrowser.Input{Choose: true}}), false},
 		{"the strip's button", newTrayGame, button, true},
 		{"the prompt's button", idle, prompt, true},
 	}
@@ -211,6 +213,36 @@ func TestBrowserKeepsKeysFromTheConsole(t *testing.T) {
 	p.still(1)
 	if got := g.Console.Controllers[0].Buttons; got != nes.ButtonA {
 		t.Errorf("Buttons = %v once A is pressed again, want A", got)
+	}
+}
+
+func TestTheButtonThatClosesTheBrowserIsNotTheGames(t *testing.T) {
+	g, w := newTrayGame(t)
+	var held nes.Buttons
+	g.SetButtons(func() nes.Buttons { return held })
+	p := newStripPlayer(t, g, w)
+	p.openSheet()
+
+	held = nes.ButtonB // goes down on the tick it closes the sheet
+	p.keys(frontend.BrowseKeys{Input: rombrowser.Input{Back: true}})
+	if g.BrowserOpen() {
+		t.Fatal("B left the sheet open")
+	}
+	for range 3 {
+		if got := g.Console.Controllers[0].Buttons; got != 0 {
+			t.Errorf("Buttons = %v with B still down, want none", got)
+		}
+		p.still(1)
+	}
+}
+
+func TestShotIgnoresTheRealBrowseKeys(t *testing.T) {
+	g, _ := newIdleGame()
+	g.SetBrowseKeys(frontend.BrowseKeys{Open: true})
+	s := &frontend.Shot{Game: g, Frame: 5, Out: io.Discard}
+	tickUntilReady(t, s)
+	if g.BrowserOpen() {
+		t.Error("Ctrl+O opened the browser in a Shot that didn't ask for it")
 	}
 }
 

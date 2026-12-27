@@ -33,8 +33,8 @@ const outMax = riseTicks * dropTicks
 const wheelRows = 3
 
 // Input is a tick's input. Up and Down are true while they are held, on the
-// keyboard or a gamepad, and each other field on the tick its key or button
-// went down.
+// keyboard or a gamepad. Wheel and Pad say what they are, and each other field is
+// true on the tick its key or button went down.
 type Input struct {
 	widget.Input
 
@@ -90,7 +90,7 @@ type Browser struct {
 	entries []Entry  // what is in folder; nil until it is read
 	listErr error    // why folder couldn't be read
 	listing *job[[]Entry]
-	waited  int    // ticks the listing or the ROM has been read for
+	waited  int    // ticks since the listing or the ROM last began to be read
 	want    string // the label to select once folder is read; "" for the first ROM
 
 	filter   string
@@ -184,9 +184,12 @@ func (b *Browser) out() float64 {
 // and closes the sheet, or calls Fail.
 func (b *Browser) Update(in Input, screen image.Point, reduceMotion bool) (ROM, bool) {
 	b.noteDevice(in)
+	if l := layOut(screen); l != b.layout {
+		b.layout = l
+		b.reveal()
+	}
 	b.takeListing()
 	rom, chosen := b.takeROM()
-	b.layout = layOut(screen)
 	if b.open && !chosen {
 		b.handle(in)
 	}
@@ -232,7 +235,8 @@ func (b *Browser) enter(folder, want string) {
 	b.top = 0
 }
 
-// takeListing takes the folder's listing once it has been read.
+// takeListing takes the folder's listing once it has been read. A row the player
+// selected meanwhile stays selected.
 func (b *Browser) takeListing() {
 	b.waited++
 	r, ok := b.listing.poll()
@@ -240,6 +244,9 @@ func (b *Browser) takeListing() {
 		return
 	}
 	b.listing = nil
+	if moved := b.Selected(); moved != "" {
+		b.want = moved
+	}
 	b.entries, b.listErr = r.value, r.err
 	b.fill()
 	b.selectLabel(b.want)
@@ -308,11 +315,15 @@ func (b *Browser) selectLabel(want string) {
 // selectRow selects row i, or none for -1, and scrolls it into sight.
 func (b *Browser) selectRow(i int) {
 	b.selected, b.failure = i, ""
-	if i < 0 {
-		return
+	b.reveal()
+}
+
+// reveal scrolls the selected row into sight, if there is one.
+func (b *Browser) reveal() {
+	if b.selected >= 0 {
+		b.top = min(b.top, b.selected)
+		b.top = max(b.top, b.selected-b.layout.visible+1)
 	}
-	b.top = min(b.top, i)
-	b.top = max(b.top, i-b.layout.visible+1)
 }
 
 // selectedRow is the selected row, if there is one.
@@ -416,7 +427,8 @@ func (b *Browser) moveBy(n int) {
 	b.selectRow(max(0, min(b.selected+n, len(b.rows)-1)))
 }
 
-// edit types into the filter, which selects the first match.
+// edit types into the filter, which selects the first match. Emptying it keeps
+// the selection.
 func (b *Browser) edit(in Input) {
 	filter := []rune(b.filter)
 	if in.Backspace && len(filter) > 0 {
@@ -560,8 +572,14 @@ func (b *Browser) why() string {
 }
 
 // hint is the footer's line about the controls, for whichever the player used
-// last. It offers nothing that the selected row can't do.
+// last. It offers nothing that can't be done now.
 func (b *Browser) hint() string {
+	switch {
+	case b.loading != nil && b.byPad:
+		return "B closes."
+	case b.loading != nil:
+		return "Esc closes."
+	}
 	r, ok := b.selectedRow()
 	act := ""
 	if ok && r.Err == nil {

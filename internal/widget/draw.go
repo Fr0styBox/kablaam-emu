@@ -13,6 +13,15 @@ func Fill(dst *ebiten.Image, r image.Rectangle, c color.Color) {
 	vector.FillRect(dst, float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()), c, false)
 }
 
+// MapRect is where r, in a layout of the given size, is on the screen once the
+// layout is stretched or shrunk over at.
+func MapRect(r image.Rectangle, size image.Point, at image.Rectangle) image.Rectangle {
+	point := func(p image.Point) image.Point {
+		return at.Min.Add(image.Pt(p.X*at.Dx()/size.X, p.Y*at.Dy()/size.Y))
+	}
+	return image.Rectangle{Min: point(r.Min), Max: point(r.Max)}
+}
+
 // HRule draws a 1 px rule across from x0 to x1 at y.
 func HRule(dst *ebiten.Image, x0, x1, y int) {
 	Fill(dst, image.Rect(x0, y, x1, y+1), Rule)

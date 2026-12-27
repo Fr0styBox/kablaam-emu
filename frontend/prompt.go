@@ -45,11 +45,7 @@ func layoutPrompt() promptLayout {
 // promptButton is where the prompt's button is on the screen.
 func (g *Game) promptButton() image.Rectangle {
 	l := layoutPrompt()
-	at := placeIn(g.view().Picture, l.size)
-	point := func(p image.Point) image.Point {
-		return at.Min.Add(image.Pt(p.X*at.Dx()/l.size.X, p.Y*at.Dy()/l.size.Y))
-	}
-	return image.Rectangle{Min: point(l.button.Min), Max: point(l.button.Max)}
+	return widget.MapRect(l.button, l.size, placeIn(g.view().Picture, l.size))
 }
 
 // updatePrompt opens the ROM browser on a click on the prompt's button, unless

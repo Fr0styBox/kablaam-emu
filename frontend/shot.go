@@ -22,7 +22,7 @@ import (
 // Frame. It leaves out PAUSED, which would otherwise be in every capture, since
 // a Shot pauses to take it, unless Paused asks for it. The Game still takes
 // input while the Shot runs, so a key pressed in its window, or the mouse over
-// the Debugger's panels, can change the picture; the control strip takes none.
+// the Debugger's panels, can change the picture; the control strip and the ROM browser take none.
 //
 // A Game with no ROM is captured at once, on the idle TV with Frame's snow.
 //
@@ -95,9 +95,9 @@ func (s *Shot) Update() error {
 		s.Game.tabs = s.Tabs
 		s.Game.noPausedOSD = !s.Paused
 		s.Game.stripMode = stripOff
+		s.Game.browseKeys = func() browseKeys { return s.browse.keys } // never the real ones
 		if s.Browse != "" {
 			s.Game.input = func() widget.Input { return s.browse.typed }
-			s.Game.browseKeys = func() browseKeys { return s.browse.keys }
 		}
 		if s.Strip {
 			s.Game.stripMode = stripHeld

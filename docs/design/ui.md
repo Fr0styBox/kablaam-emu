@@ -125,6 +125,7 @@ Every motion answers something the user did, except the channel-3 snow and the s
 | Value changed after a step | flash in its channel colour, fades over 600 ms | ease-out | stays marked until the next step |
 | Console control strip shows / hides | 120 ms fade; hides 2.5 s after the mouse stops | linear | instant |
 | Channel 3 snow | continuous | n/a | a still frame of snow |
+| ROM browser rises / drops away (4.3) | 300 ms / 120 ms | smoothstep | instant |
 | Shimmer (4.6) | a faint band rolls down the picture every 7 s | soft edges | off |
 
 Reduced motion is a switch in Display settings (4.6). It is kept in the settings file (4.6).
@@ -233,8 +234,8 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 ```
 
 - "Runs here?" says plainly what will happen, and it is the Core's own answer. A row that can't run is drawn dim and can't be powered on: no button offers to do something that can't be done. It can still be selected (keyboard or mouse), and the footer then says why, in full, and leaves out powering on.
-- **Folders are in the list**, first, starting with the way up; above a drive's root are the drives. There is no separate mode for changing folder, so it works from a gamepad too. The folder is kept in the settings file (4.6, #288). Until then the browser starts in the folder of the ROM kablaam was launched with, or the one it was run from, and stays where the player left it.
-- **Only `.nes` files are listed**, so a folder of downloads stays readable. One without an iNES header, or cut short, is listed dim with the reason.
+- **Folders are in the list**, first, starting with the way up; above a drive's root are the drives. There is no separate mode for changing folder, so it works from a gamepad too. The folder is kept in the settings file (4.6, #288). Until then the browser starts in the folder of the ROM kablaam was launched with, or the one it was run from, and stays at the last folder the player was in.
+- **Only `.nes` files are listed**, so a folder of downloads stays readable. One without an iNES header, or cut short, is listed dim with the reason. Names that start with a dot are left out as hidden.
 - **Opening it**: Ctrl+O, over the TV or the Debugger view; the strip's button; the prompt's button; and from the idle TV, a gamepad's A or Start. Not while a Replay is recording (4.4).
 - **A running game is held** while the sheet is open, silent, and plays on when it closes. It isn't a pause: the TV doesn't say `PAUSED`, and a game the player had paused stays paused. A key still down as the sheet closes doesn't reach the game until it is let go and pressed again.
 - **Filter**: typing shows the names with every word typed in them, in any order and either case. Esc clears it, and a second Esc closes the sheet.

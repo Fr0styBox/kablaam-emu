@@ -1,7 +1,6 @@
 package rombrowser_test
 
 import (
-	"context"
 	"fmt"
 	"image"
 	"os"
@@ -9,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/seanscott00/kablaam-emu/frontend/rombrowser"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
@@ -23,113 +21,6 @@ const (
 
 // screen is the window at the size it opens at.
 var screen = image.Pt(1568, 994)
-
-// gatedFiles is a Disk whose reads wait while gate is set, until it is closed.
-type gatedFiles struct {
-	rombrowser.Disk
-	gate chan struct{}
-}
-
-func (f *gatedFiles) wait() {
-	if f.gate != nil {
-		<-f.gate
-	}
-}
-
-func (f *gatedFiles) List(ctx context.Context, folder string) ([]rombrowser.Entry, error) {
-	f.wait()
-	return f.Disk.List(ctx, folder)
-}
-
-func (f *gatedFiles) Read(path string) ([]byte, error) {
-	f.wait()
-	return f.Disk.Read(path)
-}
-
-// player plays with a Browser, a tick at a time.
-type player struct {
-	t      *testing.T
-	b      *rombrowser.Browser
-	files  *gatedFiles
-	chosen []rombrowser.ROM // each ROM the Browser said was chosen
-}
-
-func newPlayer(t *testing.T) *player {
-	t.Helper()
-	files := &gatedFiles{Disk: rombrowser.Disk{Drives: func() []string { return []string{`C:\`, `D:\`} }}}
-	return &player{t: t, b: rombrowser.New(files), files: files}
-}
-
-// openAt opens the sheet at folder, and waits for it to rise and list it.
-func openAt(t *testing.T, folder string) *player {
-	t.Helper()
-	p := newPlayer(t)
-	p.b.Open(folder)
-	p.settle()
-	return p
-}
-
-// do runs a tick with in.
-func (p *player) do(in rombrowser.Input) {
-	if rom, ok := p.b.Update(in, screen, false); ok {
-		p.chosen = append(p.chosen, rom)
-	}
-}
-
-// still runs n ticks with nothing pressed.
-func (p *player) still(n int) {
-	for range n {
-		p.do(rombrowser.Input{})
-	}
-}
-
-// settle runs ticks until the sheet is at rest with nothing left to read.
-func (p *player) settle() {
-	p.t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); !p.b.AtRest(); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			p.t.Fatal("the sheet never settled")
-		}
-		p.still(1)
-	}
-}
-
-// press runs a tick with each of ins, settling after each.
-func (p *player) press(ins ...rombrowser.Input) {
-	p.t.Helper()
-	for _, in := range ins {
-		p.do(in)
-		p.settle()
-	}
-}
-
-// Presses.
-var (
-	enter     = rombrowser.Input{Input: widget.Input{Enter: true}}
-	escape    = rombrowser.Input{Input: widget.Input{Escape: true}}
-	backspace = rombrowser.Input{Input: widget.Input{Backspace: true}}
-	down      = rombrowser.Input{Down: true}
-	up        = rombrowser.Input{Up: true}
-	padA      = rombrowser.Input{Choose: true}
-	padB      = rombrowser.Input{Back: true}
-)
-
-// typed is s typed in a tick.
-func typed(s string) rombrowser.Input {
-	return rombrowser.Input{Input: widget.Input{Chars: []rune(s)}}
-}
-
-// clickAt is a click at a point.
-func clickAt(at image.Point) rombrowser.Input {
-	return rombrowser.Input{Input: widget.Input{Cursor: at, Click: true, Held: true}}
-}
-
-func (p *player) checkSelected(when, want string) {
-	p.t.Helper()
-	if got := p.b.Selected(); got != want {
-		p.t.Errorf("%s: selected %q, want %q", when, got, want)
-	}
-}
 
 // gamesFolder is games/nes, with ROMs that run and ones that don't, and a
 // folder in it.
@@ -252,6 +143,27 @@ func TestLeavingAFolderStillBeingRead(t *testing.T) {
 	}
 }
 
+func TestASelectionMadeWhileReadingIsKept(t *testing.T) {
+	p := newPlayer(t)
+	p.files.gate = make(chan struct{})
+	p.b.Open(gamesFolder(t))
+	p.still(60)
+	p.do(down)
+	close(p.files.gate)
+	p.settle()
+	p.checkSelected("once read", "Up to games")
+}
+
+func TestShrinkingTheWindowKeepsTheSelectionInSight(t *testing.T) {
+	p := openAt(t, longFolder(t, 100))
+	p.do(rombrowser.Input{PageDown: true})
+	p.checkSelected("a page down", "017.nes")
+	p.b.Update(rombrowser.Input{}, image.Pt(1568, 500), false)
+	if _, ok := p.b.RowRect("017.nes"); !ok {
+		t.Error("the selected row went out of sight")
+	}
+}
+
 func TestSheetSaysWhenAFolderHasNoROMs(t *testing.T) {
 	empty := openAt(t, t.TempDir())
 	if got := empty.b.Message(); got != "No NES ROMs in this folder." {
@@ -324,8 +236,7 @@ func TestListScrollsToTheSelection(t *testing.T) {
 		t.Error("after End, want the last ROM in sight and the first not")
 	}
 	p.do(rombrowser.Input{PageUp: true})
-	page := p.b.VisibleRows() - 1
-	p.checkSelected("a page up", fmt.Sprintf("%03d.nes", 99-page))
+	p.checkSelected("a page up", "082.nes") // 18 rows fit, and one stays in sight
 	p.do(rombrowser.Input{PageDown: true})
 	p.checkSelected("a page down", "099.nes")
 
@@ -372,9 +283,6 @@ func TestChoosingAROM(t *testing.T) {
 		})
 	}
 }
-
-// middle is the centre of r.
-func middle(r image.Rectangle) image.Point { return r.Min.Add(r.Max).Div(2) }
 
 func TestTwoSlowClicksOnlySelect(t *testing.T) {
 	p := openAt(t, gamesFolder(t))
@@ -442,6 +350,9 @@ func TestReadingAChosenROMDoesNotStallTheWindow(t *testing.T) {
 	p.still(60)
 	if got := p.b.Why(); got != "Reading Super Mario Bros.nes..." {
 		t.Errorf("Why() = %q, want it to say it is reading", got)
+	}
+	if got := p.b.Hint(); got != "Esc closes." {
+		t.Errorf("Hint() = %q while reading, want only what works: Esc closes.", got)
 	}
 	p.do(escape) // changing one's mind
 	close(p.files.gate)
@@ -617,6 +528,9 @@ func TestSheetFitsTheWindow(t *testing.T) {
 			sheet := p.b.SheetRect()
 			if !sheet.In(image.Rectangle{Max: tt.window}) || sheet.Max.Y != tt.window.Y || sheet.Dx() != tt.window.X {
 				t.Errorf("the sheet is at %v, want it across the foot of %v", sheet, tt.window)
+			}
+			if most := (tt.window.Y*6 + 9) / 10; sheet.Dy() > most {
+				t.Errorf("the sheet is %d high, want at most 60%% of the window, %d, so the TV shows", sheet.Dy(), most)
 			}
 			if got := p.b.VisibleRows(); got < tt.minRows {
 				t.Errorf("VisibleRows() = %d, want at least %d", got, tt.minRows)
