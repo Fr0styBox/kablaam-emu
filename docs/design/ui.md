@@ -205,7 +205,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 │            │                                          ( ) ( )   ▭▭▭▭▭▭▭▭▭     │            │
 │            ╰──────────────────────────────────────────────────────────────────╯            │
 │                                                                                            │
-│  [Choose a ROM]  [Pause F5] [Reset] [Power off]     [Volume] [Display] [Debugger F1]       │
+│ [Choose a ROM]  [Pause F5] [Reset] [Power off]  [-] Volume 80 [+]  [Display] [Debugger F1] │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -214,7 +214,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 - The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`frontend/tv/model/build_tv.py`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. `frontend/tv/model/README.md` records how it was made and its licence, CC BY 4.0.
 - **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
 - **Launching with a ROM** (`kablaam game.nes`) skips the idle TV and goes straight to the power-on (4.4).
-- **Sound**: quiet static, at the player's volume and with its own switch in Display settings (4.6).
+- **Sound**: quiet static, at the player's volume and with its own switch in Display settings (4.6), which covers the power's click (4.4) too. It fades in and out over 5 ms, so it never pops. In the Debugger view there is no TV, so neither is heard.
 
 ### 4.3 ROM browser and drag-and-drop
 
@@ -272,7 +272,7 @@ What a real TV on channel 3 does when the console is switched on: the snow cuts 
 
 The prompt goes as soon as a ROM is chosen. `kablaam game.nes` starts at the cut to black.
 
-Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, and the prompt returns. In the Debugger view there is no TV, so changing the ROM powers the new one on at once; the first ROM, chosen with the Debugger open, halts at power-on (4.10, #289). Breakpoints and a pause go with the old ROM.
+Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, with the same click and the static, and the prompt returns. In the Debugger view there is no TV, so changing the ROM powers the new one on at once; the first ROM, chosen with the Debugger open, halts at power-on (4.10, #289). Breakpoints and a pause go with the old ROM.
 
 While a Replay is recording, choosing a ROM is refused, since a Replay can't reproduce it. Power off ends the recording and writes its file, as closing the window does; if the file can't be written, the power stays on and the reason is shown, but the recording is over.
 
@@ -288,9 +288,16 @@ The picture fills the TV's screen at whatever scale fits (the shader smooths non
 - Tab shows it and moves focus through it, dim buttons included; Enter or Space presses, and Esc lets go. A click shows a hidden strip but presses nothing.
 - Pointing at a dim button, or focusing it, says why on a plate just above it: no ROM loaded, a Replay recording, and so on. The plate also says why Power off failed.
 - Pause says Resume while paused. Reset runs on, as a NES's does, even from a pause or an error; the Debugger's Reset pauses.
-- Volume (#287) and Display (#286) are dim until they are built.
+- Display (#286) is dim until it is built.
 
-The strip also holds a volume control. Changing the volume, from the strip or the keyboard, shows it in the TV's OSD for a moment, in the channel number's place and style (4.2). Alt+Enter goes fullscreen and back: F11 steps a Scanline in the Debugger.
+**Volume** is two small buttons round the level, always in the strip: `[-] Volume 80 [+]`. It goes from 0 to 100, 10 a press, and starts at 80.
+
+- At 0 the minus is dim, and at 100 the plus, and each says why. The buttons stay put as the level changes, so the mouse can press one again and again.
+- On the keyboard, `-` and `=` do the same, and the numpad's `-` and `+`. While the ROM browser is open they type in its filter instead.
+- A press from either shows `VOLUME 80` in the TV's OSD for 1 s, in the channel number's place and style (4.2), over the channel number or `PAUSED` if one is there. The Debugger view has no TV, so there the keys show it in the window's title.
+- The level is squared to scale the sound, so that the steps sound even. It scales everything heard, the TV's sounds included, and changes nothing the Console plays or the Debugger's traces.
+
+Alt+Enter goes fullscreen and back: F11 steps a Scanline in the Debugger.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -305,7 +312,7 @@ The strip also holds a volume control. Changing the volume, from the strip or th
 │            │                                          ( ) ( )   ▭▭▭▭▭▭▭▭▭     │            │
 │            ╰──────────────────────────────────────────────────────────────────╯            │
 │                                                                                            │
-│  [Choose a ROM]  [Pause F5] [Reset] [Power off]     [Volume] [Display] [Debugger F1]       │
+│ [Choose a ROM]  [Pause F5] [Reset] [Power off]  [-] Volume 80 [+]  [Display] [Debugger F1] │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

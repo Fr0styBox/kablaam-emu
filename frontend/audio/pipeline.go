@@ -4,11 +4,11 @@ import "sync/atomic"
 
 // Pipeline is the whole output path: the game's goroutine pushes each Frame's
 // levels in with PushFrame, and the device's goroutine pulls samples out with
-// Read. The two sides touch only the Ring, which locks; every other field
-// belongs to one side.
+// Read. The two sides touch only the Ring, which locks, and what the TV is set
+// to, which is atomic; every other field belongs to one side.
 //
 //	PushFrame: filters -> resampler (ratio set by rate control) -> Ring
-//	Read:      Ring -> Underrun (fade) -> device
+//	Read:      Ring -> Underrun (fade) -> TVSounds (added) -> Volume -> device
 type Pipeline struct {
 	// The game's side.
 	filters   []Filter
@@ -21,6 +21,8 @@ type Pipeline struct {
 
 	// The device's side.
 	underrun *Underrun
+	tv       *TVSounds
+	volume   *Volume
 }
 
 // ringFrames is the Ring's size in Frames: room well above the target.
@@ -37,6 +39,8 @@ func NewPipeline() *Pipeline {
 		resampler: NewResampler(CPURate, SampleRate),
 		ring:      NewRing(ringFrames * SampleRate / FrameRate),
 		underrun:  NewUnderrun(TargetFill),
+		tv:        NewTVSounds(),
+		volume:    NewVolume(),
 	}
 }
 
@@ -61,7 +65,19 @@ func (p *Pipeline) PushFrame(levels []float32) {
 // nothing to play.
 func (p *Pipeline) Read(dst []float32) {
 	p.underrun.Pull(dst, p.ring)
+	p.tv.Add(dst)
+	p.volume.Process(dst)
 }
+
+// SetVolume changes how loud everything is, from 0 to MaxVolume, where it
+// starts. It changes what is waiting in the buffer too, so it is heard at once.
+func (p *Pipeline) SetVolume(volume int) { p.volume.Set(volume) }
+
+// SetStatic turns the TV's static on or off. It needs no Frames pushed.
+func (p *Pipeline) SetStatic(on bool) { p.tv.SetStatic(on) }
+
+// Click plays the TV's power switch once.
+func (p *Pipeline) Click() { p.tv.Click() }
 
 // Fill is how many samples are waiting in the buffer.
 func (p *Pipeline) Fill() int { return p.ring.Len() }

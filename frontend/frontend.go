@@ -47,6 +47,11 @@ type Game struct {
 	// changes nothing in the Debugger view.
 	Display tv.Settings
 
+	// Volume is how loud everything is, from 0 to 100. TVSounds is whether the
+	// TV's own sounds are heard: the static and the power's click, not the game.
+	Volume   int
+	TVSounds bool
+
 	// ROMFolder is the folder the ROM browser opens at, and follows the player
 	// from folder to folder. Empty is the folder kablaam was run from.
 	ROMFolder string
@@ -106,6 +111,10 @@ type Game struct {
 	speaker Speaker       // where the sound goes; nil for silence (sound.go)
 	batch   []apu.Outputs // the channels' levels, one entry per CPU cycle since the tick's Frame began
 	levels  []float32     // the batch mixed, reused from Frame to Frame
+	heardOn bool          // whether the TV had a Console's signal last tick, for its click (tvsounds.go)
+
+	volumeKeyDown func(ebiten.Key) bool // whether a key went down this tick, for the volume's keys (volume.go)
+	volumeShown   int                   // ticks left to show the volume for
 
 	title      string    // the window's title, which windowTitle adds to while recording
 	shownTitle string    // the title the window was last given
@@ -120,9 +129,9 @@ var _ ebiten.Game = (*Game)(nil)
 func NewIdleGame() *Game {
 	size := image.Pt(startWidth, startHeight)
 	g := &Game{
-		Display: tv.Default(), window: ebitenWindow{}, size: size, screen: size,
+		Display: tv.Default(), Volume: startVolume, TVSounds: true, window: ebitenWindow{}, size: size, screen: size,
 		title: Title(""), log: os.Stderr,
-		browser: rombrowser.New(rombrowser.Disk{}),
+		browser: rombrowser.New(rombrowser.Disk{}), volumeKeyDown: inpututil.IsKeyJustPressed,
 	}
 	g.input, g.browseKeys, g.buttons = g.readInput, g.readBrowseKeys, g.pollButtons
 	g.dropped = ebiten.DroppedFiles
@@ -137,6 +146,7 @@ func NewIdleGame() *Game {
 // for the window to show.
 func NewGame(rom []byte) *Game {
 	g := NewIdleGame()
+	g.heardOn = true // already on, so there is no switch to hear
 	cart, err := loadROM(rom)
 	if err != nil {
 		g.loadErr = err
@@ -206,6 +216,7 @@ func (g *Game) Update() error {
 	g.stepPower()
 	g.updateDrop()
 	in := g.updateBrowser(g.input())
+	g.updateVolume()
 	buttons := g.releasedSince(g.buttons())
 	if g.Console != nil && !g.browser.IsOpen() {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
@@ -233,6 +244,7 @@ func (g *Game) Update() error {
 	g.updatePrompt(in)
 	g.updatePlate(in)
 	g.updateStrip(in)
+	g.updateTVSounds() // after the strip, which can take the power off
 	if g.Console != nil {
 		g.colour()
 	}
