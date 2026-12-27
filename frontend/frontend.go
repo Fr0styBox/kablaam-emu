@@ -396,12 +396,11 @@ func (g *Game) drawConsole(screen *ebiten.Image) {
 	g.drawStrip(screen)
 }
 
-// drawDebugger draws the last Frame plain, in the well, outlined, and the
-// Debugger's trays around it as far as they are out.
+// drawDebugger draws the last Frame plain, in the bezel, outlined, and the
+// Debugger's trays around it as far as they are out, in the mainframe.
 func (g *Game) drawDebugger(screen *ebiten.Image) {
 	v := g.view()
-	screen.Fill(widget.Well)
-	g.debugger.DrawShadows(screen)
+	g.drawMainframe(screen)
 	if g.picture != nil {
 		var op ebiten.DrawImageOptions
 		// The default filter is nearest, so pixels stay sharp, between

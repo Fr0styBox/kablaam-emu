@@ -35,6 +35,7 @@ type Shot struct {
 	Game        *Game
 	Frame       uint64        // the Frame to capture at the start of; 1 or more
 	Debugger    bool          // whether to open the Debugger's trays for the capture
+	Slide       int           // how many ticks into their slide to stop the trays, from 1 to MaxSlide; 0 lets them open, as Tabs and Browse need
 	Grid        debugger.Grid // the grid over the picture; it shows only with Debugger
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
@@ -77,14 +78,18 @@ type Shot struct {
 	screen  *image.RGBA // the screen Draw read once ready; nil before
 }
 
+// MaxSlide is the last tick of the trays' slide before they are open.
+const MaxSlide = slideTicks - 1
+
 // Shot is handed to ebiten.RunGame, so it must stay an ebiten.Game.
 var _ ebiten.Game = (*Shot)(nil)
 
 // Update runs the Game's tick. The first tick turns the grid to Grid, opens
-// the trays if Debugger is set, sets the Breakpoints, and sets run control
-// running to Frame, where it pauses. It also asks the Game for Tabs presses
-// of Tab, which it makes one a tick once the trays are open or the strip
-// shows. Once Draw has read the screen, Update crops and scales it, writes it
+// the trays if Debugger is set and Slide isn't, sets the Breakpoints, and sets
+// run control running to Frame, where it pauses. With Slide the trays start
+// out only then, so that they stop at the same place and Frame each time. It
+// also asks the Game for Tabs presses of Tab, which it makes one a tick once
+// the trays are open or the strip shows. Once Draw has read the screen, Update crops and scales it, writes it
 // to Out as a PNG and returns ebiten.Termination, which closes the window; or
 // the error of a Crop that runs off the screen, or of the write.
 //
@@ -123,7 +128,7 @@ func (s *Shot) Update() error {
 		if s.AudioTab {
 			s.Game.debugger.OpenAudio()
 		}
-		if s.Debugger {
+		if s.Debugger && s.Slide == 0 {
 			s.Game.ToggleDebugger()
 		}
 		run := &s.Game.debugger.Run
@@ -132,6 +137,14 @@ func (s *Shot) Update() error {
 		}
 		if c := s.Game.Console; c != nil {
 			run.RunToFrame(c, s.Frame)
+		}
+	}
+	if s.Slide > 0 && !s.running() {
+		switch {
+		case s.Game.drawer.tick == s.Slide:
+			return nil // held there until Draw has read the screen
+		case !s.Game.drawer.open:
+			s.Game.ToggleDebugger()
 		}
 	}
 	s.stepBrowse()
@@ -200,10 +213,18 @@ func (s *Shot) ready() bool {
 
 // gameReady reports whether the Game has got to what the Shot captures:
 // emulation has stopped running, paused at Frame or unable to run, the trays
-// are at rest, and Tab has been pressed Tabs times.
+// are at rest or as far as Slide, and Tab has been pressed Tabs times.
 func (s *Shot) gameReady() bool {
-	running := s.Game.Console != nil && s.Game.debugger.Run.State() == debugger.Running
-	return s.started && !running && s.Game.traysAtRest() && s.Game.tabs == 0
+	trays := s.Game.traysAtRest()
+	if s.Slide > 0 {
+		trays = s.Game.drawer.tick == s.Slide
+	}
+	return s.started && !s.running() && trays && s.Game.tabs == 0
+}
+
+// running reports whether emulation still has some way to go to Frame.
+func (s *Shot) running() bool {
+	return s.Game.Console != nil && s.Game.debugger.Run.State() == debugger.Running
 }
 
 // Draw draws the Game, as the window shows it, and once the Shot is ready,

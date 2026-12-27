@@ -42,7 +42,8 @@ The shared frame (every System):
 | Name | Hex | Role |
 |---|---|---|
 | bezel | `#2F3B45` | Tray surface, the instrument's body |
-| well | `#171E23` | Recessed areas: the picture's surround, value fields, memory views. The scope's screen glass |
+| well | `#171E23` | Recessed areas: value fields, memory views, the raster ruler, the screen with no picture on it. The scope's screen glass |
+| mainframe | `#222A31` | What the trays are mounted in, before its texture darkens it. It fills the spare space round the picture |
 | rule | `#4C5B67` | The picture's outline, a trace's graticule |
 | silk | `#D3DADF` | Text and labels, like a front panel's silkscreen |
 | dim | `#A1AEB6` | Secondary text: field names, units, explanations, disabled controls |
@@ -92,7 +93,17 @@ Rules for channel colours:
 - **The unit is 8 px**, the NES tile. Tray widths, gaps and panel heights are multiples of it. Padding inside a panel is 8; the gap between panels is 16 with an engraved groove in the middle.
 - **Side trays are 400 px wide** (50 units), the left one's last 24 px left free for the raster ruler: about 38 value characters, enough for a disassembly line with its bytes.
 - **The bottom tray is 274 px tall**: a 32 px control row, then 240 px of content (the four nametables at half size), then 2 px of padding. There is no separate row for the tabs: they sit at the right end of the control row, before the tray's place control.
-- **The picture takes what's left**: the largest whole-number scale that fits the space between the trays, centred in it, sitting in a well. Spare space is well, never stretched picture.
+- **The picture takes what's left**: the largest whole-number scale that fits the space between the trays, centred in it, behind a bezel. Spare space is mainframe, never stretched picture.
+- **The bezel** goes round the picture and the raster ruler, and makes them the scope's own screen. The ruler's vblank band has a slot of its own under the bezel's lower left corner. The picture keeps its outline (4.9).
+- **The mainframe's fittings** (handles, vents and screws) stand between the bezel and the side trays. The bezel and the fittings use only what the picture leaves spare, and go as that shrinks:
+
+| Window | Bezel | Handles, vents, screws |
+|---|---|---|
+| 1920x1080 | 28 px | yes |
+| 1920x1009 | 7 px | yes |
+| 1920x780 | 7 px | left side; screws only on the right |
+| 1568x994 and smaller | none | none |
+
 - **Alignment**: labels left-aligned; values in fixed mono columns, left-aligned, except counters (right). The picture is centred in its space. Dialog text is left-aligned, never centred, except the one-line prompt on the idle TV.
 - **The explain line**: each tray ends in one fixed line that answers "what is this?" for whatever the mouse is over (`PPUCTRL $2000: PPU control. Bit 7 turns on the NMI at the start of vblank.`). Right-click pins the explanation, marked with a pin, so it stays while the mouse moves off to act on it; right-click elsewhere or Esc unpins. This is the "plain explanation one step away" from ADR 0008: someone can poke around and ask what anything is, with no popups covering the panel, for one line per tray.
 - **The bottom tray's place is the user's choice**: *between* the side trays (the default: side trays full height, more disassembly lines) or *full width* under all three (the side trays end above it). A control at the right end of the control row switches it, and the trays ease to their new places. The space left for the picture is the same either way. The choice lasts for the run (persistent settings are out of scope).
@@ -101,7 +112,7 @@ The numbers at 1920x1080:
 
 | Window | Space for the picture | NES picture |
 |---|---|---|
-| Fullscreen 1920x1080 | 1120 x 806 | 3x (768 x 720), 86 px of well spare |
+| Fullscreen 1920x1080 | 1120 x 806 | 3x (768 x 720), 86 px spare |
 | Maximised window, about 1920 x 1009 inside | 1120 x 735 | 3x, 15 px spare |
 | Same, if Windows leaves less than 994 px | 1120 x <720 | 2x (512 x 480), the minimum |
 
@@ -112,7 +123,7 @@ The 3x case in a maximised window is tight by a few pixels (taskbar height varie
 - **Depth says what a thing is.** Raised is pressable, or a separate instrument, as each tray is. Sunken holds a value or an image. Flush can't be pressed. The exception is the Input tab's controller buttons: they picture a real controller's, so they are raised, though the mouse can't press them.
 - **One light**: warm from the upper left, with a cool fill from the right, as on the TV.
 - Panels are sections of a tray, divided by engraved grooves.
-- Texture goes on a tray's face, never behind a value in a well.
+- Texture goes on a tray's face and the mainframe, never behind a value in a well.
 - The bottom tray's lower edge runs off the window, because its views leave no room for one.
 - Decoration goes only in spare space, and never takes any from the picture or a tray.
 - A tray's shadow never falls on the picture or the raster ruler: it would change the picture's colours.
@@ -128,6 +139,7 @@ Every motion answers something the user did, except the channel-3 snow and the s
 |---|---|---|---|
 | Trays slide in or out | 300 ms | smoothstep (as now, #119) | 100 ms crossfade |
 | Picture eases to its new scale | 300 ms, with the trays | smoothstep; nearest-neighbour while moving | jumps |
+| The bezel follows the picture, and the fittings ride in with the side trays | 300 ms, with the trays | smoothstep. All solid: fading them in looked like ghosts passing through each other | with the trays |
 | Case opens (Console to Debugger, 4.7) | 400 ms total | staged | 100 ms crossfade |
 | Value changed after a step | flash in its channel colour, fades over 600 ms | ease-out | stays marked until the next step |
 | Console control strip shows / hides | 120 ms fade; hides 2.5 s after the mouse stops | linear | instant |
@@ -380,7 +392,7 @@ Pressing Debugger (F1) in the Console view, staged over 400 ms:
 
 ```
  0-150 ms     the effects ease to 0 and the TV art lifts away: it scales to 106% and fades out.
-              The room colour cross-fades to the bezel colour.
+              The room colour cross-fades to the mainframe.
  100-400 ms   the trays slide in (300 ms, smoothstep), and the picture eases from its place in
               the TV to its whole-number Debugger scale and place, nearest-neighbour while moving.
  400 ms       at rest: whole-number scale, sharp pixels, raster ruler fades in (100 ms).
@@ -442,7 +454,7 @@ Fullscreen 1920 x 1080. Side trays full height; the bottom tray sits between the
 Reading it:
 
 - **Spines** `▌`: the left tray is ch1 yellow (CPU), the right tray ch2 cyan (PPU). The bottom tray's tabs each carry their own channel spine: Video memory cyan, Audio magenta, Input green.
-- **Raster ruler** `┊` down the picture's left edge: 240 rows lined up with the picture, then a short vblank band below it (Scanlines 240-261) in the spare well. The beam marker `━━▶` is the current Scanline, in ch2 cyan. Ticks `·` mark Scanlines where something happened this Frame: a PPU register write (cyan), a sprite 0 hit (cyan, in a narrow lane of its own right of the writes), an IRQ from the cartridge (green), a breakpoint hit (ch1 yellow). NMI is labelled in the vblank band. The mouse over a tick explains it in the explain line: `Scanline 31: write to PPUSCROLL $2005 (split scroll)`. Every register write counts, `$2007` included, and several on one Scanline share a tick whose explanation names the registers and counts: `Scanline 245: 64 writes to PPUDATA $2007`.
+- **Raster ruler** `┊` down the picture's left edge: 240 rows lined up with the picture, then a short vblank band below it (Scanlines 240-261) in a slot of its own. The beam marker `━━▶` is the current Scanline, in ch2 cyan. Ticks `·` mark Scanlines where something happened this Frame: a PPU register write (cyan), a sprite 0 hit (cyan, in a narrow lane of its own right of the writes), an IRQ from the cartridge (green), a breakpoint hit (ch1 yellow). NMI is labelled in the vblank band. The mouse over a tick explains it in the explain line: `Scanline 31: write to PPUSCROLL $2005 (split scroll)`. Every register write counts, `$2007` included, and several on one Scanline share a tick whose explanation names the registers and counts: `Scanline 245: 64 writes to PPUDATA $2007`.
 - **Control row**: the run controls are the shared frame; step sizes are the System's. Holding a step, its button with the mouse or its key, repeats it: once on the press, again after 0.5 s, then 30 times a second, until release, the cursor leaving the button, a breakpoint or an error. Enter or Space on a focused step button steps once (#269). The state message sits in the middle (`Running`), in silk, with no colour: state is words, not a colour.
 - **Picture caption**: `256 x 240 at 3x`, and `[#]` cycles the grid overlay: off, tiles, pixels, tiles and pixels (#106). The pixel grid darkens the last screen pixel of each Dot; the tile grid marks the background's tile edges, which move with the scroll each Scanline was drawn with (#167), darkening light colours and lightening dark ones so it shows on any game colour. The caption names the grid that is on. Debugger view only, never the Console view.
 - **Disassembly**: `▶` is PC; `●` a breakpoint, in silk, since fault red is for errors only (click a line's gutter to toggle, as now). The wireframe leaves out the instruction bytes; at 384 px there is room for them (`AD 02 20`) between the address and the mnemonic.

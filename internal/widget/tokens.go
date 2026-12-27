@@ -21,7 +21,7 @@ func hex(v uint32) color.RGBA {
 // The shared frame's colours.
 var (
 	Bezel = hex(0x2F3B45) // tray surface, the instrument's body
-	Well  = hex(0x171E23) // recessed areas: value fields, the picture's surround
+	Well  = hex(0x171E23) // recessed areas: value fields, the raster ruler, an empty screen
 	Rule  = hex(0x4C5B67) // the picture's outline, a scope's graticule
 	Silk  = hex(0xD3DADF) // text and labels
 	Dim   = hex(0xA1AEB6) // secondary text: field names, captions, disabled controls

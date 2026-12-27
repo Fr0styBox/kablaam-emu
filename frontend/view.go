@@ -41,7 +41,7 @@ type view struct {
 	Screen  image.Point     // the screen's size, which Ebitengine shrinks to the window's if it is larger
 	Picture image.Rectangle // where the picture is; in the Debugger view, a whole-number scale once the trays are at rest
 	Trays   debugger.Trays  // the trays, partly off the screen while they slide
-	Ruler   image.Rectangle // the raster ruler's gutter, down the open picture's left edge
+	Ruler   image.Rectangle // the raster ruler's gutter, down the open picture's left edge and on to its last Scanline
 }
 
 // screenSize is the screen a window of size window is laid out on: the same
@@ -97,7 +97,7 @@ func divide(screen image.Point, out float64, display tv.Settings) view {
 			Bottom: image.Rect(open.Min.X, bottomTop, open.Min.X+bottomWidth, bottomTop+debugger.BottomTrayHeight),
 			Scale:  scale,
 		},
-		Ruler: image.Rect(open.Min.X-debugger.RulerWidth, open.Min.Y, open.Min.X, screen.Y),
+		Ruler: image.Rect(open.Min.X-debugger.RulerWidth, open.Min.Y, open.Min.X, min(open.Min.Y+debugger.RulerHeight(scale), screen.Y)),
 	}
 }
 

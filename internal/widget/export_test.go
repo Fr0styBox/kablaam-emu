@@ -27,7 +27,7 @@ func PartImage(name string) *image.NRGBA { return part{name: name}.decode() }
 // each is cut.
 func StretchedParts() map[string]int {
 	out := map[string]int{}
-	for _, p := range []part{partTray, partWell, partKeyUp, partKeyDown, partKeySelected, partKeyDisabled, partKeyHeld} {
+	for _, p := range []part{partTray, partWell, partKeyUp, partKeyDown, partKeySelected, partKeyDisabled, partKeyHeld, partBezel, partBezelThin, partHandle, partVent} {
 		out[p.name] = p.cut
 	}
 	return out
