@@ -12,9 +12,9 @@ import (
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
-// The prompt's text. Dropping a file does nothing until #285, so it doesn't say
-// to.
+// The prompt's text.
 const (
+	promptLead  = "Drop a ROM here, or"
 	promptLabel = "Choose a ROM..."
 	promptKey   = "Ctrl+O"
 )
@@ -26,19 +26,25 @@ const platePadding = 2 * widget.Unit
 // top-left corner.
 type promptLayout struct {
 	size   image.Point
+	lead   image.Point // the line above the button
 	button image.Rectangle
 	key    image.Point // the shortcut, after the button
 }
 
-// layoutPrompt lays the prompt out: the button, then its shortcut.
+// layoutPrompt lays the prompt out: a line of text, then under it the button and
+// its shortcut.
 func layoutPrompt() promptLayout {
 	line := int(widget.Label.LineHeight())
 	buttonWidth := widget.ButtonWidth(widget.NoIcon, promptLabel)
 	keyWidth := int(widget.Width(promptKey, widget.Label)) + 1
 
-	l := promptLayout{button: image.Rect(platePadding, platePadding, platePadding+buttonWidth, platePadding+line)}
+	leadWidth := int(widget.Width(promptLead, widget.Label)) + 1
+
+	l := promptLayout{lead: image.Pt(platePadding, platePadding)}
+	top := l.lead.Y + line + widget.Unit
+	l.button = image.Rect(platePadding, top, platePadding+buttonWidth, top+line)
 	l.key = image.Pt(l.button.Max.X+2*widget.Unit, l.button.Min.Y)
-	l.size = image.Pt(l.key.X+keyWidth+platePadding, l.button.Max.Y+platePadding)
+	l.size = image.Pt(max(l.key.X+keyWidth, l.lead.X+leadWidth)+platePadding, l.button.Max.Y+platePadding)
 	return l
 }
 
@@ -54,10 +60,15 @@ func (g *Game) updatePrompt(in widget.Input) {
 	if !in.Click || !g.promptShows() || !g.consoleShows() || g.stripMode != stripAuto {
 		return
 	}
-	onStrip := g.strip.fade > 0 && in.Cursor.In(g.strip.layout.onScreen(g.strip.layout.bar))
-	if in.Cursor.In(g.promptButton()) && !onStrip {
+	if in.Cursor.In(g.promptButton()) && !g.onStrip(in.Cursor) {
 		g.openBrowser()
 	}
+}
+
+// onStrip reports whether cursor is on the control strip, which is over
+// whatever else is there.
+func (g *Game) onStrip(cursor image.Point) bool {
+	return g.strip.fade > 0 && cursor.In(g.strip.layout.onScreen(g.strip.layout.bar))
 }
 
 // placeIn is where a plate of the given size goes over picture: in the middle,
@@ -78,13 +89,18 @@ func (g *Game) drawPrompt(screen *ebiten.Image, picture image.Rectangle) {
 		g.prompt = newPrompt()
 	}
 	size := layoutPrompt().size
-	at := placeIn(picture, size)
+	drawPlateImage(screen, g.prompt, size, placeIn(picture, size))
+}
+
+// drawPlateImage draws plate, an image of a plate of the given size with room
+// round it for its shadow, over at.
+func drawPlateImage(screen, plate *ebiten.Image, size image.Point, at image.Rectangle) {
 	var op ebiten.DrawImageOptions
 	op.GeoM.Translate(-widget.TrayShadow, -widget.TrayShadow)
 	op.GeoM.Scale(float64(at.Dx())/float64(size.X), float64(at.Dy())/float64(size.Y))
 	op.GeoM.Translate(float64(at.Min.X), float64(at.Min.Y))
 	op.Filter = ebiten.FilterLinear
-	screen.DrawImage(g.prompt, &op)
+	screen.DrawImage(plate, &op)
 }
 
 // newPrompt is the prompt drawn at its own size, with room round the plate for
@@ -95,6 +111,8 @@ func newPrompt() *ebiten.Image {
 	plate := image.Rectangle{Min: shadow, Max: shadow.Add(l.size)}
 	img := ebiten.NewImage(plate.Max.X+shadow.X, plate.Max.Y+shadow.Y)
 	widget.Tray(img, plate)
+	lead := l.lead.Add(shadow)
+	widget.Text(img, promptLead, widget.Label, float64(lead.X), float64(lead.Y), widget.Silk)
 	widget.Button(img, l.button.Add(shadow), widget.NoIcon, promptLabel, widget.ButtonNormal)
 	key := l.key.Add(shadow)
 	widget.Text(img, promptKey, widget.Label, float64(key.X), float64(key.Y), widget.Dim)

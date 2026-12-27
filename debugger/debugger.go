@@ -62,6 +62,10 @@ type Debugger struct {
 	// the names are dim.
 	ToggleMute func(AudioChannel)
 
+	// ChooseROM opens the ROM browser: what the button beside an error's Reset
+	// does. The Frontend fills it in; without it there is no button.
+	ChooseROM func()
+
 	cpu     cpuTray      // the CPU tray
 	ppu     ppuTray      // the PPU tray
 	bottom  bottomTray   // the control row, and the tabs under it
@@ -172,6 +176,7 @@ func (d *Debugger) Update(console *nes.Console, trays Trays, in widget.Input) {
 	d.ppu.update(console, &d.Run, trays.Right, in, d.bottom.videoRegions)
 	d.bottom.replay, d.bottom.actions = d.Replay, d.ReplayActions
 	d.bottom.muted, d.bottom.toggleMute = d.Muted, d.ToggleMute
+	d.bottom.chooseROM = d.ChooseROM
 	d.bottom.update(console, &d.Run, &d.Grid, trays.Bottom, trays.Scale)
 	order = d.focusOrder()
 	d.bottom.layout.field.focused = d.fieldFocused(order)

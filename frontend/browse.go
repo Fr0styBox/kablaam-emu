@@ -72,8 +72,8 @@ func (e *padEdges) next(pad nes.Buttons) nes.Buttons {
 }
 
 // openBrowser opens the ROM browser at ROMFolder, and holds the Console until it
-// shuts. While recording it does nothing, since a Replay can't reproduce a
-// change of ROM.
+// shuts. It gives up on a file just dropped. While recording it does nothing,
+// since a Replay can't reproduce a change of ROM.
 func (g *Game) openBrowser() {
 	if g.recorder != nil || g.browser.IsOpen() {
 		return
@@ -83,6 +83,7 @@ func (g *Game) openBrowser() {
 		folder = rombrowser.DriveList
 	}
 	g.stepHold.Stop()
+	g.stopDrop()
 	g.browser.Open(folder)
 }
 
@@ -110,7 +111,7 @@ func (g *Game) updateBrowser(in widget.Input) widget.Input {
 	}
 
 	// With the power off a gamepad has nothing to play, so it can start here.
-	if keys.Open || g.promptShows() && (keys.Choose || keys.PadStart) {
+	if keys.Open || g.idle() && (keys.Choose || keys.PadStart) {
 		g.openBrowser()
 	}
 	if g.browser.Showing() {

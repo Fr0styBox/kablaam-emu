@@ -100,8 +100,10 @@ func (g *Game) plugIn(name string, cart cartridge.Mapper, rom []byte) {
 
 // unplug takes the power off and the cartridge out, and forgets everything that
 // belonged to that ROM: its picture, Replay, and run control with its
-// breakpoints and any pause. The player's settings, mutes and open trays stay.
+// breakpoints and any pause. It gives up on a file dropped before now. The
+// player's settings, mutes and open trays stay.
 func (g *Game) unplug() {
+	g.stopDrop()
 	g.Console, g.cart, g.loadErr = nil, nil, nil
 	g.picture = nil
 	g.power = powerSequence{}
@@ -142,9 +144,15 @@ func (g *Game) signal() signal {
 }
 
 // promptShows reports whether the prompt to choose a ROM is over the TV: with
-// no ROM in, nothing else to say, and the ROM browser shut.
+// no ROM in, no plate to say what went wrong, and the ROM browser shut.
 func (g *Game) promptShows() bool {
-	return g.cart == nil && g.loadErr == nil && !g.drawer.showing() && !g.browser.IsOpen()
+	_, wrong := g.plate()
+	return g.idle() && !wrong
+}
+
+// idle reports whether the TV is there with nothing to play.
+func (g *Game) idle() bool {
+	return g.cart == nil && !g.drawer.showing() && !g.browser.IsOpen()
 }
 
 // Title is the window's title for the ROM file called name, or for none if it

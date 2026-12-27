@@ -1,10 +1,12 @@
 package frontend
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
 	"io"
+	"io/fs"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -60,7 +62,14 @@ type Shot struct {
 	BrowseFilter string
 	BrowseDown   int
 
+	// Drop is what to drop on the window once the Game has reached Frame, to
+	// show the plate that says why it wasn't loaded; nil for nothing. Update
+	// returns an error if it is a ROM that runs. It can't go with Browse, since
+	// a drop shuts the browser.
+	Drop fs.FS
+
 	started bool
+	landed  bool // Drop has been dropped
 	browse  shotBrowse
 	screen  *image.RGBA // the screen Draw read once ready; nil before
 }
@@ -96,6 +105,7 @@ func (s *Shot) Update() error {
 		s.Game.noPausedOSD = !s.Paused
 		s.Game.stripMode = stripOff
 		s.Game.browseKeys = func() browseKeys { return s.browse.keys } // never the real ones
+		s.Game.dropped = func() fs.FS { return nil }                   // never the real one
 		if s.Browse != "" {
 			s.Game.input = func() widget.Input { return s.browse.typed }
 		}
@@ -120,7 +130,17 @@ func (s *Shot) Update() error {
 		}
 	}
 	s.stepBrowse()
+	if s.Drop != nil && !s.landed && s.gameReady() {
+		s.landed = true
+		s.Game.dropped = func() fs.FS {
+			s.Game.dropped = func() fs.FS { return nil }
+			return s.Drop
+		}
+	}
 	err := s.Game.Update()
+	if s.dropped() && s.Game.refused == (refusal{}) {
+		return errors.New("the file dropped is a ROM that runs, and the screenshot is of one that doesn't")
+	}
 	// The ticks it takes to get here can vary, so the shimmer and the snow don't
 	// count them.
 	s.Game.shimmerTick = s.Frame
@@ -157,12 +177,15 @@ func (s *Shot) stepBrowse() {
 	}
 }
 
+// dropped reports whether Drop has been dropped, and read.
+func (s *Shot) dropped() bool { return s.landed && s.Game.dropping == nil }
+
 // ready reports whether the screen shows what the Shot captures: the Game is
-// ready, and the ROM browser, if it is asked for, is as it was asked for.
+// ready, and the ROM browser and the drop, if they are asked for, are done.
 func (s *Shot) ready() bool {
 	b := s.browse
 	browsed := b.filtered && b.downs == s.BrowseDown && s.Game.browser.AtRest()
-	return s.gameReady() && (s.Browse == "" || browsed)
+	return s.gameReady() && (s.Browse == "" || browsed) && (s.Drop == nil || s.dropped())
 }
 
 // gameReady reports whether the Game has got to what the Shot captures:

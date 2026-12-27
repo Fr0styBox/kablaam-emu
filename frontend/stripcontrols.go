@@ -46,7 +46,7 @@ func because(name, why string) widget.Explanation {
 // not yet laid out.
 func (g *Game) stripControls() []stripControl {
 	return []stripControl{
-		stripControl{label: "Choose a ROM", left: true}.able(g.recordingBlocks("Choose a ROM"), done(g.openBrowser)),
+		g.chooseControl(),
 		g.pauseControl(),
 		g.resetControl(),
 		g.powerOffControl(),
@@ -97,6 +97,11 @@ func (g *Game) recordingBlocks(name string) widget.Explanation {
 	why := because(name, "a Replay is recording, and can't reproduce it")
 	why.Second = debugger.StopRecordingKey.String() + " stops the recording."
 	return why
+}
+
+// chooseControl opens the ROM browser.
+func (g *Game) chooseControl() stripControl {
+	return stripControl{label: "Choose a ROM", left: true}.able(g.recordingBlocks("Choose a ROM"), done(g.openBrowser))
 }
 
 // pauseControl pauses, and while paused, resumes. It says Resume when the TV
