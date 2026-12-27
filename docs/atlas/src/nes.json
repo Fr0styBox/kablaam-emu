@@ -114,6 +114,11 @@
           "href": "heartbeat.html",
           "label": "One heartbeat, step by step",
           "diagram_type": "sequence"
+        },
+        {
+          "href": "smb-frame.html",
+          "label": "One Frame of Super Mario Bros., step by step",
+          "diagram_type": "sequence"
         }
       ],
       "pos": [
@@ -416,6 +421,26 @@
       ],
       "size": [
         160,
+        70
+      ]
+    },
+    {
+      "id": "history",
+      "type": "external",
+      "label": "How it was built",
+      "sublabel": "537 commits, animated",
+      "drilldowns": [
+        {
+          "href": "growth.html",
+          "label": "Watch the emulator grow, commit by commit"
+        }
+      ],
+      "pos": [
+        930,
+        60
+      ],
+      "size": [
+        190,
         70
       ]
     }
