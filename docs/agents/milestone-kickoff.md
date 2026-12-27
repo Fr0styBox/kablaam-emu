@@ -21,6 +21,10 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 - **Unit of work**: labelled `ready-for-human`, with the scope only. The Test list is proposed when the author picks the Unit (`CLAUDE.md`, *Test-first loop*), so it can reuse names that earlier Units approved.
 - **Tooling**: labelled `ready-for-agent`, with what it builds and which Gate or Unit needs it.
 - **Gate issue**: a task list with one checkbox per Gate on the milestone's `milestones.md` line, including a "unit tests" Gate. The agent ticks a Gate only after it has seen it pass. The Gate issue closes last (see **Closing a Gate**), and the GitHub Milestone closes with it.
+- **Flowchart**: the Gate issue's **Recommended order** section opens with a Mermaid `flowchart TD` of the milestone's issues, above the ordered checklist. Example: [#280](https://github.com/seanscott00/kablaam-emu/issues/280).
+  - One box per issue (`283["#283 Control strip"]`), and one arrow per `blocked_by` edge, blocker to blocked. Leave out an arrow that a longer path already implies.
+  - Colour closed issues green (`:::done`) and open issues with no open blocker amber (`:::ready`). Blocked issues keep the default colour. One line under the chart says so.
+  - GitHub ticks the checklist when an issue closes, but never recolours the chart. A session that starts one of the milestone's issues first updates the colours to match the tracker. When edges or issues change, update the chart in the same pass. The tracker's edges are the source of truth.
 
 ## On the tracker
 
