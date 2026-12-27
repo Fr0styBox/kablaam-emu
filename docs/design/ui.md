@@ -197,12 +197,12 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 │            │                                          ( ) ( )   ▭▭▭▭▭▭▭▭▭     │            │
 │            ╰──────────────────────────────────────────────────────────────────╯            │
 │                                                                                            │
-│  [ Choose a ROM ]   [ Pause ] [ Reset ] [ Power off ]          [ Display ] [ Debugger F1 ] │
+│  [Choose a ROM]  [Pause F5] [Reset] [Power off]     [Volume] [Display] [Debugger F1]       │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass. Until the ROM browser (#284) and drag-and-drop (#285) are built, its button is dim and it says to run `kablaam game.nes` instead.
-- Pause, Reset and Power off are disabled (dim) with no ROM. Every action is a button; the shortcut is printed beside it where there is one.
+- Pause, Reset and Power off are disabled (dim) with no ROM (4.5 has the strip). Every action is a button; the shortcut is printed beside it where there is one.
 - The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`frontend/tv/model/build_tv.py`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. `frontend/tv/model/README.md` records how it was made and its licence, CC BY 4.0.
 - **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
 - **Launching with a ROM** (`kablaam game.nes`) skips the idle TV and goes straight to the power-on (4.4).
@@ -275,6 +275,14 @@ With effects at 0 or reduced motion on, the cut and the timing are the same: the
 
 The picture fills the TV's screen at whatever scale fits (the shader smooths non-whole scales here; whole-number scale is a Debugger rule). The control strip shows when the mouse moves and fades after 2.5 s. Nothing else is on the screen.
 
+**The control strip** is a 40 px bezel bar across the window's bottom edge, over the TV, so the picture never moves for it. In a window too narrow for its buttons it shrinks to fit.
+
+- It stays while the mouse rests on it, or keyboard focus is on it. The mouse pointer hides with the strip, and moving the mouse brings both back.
+- Tab shows it and moves focus through it, dim buttons included; Enter or Space presses, and Esc lets go. A click shows a hidden strip but presses nothing.
+- Pointing at a dim button, or focusing it, says why on a plate just above it: no ROM loaded, a Replay recording, and so on. The plate also says why Power off failed.
+- Pause says Resume while paused. Reset runs on, as a NES's does, even from a pause or an error; the Debugger's Reset pauses.
+- Choose a ROM (#284), Volume (#287) and Display (#286) are dim until they are built.
+
 The strip also holds a volume control. Changing the volume, from the strip or the keyboard, shows it in the TV's OSD for a moment, in the channel number's place and style (4.2). Alt+Enter goes fullscreen and back: F11 steps a Scanline in the Debugger.
 
 ```
@@ -290,7 +298,7 @@ The strip also holds a volume control. Changing the volume, from the strip or th
 │            │                                          ( ) ( )   ▭▭▭▭▭▭▭▭▭     │            │
 │            ╰──────────────────────────────────────────────────────────────────╯            │
 │                                                                                            │
-│  [ Choose a ROM ]   [ Pause P ] [ Reset ] [ Power off ]        [ Display ] [ Debugger F1 ] │
+│  [Choose a ROM]  [Pause F5] [Reset] [Power off]     [Volume] [Display] [Debugger F1]       │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

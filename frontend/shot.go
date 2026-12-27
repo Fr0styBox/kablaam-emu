@@ -21,7 +21,7 @@ import (
 // Frame. It leaves out PAUSED, which would otherwise be in every capture, since
 // a Shot pauses to take it, unless Paused asks for it. The Game still takes
 // input while the Shot runs, so a key pressed in its window, or the mouse over
-// its panels, can change the picture.
+// the Debugger's panels, can change the picture; the control strip takes none.
 //
 // A Game with no ROM is captured at once, on the idle TV with Frame's snow.
 //
@@ -36,7 +36,8 @@ type Shot struct {
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
 	AudioTab    bool          // the same for the Audio tab, in place of the Input tab
 	Paused      bool          // whether to show PAUSED on the TV; it shows only without Debugger
-	Tabs        int           // how many times to press Tab, once the trays are open, to show the focus outline
+	Strip       bool          // whether to show the control strip, which is left out otherwise; it shows only without Debugger
+	Tabs        int           // how many times to press Tab, once the trays are open or in the strip, to show the focus outline
 	// Size is the window the Game is laid out for, whatever size the real one
 	// is, so the PNG doesn't depend on the screen. The zero Point is
 	// 1568x994, which the real window opens at where there is room. A Size too
@@ -60,10 +61,10 @@ var _ ebiten.Game = (*Shot)(nil)
 // Update runs the Game's tick. The first tick turns the grid to Grid, opens
 // the trays if Debugger is set, sets the Breakpoints, and sets run control
 // running to Frame, where it pauses. It also asks the Game for Tabs presses
-// of Tab, which it makes one a tick once the trays are open. Once Draw has
-// read the screen, Update crops and scales it, writes it to Out as a PNG
-// and returns ebiten.Termination, which closes the window; or the error of
-// a Crop that runs off the screen, or of the write.
+// of Tab, which it makes one a tick once the trays are open or the strip
+// shows. Once Draw has read the screen, Update crops and scales it, writes it
+// to Out as a PNG and returns ebiten.Termination, which closes the window; or
+// the error of a Crop that runs off the screen, or of the write.
 //
 // Writing happens here rather than in Draw because Draw can't return an
 // error.
@@ -83,6 +84,10 @@ func (s *Shot) Update() error {
 		s.Game.debugger.Grid = s.Grid
 		s.Game.tabs = s.Tabs
 		s.Game.noPausedOSD = !s.Paused
+		s.Game.stripMode = stripOff
+		if s.Strip {
+			s.Game.stripMode = stripHeld
+		}
 		if s.InputTab {
 			s.Game.debugger.OpenInput()
 		}

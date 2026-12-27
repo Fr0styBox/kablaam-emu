@@ -87,6 +87,7 @@ type window interface {
 	SetTitle(title string)
 	IsFullscreen() bool
 	SetFullscreen(fullscreen bool)
+	SetPointerHidden(hide bool)
 }
 
 // ebitenWindow is the real window, through Ebitengine.
@@ -95,6 +96,15 @@ type ebitenWindow struct{}
 func (ebitenWindow) SetTitle(title string)         { ebiten.SetWindowTitle(title) }
 func (ebitenWindow) IsFullscreen() bool            { return ebiten.IsFullscreen() }
 func (ebitenWindow) SetFullscreen(fullscreen bool) { ebiten.SetFullscreen(fullscreen) }
+
+// SetPointerHidden hides the mouse pointer while it is over the window, or shows it.
+func (ebitenWindow) SetPointerHidden(hide bool) {
+	mode := ebiten.CursorModeVisible
+	if hide {
+		mode = ebiten.CursorModeHidden
+	}
+	ebiten.SetCursorMode(mode)
+}
 
 // ToggleDebugger opens the Debugger's trays if they are shut or shutting,
 // and shuts them if they are open or opening. ToggleKey calls it. While

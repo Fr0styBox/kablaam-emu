@@ -89,7 +89,11 @@ func TestParseArgs(t *testing.T) {
 		{"audio with input, two tabs at once", []string{"-shot", "out.png", "-debugger", "-audio", "-input", "game.nes"}, options{}, true},
 		{"audio without shot", []string{"-audio", "game.nes"}, options{}, true},
 		{"input without debugger, whose bottom tray it opens a tab of", []string{"-shot", "out.png", "-input", "game.nes"}, options{}, true},
-		{"tab without debugger, whose controls it focuses", []string{"-shot", "out.png", "-tab", "2", "game.nes"}, options{}, true},
+		{"tab without debugger or strip, whose controls it focuses", []string{"-shot", "out.png", "-tab", "2", "game.nes"}, options{}, true},
+		{"strip shows the control strip, with Tab in it", []string{"-shot", "out.png", "-strip", "-tab", "2"},
+			options{shot: "out.png", frames: 60, scale: 1, strip: true, tabs: 2}, false},
+		{"strip without shot", []string{"-strip", "game.nes"}, options{}, true},
+		{"strip with debugger, whose view has none", []string{"-shot", "out.png", "-debugger", "-strip", "game.nes"}, options{}, true},
 		{"display sets how the Console view looks", []string{"-shot", "out.png", "-display", "heavy,curve=20,frame=none", "game.nes"},
 			options{rom: "game.nes", shot: "out.png", frames: 60, scale: 1, display: tv.Settings{
 				Effects: 100, Curve: 20, Scanlines: 85, Glow: 90, Shimmer: 70, Phosphor: 60, Glass: 90,
