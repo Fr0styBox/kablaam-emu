@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "diagram_type": "waterfall",
+  "meta": {
+    "title": "One Frame of Super Mario Bros. on the clock",
+    "subtitle": "Frame 1375 of the recorded route, logged in kablaam-emu. Times are CPU cycles turned into milliseconds.",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "output": "docs/atlas/smb-frame-clock.html",
+    "evidence": "measured",
+    "unit": "ms"
+  },
+  "spans": [
+    {
+      "id": "frame",
+      "name": "Frame 1375, NMI to NMI",
+      "start": 0.0,
+      "end": 16.64,
+      "service": "PPU",
+      "detail": "29,781 CPU cycles, in 9,578 steps of the emulator.",
+      "sources": [
+        {
+          "path": "testdata/replays/SuperMarioBros.replay",
+          "line": 53,
+          "end_line": 53
+        }
+      ]
+    },
+    {
+      "id": "vb",
+      "name": "Vblank and pre-render",
+      "start": 0.0,
+      "end": 1.333,
+      "service": "PPU",
+      "detail": "Nothing is drawn. The TV's beam is on its way back to the top, and the game may change picture memory freely.",
+      "parent": "frame",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 128,
+          "end_line": 136
+        }
+      ]
+    },
+    {
+      "id": "bar",
+      "name": "Status bar at scroll 0",
+      "start": 1.333,
+      "end": 3.365,
+      "service": "PPU",
+      "detail": "Scanlines 0-31. The score, coins, world and time never move.",
+      "parent": "frame",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 138,
+          "end_line": 148
+        }
+      ]
+    },
+    {
+      "id": "lvl",
+      "name": "Level at scroll 173",
+      "start": 3.365,
+      "end": 16.575,
+      "service": "PPU",
+      "detail": "Scanlines 32-239, drawn from the scroll position written on Scanline 31.",
+      "parent": "frame"
+    },
+    {
+      "id": "nmi",
+      "name": "The game's NMI handler",
+      "start": 0.0,
+      "end": 9.558,
+      "service": "Game",
+      "detail": "The entire game runs in here, once per Frame.",
+      "parent": "frame"
+    },
+    {
+      "id": "dma",
+      "name": "Copy 64 sprites",
+      "start": 0.046,
+      "end": 0.336,
+      "service": "Picture",
+      "detail": "One write to $4014 copies 256 bytes and holds the CPU still for most of the 518 cycles.",
+      "parent": "nmi",
+      "sources": [
+        {
+          "path": "nes/console.go",
+          "line": 200,
+          "end_line": 208
+        }
+      ]
+    },
+    {
+      "id": "col",
+      "name": "Draw one new level column",
+      "start": 0.346,
+      "end": 0.716,
+      "service": "Picture",
+      "detail": "26 tiles go into the off-screen part of the background, then the picture is switched back on.",
+      "parent": "nmi"
+    },
+    {
+      "id": "snd",
+      "name": "Sound",
+      "start": 0.716,
+      "end": 0.941,
+      "service": "Sound and input",
+      "detail": "Works out this Frame's notes and writes them to the APU. It does not know about the jump yet.",
+      "parent": "nmi"
+    },
+    {
+      "id": "pad",
+      "name": "Read both controllers",
+      "start": 0.944,
+      "end": 1.244,
+      "service": "Sound and input",
+      "detail": "Each button is a separate read, so two pads take over 500 cycles. The A press is found here.",
+      "parent": "nmi"
+    },
+    {
+      "id": "score",
+      "name": "Pause check and score",
+      "start": 1.247,
+      "end": 1.461,
+      "service": "Game",
+      "detail": "Is Start pressed? Then the score digits.",
+      "parent": "nmi"
+    },
+    {
+      "id": "spr",
+      "name": "Hide and shuffle sprites",
+      "start": 1.718,
+      "end": 2.629,
+      "service": "Picture",
+      "detail": "Moves every sprite off screen, then changes their order, so crowded lines flicker instead of always losing the same sprite.",
+      "parent": "nmi"
+    },
+    {
+      "id": "wait",
+      "name": "Wait for sprite 0",
+      "start": 2.629,
+      "end": 3.254,
+      "service": "Waiting",
+      "detail": "Asks the PPU about 125 times whether it has touched sprite 0. It says yes on Scanline 30.",
+      "parent": "nmi"
+    },
+    {
+      "id": "split",
+      "name": "Set the level's scroll",
+      "start": 3.254,
+      "end": 3.336,
+      "service": "Picture",
+      "detail": "Writes 173 to the scroll register. This is what keeps the status bar still while the level moves.",
+      "parent": "nmi"
+    },
+    {
+      "id": "mario",
+      "name": "Move Mario",
+      "start": 3.405,
+      "end": 5.181,
+      "service": "Game",
+      "detail": "A is down and Mario is on the ground, so the jump starts: 5 pixels up, and the jump sound is queued.",
+      "parent": "nmi"
+    },
+    {
+      "id": "foe",
+      "name": "Enemies",
+      "start": 5.208,
+      "end": 7.314,
+      "service": "Game",
+      "detail": "Six slots. The busy one takes 2,678 cycles; the five others take about 200 each.",
+      "parent": "nmi"
+    },
+    {
+      "id": "drawm",
+      "name": "Put Mario in the sprite list",
+      "start": 7.32,
+      "end": 8.033,
+      "service": "Game",
+      "detail": "Picks his jumping pose. The PPU only gets this list at the next NMI.",
+      "parent": "nmi"
+    },
+    {
+      "id": "misc",
+      "name": "Coins, blocks, timer, colours",
+      "start": 8.036,
+      "end": 8.319,
+      "service": "Game",
+      "detail": "Short checks, most with nothing to do in this Frame.",
+      "parent": "nmi"
+    },
+    {
+      "id": "next",
+      "name": "Prepare the next column",
+      "start": 8.357,
+      "end": 9.54,
+      "service": "Game",
+      "detail": "Works on the level data further right, ready to be drawn in a coming vblank.",
+      "parent": "nmi"
+    },
+    {
+      "id": "idle",
+      "name": "Nothing left to do",
+      "start": 9.558,
+      "end": 16.64,
+      "service": "Waiting",
+      "detail": "One instruction that jumps to itself, for 12,675 cycles: 43% of the Frame.",
+      "parent": "frame"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Why games slow down",
+      "items": [
+        "This Frame finishes with 43% to spare",
+        "The one busy enemy slot costs 2,678 cycles. If the work ran past the next NMI, the game would miss a Frame and slow down"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "An expensive question",
+      "items": [
+        "The game spends about 1,100 cycles asking about sprite 0, because it has no other way to know where the beam is",
+        "Some later cartridges carry a chip that interrupts the CPU at a chosen Scanline instead"
+      ]
+    }
+  ]
+}

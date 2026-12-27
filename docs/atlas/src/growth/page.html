@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How kablaam-emu was built</title>
+<!-- Built by docs/atlas/src/growth. Edit page.html and growth.json there, not this file.
+     Fonts: Atkinson Hyperlegible Next and Departure Mono, both SIL Open Font License 1.1.
+     Their licences are in internal/widget/fonts. -->
+<style>
+@font-face { font-family: "Atkinson"; font-weight: 200 800; src: url(data:font/ttf;base64,/*FONT-TEXT*/) }
+@font-face { font-family: "Departure"; src: url(data:font/otf;base64,/*FONT-OSD*/) }
+:root {
+  --bezel: #34414c; --well: #1b2329; --rule: #4c5b67; --silk: #d3dadf; --dim: #a1aeb6; --osd: #33ff66;
+}
+* { box-sizing: border-box }
+html, body { margin: 0; min-height: 100% }
+body {
+  background: var(--well); color: var(--silk); font: 16px/24px Atkinson, sans-serif;
+  display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 336px;
+  grid-template-areas: "head head" "stage panel" "time time";
+  gap: 8px 24px; padding: 16px 24px; height: 100vh; min-height: 640px;
+}
+a { color: inherit }
+:focus-visible { outline: 2px solid var(--silk); outline-offset: 2px }
+header { grid-area: head; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px }
+h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 }
+header a { color: var(--dim) }
+header a:hover { color: var(--silk) }
+
+#stage { grid-area: stage; min-height: 0; display: flex; flex-direction: column }
+#stage svg { flex: 1; min-height: 0; width: 100% }
+#part { color: var(--dim); min-height: 24px; margin: 0 }
+#part b { color: var(--silk); font-weight: 600 }
+svg text { font-family: Atkinson, sans-serif }
+.plate-name { fill: var(--dim); font-size: 15px }
+.zone-name { fill: var(--silk); font-size: 12px }
+.label { fill: #0f1519; font-size: 13px; font-weight: 600; pointer-events: none }
+.ghost { fill: none; stroke: var(--rule); stroke-dasharray: 3 4 }
+.trace { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0 }
+.trace.on { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset .9s ease-out }
+.lift { stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0 }
+.lift.on { opacity: .9; transition: opacity .6s }
+.part { outline: none }
+.part:hover .edge, .part:focus-visible .edge { stroke: #fff; stroke-width: 2 }
+a.part { cursor: pointer }
+
+#panel { grid-area: panel; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 2px }
+#tv {
+  font-family: Departure, monospace; color: var(--osd); background: #0c1114; border: 8px solid var(--bezel); border-radius: 3px;
+  padding: 16px; flex: none; text-shadow: 2px 2px 0 #000;
+}
+#date { font-size: 44px; line-height: 48px }
+#count { font-size: 11px; line-height: 16px; white-space: pre }
+#moment { min-height: 216px; flex: none }
+h2 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 8px; text-wrap: balance }
+#moment p { margin: 0 0 8px }
+blockquote { margin: 0; padding-left: 16px; border-left: 2px solid var(--rule); color: var(--dim); font-style: normal }
+#commit { border-top: 1px solid var(--rule); padding-top: 12px; font-size: 15px; min-height: 176px }
+#commit p { margin: 0 }
+#subject { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+#hash { color: var(--dim) }
+#hash:hover { color: var(--silk) }
+#touched { list-style: none; margin: 8px 0 0; padding: 0; color: var(--dim) }
+#touched li { display: flex; justify-content: space-between }
+#touched span { font-variant-numeric: tabular-nums }
+#totals { color: var(--dim); font-size: 15px; margin: auto 0 0; font-variant-numeric: tabular-nums }
+
+#time { grid-area: time; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 24px; align-items: start }
+#keys { display: flex; gap: 8px; align-items: center; height: 56px }
+button, select {
+  font: inherit; font-size: 15px; color: var(--silk); background: var(--bezel); border: 1px solid var(--rule); border-radius: 3px;
+  height: 40px; padding: 0 12px; cursor: pointer; white-space: nowrap; flex: none;
+}
+button:hover:not(:disabled), select:hover { border-color: var(--silk) }
+button:disabled { color: #7d8b95; cursor: default }
+#play { min-width: 128px; font-weight: 600 }
+#track { position: relative; height: 56px }
+#track canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+#track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+#track:has(input:focus-visible) { outline: 2px solid var(--silk); outline-offset: 2px }
+#miles { grid-column: 2; display: flex }
+#miles button {
+  flex: 1 1 0; min-width: 0; height: 48px; background: none; border: 0; border-left: 1px solid var(--rule); border-radius: 0;
+  padding: 0 4px; font-size: 13px; line-height: 16px; color: var(--dim); text-align: left; vertical-align: top; overflow: hidden; white-space: normal;
+}
+#miles button:hover, #miles button[aria-current] { color: var(--silk) }
+#miles button[aria-current] { font-weight: 600 }
+
+@media (max-width: 900px) {
+  body { display: block; height: auto; padding: 16px }
+  body > * + * { margin-top: 16px }
+  #stage { overflow-x: auto }
+  #stage svg { flex: none; width: 860px }
+  #part { position: sticky; left: 0; max-width: calc(100vw - 32px); min-height: 72px }
+  #moment { min-height: 0 }
+  #time { position: sticky; bottom: 0; background: var(--well); display: block; padding: 8px 0 }
+  #keys { overflow-x: auto }
+  #miles { display: none }
+}
+@media (prefers-reduced-motion: reduce) { .trace.on, .lift.on { transition: none } }
+</style>
+</head>
+<body>
+<header>
+  <h1>How kablaam-emu was built</h1>
+  <a href="nes.html">Back to the atlas</a>
+</header>
+<main id="stage">
+  <svg id="drawing" viewBox="0 0 1024 800" role="group" aria-label="Exploded drawing of the emulator: three plates with a block for each part"></svg>
+  <p id="part"></p>
+</main>
+<aside id="panel">
+  <div id="tv"><div id="date"></div><div id="count"></div></div>
+  <section id="moment" aria-live="polite"><h2></h2><p></p><blockquote hidden></blockquote></section>
+  <section id="commit"><p id="subject"></p><a id="hash"></a><ul id="touched"></ul></section>
+  <p id="totals"></p>
+</aside>
+<footer id="time">
+  <div id="keys">
+    <button id="play"></button>
+    <button id="prev">Previous moment</button>
+    <button id="next">Next moment</button>
+    <select id="speed" aria-label="Speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select>
+  </div>
+  <div id="track"><canvas></canvas><input type="range" min="0" step="1" aria-label="Commit"></div>
+  <div id="miles"></div>
+</footer>
+<script>
+const L = /*LAYOUT*/;
+const COMMITS = /*COMMITS*/;
+
+const $ = s => document.querySelector(s);
+const NS = 'http://www.w3.org/2000/svg';
+const el = (name, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.append(e);
+  return e;
+};
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const last = COMMITS.length - 1;
+const at = new Map(COMMITS.map((c, i) => [c[0], i]));
+
+// lines[i][b] is how many lines block b has after commit i.
+const lines = [], isTest = L.blocks.map(b => b.files.every(f => f.startsWith('test:')) || b.id === 'roms' || b.id === 'tapu');
+const born = L.blocks.map(() => -1);
+{
+  let now = L.blocks.map(() => 0);
+  COMMITS.forEach((c, i) => {
+    now = now.slice();
+    for (const [b, added, deleted] of c[3]) {
+      now[b] = Math.max(0, now[b] + added - deleted);
+      if (born[b] < 0) born[b] = i;
+    }
+    lines.push(now);
+  });
+}
+const moments = L.moments.map(m => ({...m, i: at.get(m.commit)})).sort((a, b) => a.i - b.i);
+moments.push({...L.ending, i: last});
+
+/* The drawing. x runs right, depth runs away from the reader, up and to the right. */
+const U = 46, DX = 18, DY = 24, DEEP = 7.4, WIDE = 18.8, THICK = 20, BLOCK = .9;
+const FRONT = [214, 468, 766]; // each plate's front edge, top to bottom
+const LEFT = 12;
+const NAMES = [['Frontend and', 'Debugger'], ['The console', 'itself'], ['Tests and', 'plans']];
+const ZONES = [[1, 'cart', .4, 'Cartridge and controllers'], [1, 'cpu', 4, 'CPU'], [1, 'ppu', 7.9, 'PPU, the picture chip'], [1, 'apu', 13.3, 'APU, the sound chip']];
+const CHIP = {cpu: [232, 197, 71], ppu: [79, 195, 217], apu: [212, 107, 179], cart: [124, 196, 106]};
+const PLAIN = [161, 174, 182];
+const rgb = (c, k = 1) => `rgb(${c.map(v => Math.round(v * k))})`;
+const depth = row => 1.45 + (2 - row) * 2.4; // the middle of a row
+const pt = (plate, x, d, up = 0) => [LEFT + x * U + d * DX, FRONT[plate] - d * DY - up];
+const path = pts => 'M' + pts.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+const heightOf = n => n > 0 ? 20 + .8 * Math.sqrt(n) : 0;
+
+const svg = $('#drawing');
+const parts = [], wires = [];
+for (const plate of [2, 1, 0]) {
+  const g = el('g', {}, svg);
+  const c = [[0, 0], [WIDE, 0], [WIDE, DEEP], [0, DEEP]].map(([x, d]) => pt(plate, x, d));
+  const [a, b, r] = c, down = p => [p[0], p[1] + THICK];
+  el('path', {d: path(c) + 'Z', fill: '#2a353e', stroke: '#4c5b67'}, g);
+  el('path', {d: path([a, b, down(b), down(a)]) + 'Z', fill: '#34414c', stroke: '#4c5b67'}, g);
+  el('path', {d: path([b, r, down(r), down(b)]) + 'Z', fill: '#222c34', stroke: '#4c5b67'}, g);
+  NAMES[plate].forEach((t, i) => { el('text', {class: 'plate-name', x: LEFT, y: FRONT[plate] - DEEP * DY + 14 + i * 20}, g).textContent = t; });
+  for (const [p, chip, x, name] of ZONES) if (p === plate) {
+    const [zx, zy] = pt(plate, x, 0);
+    el('rect', {x: zx, y: zy + 5, width: 10, height: 10, fill: rgb(CHIP[chip])}, g);
+    el('text', {class: 'zone-name', x: zx + 16, y: zy + 14}, g).textContent = name;
+  }
+  for (const w of L.wires) if (w.points && w.plate === plate) {
+    const e = el('path', {class: 'trace', pathLength: 1, d: path(w.points.map(([x, row]) => pt(plate, x, depth(row)))), stroke: rgb(CHIP[w.chip])}, g);
+    wires.push({e, from: at.get(w.commit)});
+  }
+  // Back row first, so nearer blocks cover farther ones.
+  const mine = L.blocks.map((b, i) => ({b, i})).filter(({b}) => b.plate === plate).sort((p, q) => p.b.row - q.b.row || p.b.x - q.b.x);
+  for (const {b, i} of mine) {
+    const d = depth(b.row) - BLOCK / 2, foot = [[b.x, d], [b.x + b.w, d], [b.x + b.w, d + BLOCK], [b.x, d + BLOCK]];
+    const ghost = el('path', {class: 'ghost', d: path(foot.map(([x, z]) => pt(plate, x, z))) + 'Z'}, g);
+    const p = el(b.href ? 'a' : 'g', {class: 'part', ...(b.href ? {href: b.href} : {tabindex: 0, role: 'img'}), 'aria-label': `${b.name}. ${b.about}`}, g);
+    const c = CHIP[b.chip] || PLAIN;
+    const face = k => el('path', {fill: rgb(c, k)}, p);
+    const o = {b, i, p, ghost, side: face(.55), front: face(.86), top: face(1.08), glow: el('path', {fill: '#fff', opacity: 0}, p), edge: el('path', {class: 'edge', fill: 'none', stroke: '#1b2329'}, p), h: -1, light: 0};
+    o.label = el('text', {class: 'label', x: pt(plate, b.x, d)[0] + 6}, p);
+    o.label.textContent = b.name;
+    for (const ev of ['pointerenter', 'focus']) p.addEventListener(ev, () => { shown = o; describe(); });
+    for (const ev of ['pointerleave', 'blur']) p.addEventListener(ev, () => { shown = null; describe(); });
+    parts[i] = o;
+  }
+  // Lines up to the plate above. The next plate is drawn over their ends.
+  for (const w of L.wires) if (w.lift) {
+    const o = parts.find(o => o && o.b.id === w.lift);
+    if (o && o.b.plate === plate) wires.push({e: el('path', {class: 'lift', stroke: rgb(CHIP[w.chip])}, g), from: at.get(w.commit), o});
+  }
+}
+
+function shape(o) {
+  const {b, h} = o, s = b.plate, d = depth(b.row) - BLOCK / 2, x0 = b.x, x1 = b.x + b.w, e = d + BLOCK;
+  const on = h > .5;
+  o.p.style.display = on ? '' : 'none';
+  o.ghost.style.display = on ? 'none' : '';
+  if (!on) return;
+  const A = pt(s, x0, d, h), B = pt(s, x1, d, h), C = pt(s, x1, e, h), D = pt(s, x0, e, h), a = pt(s, x0, d), b1 = pt(s, x1, d), c = pt(s, x1, e);
+  o.front.setAttribute('d', path([A, B, b1, a]) + 'Z');
+  o.side.setAttribute('d', path([B, C, c, b1]) + 'Z');
+  o.top.setAttribute('d', path([A, B, C, D]) + 'Z');
+  const all = path([a, A, D, C, c, b1]) + 'Z';
+  o.glow.setAttribute('d', all);
+  o.label.style.display = h < 18 ? 'none' : '';
+  o.label.setAttribute('y', A[1] + 14.5); // near the top, where the row in front can't hide it
+  o.edge.setAttribute('d', all + path([A, B, C]) + path([B, b1]));
+}
+
+/* Where the player is. */
+let i = last, playing = false, since = 0, hold = 0, shown = null, frame = 0, before = 0;
+const speed = () => +$('#speed').value;
+const fmt = n => n.toLocaleString('en');
+const plural = n => fmt(n) + (n === 1 ? ' line' : ' lines');
+
+function describe() {
+  if (!shown) { $('#part').textContent = 'A taller block holds more lines. Point at one to see what it is; click to open its diagram, if it has one.'; return; }
+  const {b, i: n} = shown, name = document.createElement('b');
+  name.textContent = b.name;
+  $('#part').replaceChildren(name, `. ${b.about}. ${plural(lines[i][n])}, begun ${day(COMMITS[born[n]][1])}.`);
+}
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const day = iso => { const [, m, d] = iso.split('-'); return `${MONTH[m - 1]} ${+d}`; };
+
+let told = null;
+function show(n, jump) {
+  i = n;
+  const [hash, date, subject, changes] = COMMITS[i];
+  $('#date').textContent = day(date).toUpperCase();
+  $('#count').textContent = `${date.slice(0, 4)}  COMMIT ${i + 1} OF ${COMMITS.length}`;
+  const m = moments.findLast(m => m.i <= i);
+  if (m !== told) {
+    told = m;
+    $('#moment h2').textContent = m.title;
+    $('#moment p').textContent = m.text;
+    $('#moment blockquote').hidden = !m.quote;
+    $('#moment blockquote').textContent = m.quote ? `“${m.quote}”` : '';
+  }
+  $('#subject').textContent = subject;
+  $('#hash').textContent = hash;
+  $('#hash').href = `https://github.com/seanscott00/kablaam-emu/commit/${hash}`;
+  $('#touched').replaceChildren(...changes.slice().sort((a, b) => b[1] + b[2] - a[1] - a[2]).slice(0, 4).map(([b, added, deleted]) => {
+    const li = document.createElement('li'), v = document.createElement('span');
+    v.textContent = `+${fmt(added)} −${fmt(deleted)}`;
+    li.append(L.blocks[b].name, v);
+    return li;
+  }));
+  let code = 0, tests = 0, docs = 0;
+  lines[i].forEach((v, b) => { if (isTest[b]) tests += v; else if (L.blocks[b].plate < 2 || L.blocks[b].id === 'cmds') code += v; else docs += v; });
+  $('#totals').textContent = `${fmt(code)} lines of code, ${fmt(tests)} of tests, ${fmt(docs)} of notes and setup`;
+  for (const w of wires) w.e.classList.toggle('on', w.from <= i);
+  if (!jump && !still.matches) for (const [b] of changes) parts[b].light = 1;
+  if (still.matches) settle();
+  $('#track input').value = i;
+  $('#track input').setAttribute('aria-valuetext', `Commit ${i + 1}, ${day(date)}: ${subject}`);
+  $('#prev').disabled = i <= moments[0].i;
+  $('#next').disabled = i >= last;
+  const mile = miles.findIndex(m => i <= m.end);
+  [...$('#miles').children].forEach((e, k) => k === mile ? e.setAttribute('aria-current', 'step') : e.removeAttribute('aria-current'));
+  describe(); label(); track(); wake();
+}
+function label() { $('#play').textContent = playing ? 'Pause' : i >= last ? 'Play the build' : 'Play'; }
+function settle() { for (const o of parts) { o.h = heightOf(lines[i][o.i]); shape(o); } lifts(); }
+function lifts() {
+  for (const w of wires) if (w.o) {
+    const {b, h} = w.o, x = b.x + b.w / 2, d = depth(b.row);
+    w.e.setAttribute('d', path([pt(b.plate, x, d, h), pt(b.plate - 1, x, d)]));
+  }
+}
+
+/* One loop moves the blocks and steps the commits. It stops when nothing is left to do. */
+function wake() { if (!frame) { before = performance.now(); frame = requestAnimationFrame(tick); } }
+function tick(now) {
+  const dt = Math.min(100, now - before); before = now; frame = 0;
+  let busy = playing;
+  if (playing) {
+    if (hold > 0) hold -= dt * speed();
+    else {
+      since += dt * speed();
+      while (playing && since >= 125 && hold <= 0) {
+        since -= 125;
+        show(i + 1);
+        if (i >= last) { playing = false; label(); }
+        else if (moments.some(m => m.i === i)) { hold = 1400 + 35 * (told.text.length + (told.quote || '').length); since = 0; }
+      }
+    }
+  }
+  const k = 1 - Math.exp(-dt / 110);
+  let moved = false;
+  for (const o of parts) {
+    const goal = heightOf(lines[i][o.i]);
+    if (o.h !== goal) { o.h = Math.abs(goal - o.h) < .2 ? goal : o.h + (goal - o.h) * k; shape(o); moved = true; }
+    if (o.light > 0) { o.light = Math.max(0, o.light - dt / 700); o.glow.setAttribute('opacity', (o.light * .75).toFixed(2)); busy = true; }
+  }
+  if (moved) { lifts(); busy = true; }
+  if (busy && !frame) frame = requestAnimationFrame(tick);
+}
+
+function play() {
+  playing = !playing;
+  if (playing) { since = 0; hold = 0; if (i >= last) { show(0, true); hold = 3500; } }
+  label(); wake();
+}
+function go(n) { playing = false; hold = 0; show(Math.max(0, Math.min(last, n)), true); }
+
+/* The strip: one bar for each commit, taller for a bigger change. */
+let start = 0;
+const miles = L.milestones.map((m, k) => {
+  const s = start, end = k === L.milestones.length - 1 ? last : at.get(m.last);
+  start = end + 1;
+  const b = document.createElement('button');
+  b.textContent = m.name; b.title = m.name; b.style.flexGrow = end - s + 1;
+  b.onclick = () => go(s);
+  $('#miles').append(b);
+  return {end};
+});
+const canvas = $('#track canvas');
+const churn = COMMITS.map(c => Math.sqrt(c[3].reduce((n, [, a, d]) => n + a + d, 0)));
+const most = Math.max(...churn);
+function track() {
+  const r = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, g = canvas.getContext('2d');
+  if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); }
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const step = w / COMMITS.length;
+  COMMITS.forEach((_, n) => {
+    const v = 2 + churn[n] / most * (h - 14);
+    g.fillStyle = n <= i ? '#a1aeb6' : '#4c5b67';
+    g.fillRect(n * step, h - v, Math.max(1, step - .7), v);
+  });
+  g.fillStyle = '#d3dadf';
+  for (const m of moments) { g.beginPath(); g.arc((m.i + .5) * step, 4, 2.5, 0, 7); g.fill(); }
+  g.fillStyle = '#fff'; g.fillRect((i + .5) * step - 1, 0, 2, h);
+}
+
+$('#track input').max = last;
+$('#track input').oninput = e => go(+e.target.value);
+$('#play').onclick = play;
+$('#next').onclick = () => go(moments.find(m => m.i > i).i);
+$('#prev').onclick = () => go(moments.findLast(m => m.i < i).i);
+addEventListener('keydown', e => { if (e.key === ' ' && !e.target.closest('button, select')) { e.preventDefault(); play(); } });
+addEventListener('resize', track);
+for (const o of parts) o.h = heightOf(lines[last][o.i]);
+settle();
+show(last, true);
+</script>
+</body>
+</html>

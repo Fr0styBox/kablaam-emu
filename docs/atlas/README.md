@@ -1,6 +1,6 @@
 # The atlas
 
-Fifteen linked diagrams of the NES and how kablaam-emu rebuilds it. Start with `nes.html`, opened in a browser. The pages work offline.
+Eighteen linked pages about the NES and how kablaam-emu rebuilds it. Start with `nes.html`, opened in a browser. The pages work offline.
 
 - Click a part, then **Explain**, to read what the real chip does next to what the emulator does.
 - The same panel lists the diagrams inside that part.
@@ -27,6 +27,13 @@ Fifteen linked diagrams of the NES and how kablaam-emu rebuilds it. Start with `
 | `cartridge.html` | A mapper 0 cartridge, and what a mapper is |
 | `controller.html` | How a button press reaches the game |
 | `output.html` | From the Core to the window and speakers |
+| `smb-frame.html` | One real Frame of Super Mario Bros., from the end of one picture to the jump in the next |
+| `smb-frame-clock.html` | The same Frame on the clock, measured |
+| `growth.html` | The build history, animated: the emulator as an exploded drawing that grows commit by commit |
+
+## The Super Mario Bros. Frame
+
+It is Frame 1375 of the Replay in `testdata/replays/`. Mario is running right, A goes down on that very Frame, the level scrolls and a new column goes in. The addresses, cycles and Scanlines were logged while kablaam-emu played the Replay. What each routine is for was worked out from what it reads and writes, helped by what is publicly known about the game's code.
 
 ## Where the emulator differs from the hardware
 
@@ -44,7 +51,9 @@ The main simplifications, each also noted on its page:
 
 ## Updating
 
-The diagrams describe commit `586ad6c`, at the end of milestone 8. `src/` holds the source of each page as JSON; the HTML is generated from it by the Archify skill, so edit the JSON and never the HTML.
+To bring `growth.html` up to date, run `go run ./docs/atlas/src/growth` from the repository root. It rereads the git history, so run it on `main`. The parts, wires and captions are in `src/growth/growth.json`, and the page itself is `src/growth/page.html`. It stops with an error if a file belongs to no part. Commits are named by hash, so rewriting history would break the captions. It doesn't draw the atlas's own files.
+
+The other pages describe commit `586ad6c`, at the end of milestone 8. `src/` holds the source of each of them as JSON; the HTML is generated from it by the Archify skill, so edit the JSON and never the HTML.
 
 1. Edit `src/<page>.json`. If the code moved, set `meta.repository.revision` to the new commit and correct the `sources` line numbers.
 2. Run `node <archify>/bin/archify.mjs finalize <diagram_type> src/<page>.json <temp folder>/<page>.html --repo-root <repo> --quality showcase --json`.

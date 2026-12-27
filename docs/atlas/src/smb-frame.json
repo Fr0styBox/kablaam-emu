@@ -1,0 +1,351 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "One Frame of Super Mario Bros.",
+    "subtitle": "Frame 1375 of the recorded route: Mario is running right, and the jump button has just gone down.",
+    "locale": "en",
+    "output": "docs/atlas/smb-frame.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/seanscott00/kablaam-emu.git",
+      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+    },
+    "parentHref": "nes.html",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "default": {
+          "label": "Write"
+        },
+        "emphasis": {
+          "label": "Picture step"
+        },
+        "security": {
+          "label": "Interrupt"
+        },
+        "dashed": {
+          "label": "Asked over and over"
+        },
+        "return": {
+          "label": "Answer"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "pads",
+      "type": "external",
+      "label": "Controller",
+      "sublabel": "Right + B + A held",
+      "explanation": "On the real NES: the pad copies its eight buttons into a chip when told to, then hands them over one at a time.\n\nIn this Frame: a recorded route (a Replay) is holding the buttons. Right and B were already down. A goes down on exactly this Frame, so this is the first time the game can find out. Super Mario Bros. reads both pads, even in a one-player game.",
+      "sources": [
+        {
+          "path": "testdata/replays/SuperMarioBros.replay",
+          "line": 53,
+          "end_line": 53
+        },
+        {
+          "path": "nes/controller.go",
+          "line": 1,
+          "end_line": 40
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "controller.html",
+          "label": "How a button press reaches the game",
+          "diagram_type": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "game",
+      "type": "backend",
+      "label": "The game",
+      "sublabel": "on the CPU",
+      "explanation": "The whole game runs inside the NMI handler. Outside it, the program is a single instruction that jumps to itself, waiting for the next Frame.\n\nIn this Frame: the handler finishes after 17,106 of the 29,781 CPU cycles. The other 43% is spent in that one-instruction loop.\n\nThe jobs were identified by watching what the program reads and writes, helped by what is publicly known about the game's code.",
+      "sources": [
+        {
+          "path": "nes/cpu/cpu.go",
+          "line": 276,
+          "end_line": 301
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "smb-frame-clock.html",
+          "label": "Where the 16.6 ms goes, measured"
+        },
+        {
+          "href": "cpu.html",
+          "label": "How the CPU runs one instruction",
+          "diagram_type": "workflow"
+        }
+      ]
+    },
+    {
+      "id": "apu",
+      "type": "backend",
+      "label": "APU",
+      "sublabel": "sound",
+      "explanation": "On the real NES: the sound chip keeps playing whatever its registers last said, so the game only has to change them once a Frame.\n\nIn this Frame: only the music's next notes. The jump sound is asked for later in the Frame, after the sound code has already run, so it starts one Frame after the press.",
+      "sources": [
+        {
+          "path": "nes/apu/apu.go",
+          "line": 174,
+          "end_line": 186
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "apu.html",
+          "label": "The five channels and the mixer",
+          "diagram_type": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "ppu",
+      "type": "backend",
+      "label": "PPU",
+      "sublabel": "picture",
+      "explanation": "On the real NES: the picture chip has one scroll position. A status bar that stays still above a level that moves needs that position changed while the picture is being drawn.\n\nIn this Frame: Scanlines 0-31 are drawn at scroll 0 and the rest at 173. The change is written on Scanline 31 and takes effect from the next one.",
+      "sources": [
+        {
+          "path": "nes/ppu/ppu.go",
+          "line": 126,
+          "end_line": 187
+        }
+      ],
+      "drilldowns": [
+        {
+          "href": "frame.html",
+          "label": "One Frame on the clock"
+        },
+        {
+          "href": "background.html",
+          "label": "From scroll position to pixel",
+          "diagram_type": "dataflow"
+        },
+        {
+          "href": "sprites.html",
+          "label": "How sprites are picked",
+          "diagram_type": "dataflow"
+        }
+      ]
+    },
+    {
+      "id": "tv",
+      "type": "external",
+      "label": "TV",
+      "sublabel": "240 lines",
+      "drilldowns": [
+        {
+          "href": "scanline.html",
+          "label": "One Scanline on the clock"
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 438,
+      "label": "1. Change the picture while nothing is drawn"
+    },
+    {
+      "from": 462,
+      "to": 616,
+      "label": "2. Sound, then buttons"
+    },
+    {
+      "from": 640,
+      "to": 888,
+      "label": "3. Status bar: the picture stays still"
+    },
+    {
+      "from": 912,
+      "to": 1052,
+      "label": "4. The level: draw it and plan the next one"
+    },
+    {
+      "from": 1076,
+      "to": 1230,
+      "label": "5. The next Frame: the jump appears"
+    }
+  ],
+  "messages": [
+    {
+      "id": "nmi",
+      "from": "ppu",
+      "to": "game",
+      "y": 198,
+      "label": "drawing is over: NMI",
+      "variant": "security"
+    },
+    {
+      "id": "off",
+      "from": "game",
+      "to": "ppu",
+      "y": 244,
+      "label": "picture off",
+      "variant": "default"
+    },
+    {
+      "id": "dma",
+      "from": "game",
+      "to": "ppu",
+      "y": 290,
+      "label": "copy all 64 sprites",
+      "variant": "default",
+      "note": "256 bytes, 518 cycles"
+    },
+    {
+      "id": "col",
+      "from": "game",
+      "to": "ppu",
+      "y": 352,
+      "label": "one more column of level",
+      "variant": "default",
+      "note": "26 tiles, still off to the right"
+    },
+    {
+      "id": "on",
+      "from": "game",
+      "to": "ppu",
+      "y": 414,
+      "label": "picture on, scroll 0",
+      "variant": "default"
+    },
+    {
+      "id": "music",
+      "from": "game",
+      "to": "apu",
+      "y": 500,
+      "label": "the music's next notes",
+      "variant": "default"
+    },
+    {
+      "id": "strobe",
+      "from": "game",
+      "to": "pads",
+      "y": 546,
+      "label": "hold the buttons still",
+      "variant": "default"
+    },
+    {
+      "id": "read",
+      "from": "pads",
+      "to": "game",
+      "y": 592,
+      "label": "Right, B and now A",
+      "variant": "return"
+    },
+    {
+      "id": "bar",
+      "from": "ppu",
+      "to": "tv",
+      "y": 678,
+      "label": "Scanlines 0-31 at scroll 0",
+      "variant": "emphasis"
+    },
+    {
+      "id": "poll",
+      "from": "game",
+      "to": "ppu",
+      "y": 724,
+      "label": "touched sprite 0 yet?",
+      "variant": "dashed",
+      "note": "about 125 times in a row"
+    },
+    {
+      "id": "hit",
+      "from": "ppu",
+      "to": "game",
+      "y": 786,
+      "label": "yes, on Scanline 30",
+      "variant": "return",
+      "note": "hidden under the coin icon"
+    },
+    {
+      "id": "split",
+      "from": "game",
+      "to": "ppu",
+      "y": 848,
+      "label": "scroll 173",
+      "variant": "emphasis",
+      "note": "written on Scanline 31"
+    },
+    {
+      "id": "level",
+      "from": "ppu",
+      "to": "tv",
+      "y": 950,
+      "label": "Scanlines 32-239 at scroll 173",
+      "variant": "emphasis",
+      "note": "meanwhile the game moves everyone"
+    },
+    {
+      "id": "ready",
+      "from": "game",
+      "to": "ppu",
+      "y": 1012,
+      "label": "NMI back on, then wait",
+      "variant": "default",
+      "note": "Scanline 129, over halfway down"
+    },
+    {
+      "id": "nmi2",
+      "from": "ppu",
+      "to": "game",
+      "y": 1114,
+      "label": "drawing is over: NMI",
+      "variant": "security"
+    },
+    {
+      "id": "dma2",
+      "from": "game",
+      "to": "ppu",
+      "y": 1160,
+      "label": "copy sprites: Mario jumping",
+      "variant": "default"
+    },
+    {
+      "id": "jump",
+      "from": "game",
+      "to": "apu",
+      "y": 1206,
+      "label": "start the jump sound",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "How one screen scrolls two ways",
+      "items": [
+        "The PPU has one scroll position, and this cartridge has no chip to help change it mid-picture",
+        "So the game hides a sprite in the status bar and waits for the PPU to report touching it. That tells the program where the beam is"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "One Frame from press to jump",
+      "items": [
+        "A is read early in Frame 1375. The game then lifts Mario 5 pixels and queues the jump sound",
+        "Both reach the PPU and APU at the next NMI, so you see and hear the jump in Frame 1376"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Measured",
+      "items": [
+        "Every step and number comes from playing the recorded route in kablaam-emu and logging this Frame",
+        "The scroll moved 3 pixels since the Frame before, from 170 to 173"
+      ]
+    }
+  ]
+}
