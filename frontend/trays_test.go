@@ -20,13 +20,15 @@ const (
 // fakeWindow stands in for the OS window, so the tests can see what the
 // Frontend does to it.
 type fakeWindow struct {
-	title      string
-	fullscreen bool
+	title         string
+	fullscreen    bool
+	pointerHidden bool
 }
 
 func (w *fakeWindow) SetTitle(title string)         { w.title = title }
 func (w *fakeWindow) IsFullscreen() bool            { return w.fullscreen }
 func (w *fakeWindow) SetFullscreen(fullscreen bool) { w.fullscreen = fullscreen }
+func (w *fakeWindow) HidePointer(hide bool)         { w.pointerHidden = hide }
 
 // newTrayGame returns a Game whose window is a fakeWindow.
 func newTrayGame(t *testing.T) (*frontend.Game, *fakeWindow) {

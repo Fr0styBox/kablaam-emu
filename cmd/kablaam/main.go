@@ -18,6 +18,13 @@
 // curve, scanlines and glow. It can be resized, and Alt+Enter makes it
 // fullscreen and back, and the TV is fitted to it.
 //
+// Moving the mouse shows the control strip along the bottom of the window, and
+// the pointer; both go 2.5 s after it stops, unless it rests on the strip. The
+// strip pauses and resumes, resets, takes the power off and opens the Debugger.
+// Its Reset runs on, where the Debugger's pauses. A button that can't act is dim,
+// and pointing at it says why. Tab shows the strip too, and moves keyboard focus
+// through it, which holds it open until Esc.
+//
 // F1 leaves the TV for the plain picture, and slides the Debugger's trays open
 // around it, and shut again: the CPU's on the left, the PPU's on the right, and the control row and
 // video memory below. The window stays the size it is, and the picture eases
@@ -125,7 +132,8 @@
 // from 0 to 100 (effects, curve, scanlines, glow, shimmer, phosphor, glass, room
 // or overscan); shape=fill or shape=nes; frame=tv or frame=none; and motion=full
 // or motion=reduced. effects=0 turns every effect off. -paused shows PAUSED on
-// the TV. Neither goes with -debugger, whose picture is always plain.
+// the TV, and -strip the control strip. None goes with -debugger, whose picture is
+// always plain.
 //
 // More flags set up the Debugger for the screenshot, and trim it:
 //
@@ -144,7 +152,8 @@
 // would shrink it. -crop keeps only the rectangle
 // x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
 // times, each pixel an n x n block. -tab presses Tab that many times once
-// the trays are open, to show the focus outline; it needs -debugger.
+// the trays are open, or in the strip, to show the focus outline; it needs
+// -debugger or -strip.
 package main
 
 import (
@@ -175,7 +184,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
 	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
-	"                    [-display settings] [-paused]\n" +
+	"                    [-display settings] [-paused] [-strip [-tab n]]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
 // options is what the command line asks for.
@@ -193,7 +202,8 @@ type options struct {
 	scale       int             // how many times the screenshot is enlarged
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
 	audioTab    bool            // whether to open its Audio tab instead
-	tabs        int             // how many times to press Tab in the Debugger before the screenshot
+	strip       bool            // whether the screenshot shows the Console view's control strip
+	tabs        int             // how many times to press Tab in the Debugger or the strip before the screenshot
 	display     tv.Settings     // how the Console view looks in the screenshot
 	paused      bool            // whether the screenshot shows PAUSED on the TV
 	tone        bool            // play the audio test tone instead of a ROM
@@ -246,11 +256,12 @@ func parseArgs(args []string) (options, error) {
 		return err
 	})
 	fs.BoolVar(&o.paused, "paused", false, "show PAUSED on the TV, which a screenshot leaves out")
+	fs.BoolVar(&o.strip, "strip", false, "show the Console view's control strip, which a screenshot leaves out")
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
 	fs.BoolVar(&o.audioTab, "audio", false, "open the Debugger's Audio tab, in the bottom tray")
 	fs.BoolVar(&o.tone, "tone", false, "play a 440 Hz test tone through the audio pipeline, with no ROM")
-	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, to show the focus outline")
+	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger or the control strip, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -292,8 +303,10 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-display can't go with -debugger: the Debugger view's picture is always plain")
 		case f.Name == "paused" && o.debugger:
 			err = errors.New("-paused can't go with -debugger: the control row says it is paused, and the TV isn't there")
-		case f.Name == "tab" && !o.debugger:
-			err = errors.New("-tab needs -debugger: it focuses the Debugger's controls")
+		case f.Name == "strip" && o.debugger:
+			err = errors.New("-strip can't go with -debugger: the control strip is in the Console view")
+		case f.Name == "tab" && !o.debugger && !o.strip:
+			err = errors.New("-tab needs -debugger or -strip: it focuses their controls")
 		}
 	})
 	if err != nil {
@@ -514,6 +527,7 @@ func run(o options, rom []byte) error {
 		Scale:       o.scale,
 		InputTab:    o.inputTab,
 		AudioTab:    o.audioTab,
+		Strip:       o.strip,
 		Tabs:        o.tabs,
 		Paused:      o.paused,
 		Out:         &buf,

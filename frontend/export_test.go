@@ -67,6 +67,52 @@ func (g *Game) SetLog(w io.Writer) { g.log = w }
 // as F6 does.
 func (g *Game) MarkCheckpoint() { g.markCheckpoint() }
 
+// SetInput has the Game take its mouse and widget keys from read, not from the
+// real ones.
+func (g *Game) SetInput(read func() widget.Input) { g.input = read }
+
+// ReadInput returns the real mouse and widget keys, with a Shot's Tab presses.
+func (g *Game) ReadInput() widget.Input { return g.readInput() }
+
+// StripAlpha returns how far the control strip has faded in, from 0 to 1.
+func (g *Game) StripAlpha() float32 { return g.strip.alpha() }
+
+// StripControl is one of the control strip's controls.
+type StripControl struct {
+	Label   string
+	Rect    image.Rectangle // on the screen
+	Enabled bool
+}
+
+// StripControls returns the control strip's controls, from left to right, as
+// last laid out.
+func (g *Game) StripControls() []StripControl {
+	var cs []StripControl
+	for _, c := range g.strip.layout.controls {
+		cs = append(cs, StripControl{c.label, g.strip.layout.onScreen(c.rect), c.press != nil})
+	}
+	return cs
+}
+
+// StripReason returns the first line of the plate over the control strip, or
+// "" for no plate.
+func (g *Game) StripReason() string { return g.strip.note.text.First }
+
+// StripFocus returns the label of the control strip's control with the focus
+// outline round it, or "" for none.
+func (g *Game) StripFocus() string {
+	r, ok := g.strip.focus.Focused(g.strip.layout.regions(nil))
+	if !ok || !g.strip.focus.Visible() {
+		return ""
+	}
+	for _, c := range g.strip.layout.controls {
+		if c.rect == r.Rect {
+			return c.label
+		}
+	}
+	return ""
+}
+
 // PausedOSDShows reports whether Draw writes PAUSED over the picture.
 func (g *Game) PausedOSDShows() bool { return g.pausedOSDShows() }
 

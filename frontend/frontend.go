@@ -52,7 +52,7 @@ type Game struct {
 	loadErr   error              // why the ROM didn't load; nil if it did
 	chars     []rune             // the characters typed this tick, reused from tick to tick
 	padIDs    []ebiten.GamepadID // the connected gamepads, reused from tick to tick
-	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open
+	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open or the strip shows
 	picture   *image.RGBA        // the last Frame in colour; nil before the first, and with the power off
 	texture   *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
 	prompt    *ebiten.Image      // the idle TV's prompt, made by the first Draw that shows it (prompt.go)
@@ -64,6 +64,11 @@ type Game struct {
 	size      image.Point        // the window's size, from the last Layout
 	screen    image.Point        // the screen the last Layout asked for, which everything is laid out on
 	rulerFade int                // ticks the raster ruler has faded in for, up to rulerFadeTicks
+
+	input         func() widget.Input // reads the tick's mouse and keys for the widgets
+	strip         strip               // the Console view's control strip (strip.go)
+	stripMode     stripMode           // whether it comes and goes; a Shot holds it or leaves it out
+	pointerHidden bool                // whether the mouse pointer is hidden over the window
 
 	noPausedOSD bool // leaves PAUSED off the picture, for a Shot (osd.go)
 
@@ -100,6 +105,7 @@ func NewIdleGame() *Game {
 		Display: tv.Default(), window: ebitenWindow{}, size: size, screen: size,
 		title: Title(""), log: os.Stderr,
 	}
+	g.input = g.readInput
 	g.debugger.ReplayActions = g.replayActions()
 	g.debugger.ToggleMute = g.toggleMute
 	return g
@@ -195,6 +201,7 @@ func (g *Game) Update() error {
 	if g.drawer.showing() {
 		g.debugger.Update(g.Console, g.view().Trays, g.input())
 	}
+	g.updateStrip()
 	if g.Console != nil {
 		g.colour()
 	}
@@ -252,8 +259,9 @@ func enterPressed(pressed func(ebiten.Key) bool) bool {
 	return pressed(ebiten.KeyEnter) || pressed(ebiten.KeyNumpadEnter)
 }
 
-// input is the tick's mouse and keys for the Debugger's widgets.
-func (g *Game) input() widget.Input {
+// readInput is the tick's mouse and keys for the widgets, in the Debugger's
+// trays and the control strip.
+func (g *Game) readInput() widget.Input {
 	g.chars = ebiten.AppendInputChars(g.chars[:0])
 	in := widget.Input{
 		Cursor:     image.Pt(ebiten.CursorPosition()),
@@ -268,9 +276,9 @@ func (g *Game) input() widget.Input {
 		Backspace:  inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
 		Chars:      g.chars,
 	}
-	// A Shot's Tab presses wait for the trays to open, so the first lands
-	// on controls already laid out.
-	if g.tabs > 0 && g.drawer.opened() {
+	// A Shot's Tab presses wait for the trays to open, or the strip to show,
+	// so the first lands on controls already laid out.
+	if g.tabs > 0 && (g.drawer.opened() || g.strip.fade > 0) {
 		in.Tab, in.Shift = true, false
 		g.tabs--
 	}
@@ -335,6 +343,7 @@ func (g *Game) drawConsole(screen *ebiten.Image) {
 		at := errorAt(g.view().Picture)
 		ebitenutil.DebugPrintAt(screen, err.Error(), at.X, at.Y)
 	}
+	g.drawStrip(screen)
 }
 
 // errorAt is where an error goes over picture: in from its top-left corner,
