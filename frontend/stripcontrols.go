@@ -37,9 +37,6 @@ const (
 	stripGroupGap  = 3 * widget.Unit
 )
 
-// notBuilt is why a control waits for a later issue.
-func notBuilt(name string) widget.Explanation { return because(name, "not built yet") }
-
 // because is why the control called name is dim.
 func because(name, why string) widget.Explanation {
 	return widget.Explanation{First: name + ": " + why + "."}

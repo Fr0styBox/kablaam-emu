@@ -189,8 +189,7 @@ func (g *Game) displayChecks() []displayControl {
 	return []displayControl{
 		{label: fullscreenLabel, on: g.window.IsFullscreen(), press: g.toggleFullscreen},
 		{label: "Reduce motion", on: s.ReduceMotion, press: func() { s.ReduceMotion = !s.ReduceMotion }},
-		// For #287: on is the setting, press turns it over, and why goes.
-		{label: "TV sounds", why: notBuilt("TV sounds")},
+		{label: "TV sounds", on: g.TVSounds, press: func() { g.TVSounds = !g.TVSounds }},
 	}
 }
 

@@ -32,8 +32,8 @@
 // the power goes on or off.
 //
 // The strip's Display button opens the Display settings over it: the presets, a
-// slider for each effect, the picture's shape and frame, fullscreen and reduced
-// motion, each changing the picture as it moves. Tab moves through them, and Left
+// slider for each effect, the picture's shape and frame, fullscreen, reduced
+// motion and the TV's sounds, each heard or seen at once. Tab moves through them, and Left
 // and Right move the focused slider. The strip still works while they are open, so
 // the game can be paused to tune it on a still picture. Esc, or a click on the TV,
 // shuts them. They last until kablaam is closed.

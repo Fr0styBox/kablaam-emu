@@ -295,7 +295,7 @@ func TestDisplayPopupControlsStartAtTheDefaults(t *testing.T) {
 		{Label: "None", Enabled: true},
 		{Label: "Fullscreen", Enabled: true},
 		{Label: "Reduce motion", Enabled: true},
-		{Label: "TV sounds"},
+		{Label: "TV sounds", On: true, Enabled: true},
 	}
 	got := p.g.DisplayPopupControls()
 	if len(got) != len(want) {
@@ -411,6 +411,29 @@ func TestDisplayPopupFullscreen(t *testing.T) {
 	}
 }
 
+func TestDisplayPopupTVSounds(t *testing.T) {
+	g, w := newIdleGame()
+	s := &fakeSpeaker{}
+	g.PlaySound(s)
+	p := displayPopupPlayer{newStripPlayer(t, g, w)}
+	p.click("Display")
+	p.still(displayPopupFadeTicks)
+	checkTVSounds(t, "as the popup opens", s, true, 0)
+
+	p.press("TV sounds")
+	p.still(1)
+	checkTVSounds(t, "after a click on TV sounds", s, false, 0)
+	if p.setting("TV sounds").On {
+		t.Error("still ticked after a click")
+	}
+	p.press("TV sounds")
+	p.still(1)
+	checkTVSounds(t, "after a second click", s, true, 0)
+	if !p.setting("TV sounds").On {
+		t.Error("not ticked after a second click")
+	}
+}
+
 func TestDisplayPopupSaysWhyAControlIsDim(t *testing.T) {
 	noEffects := func(s *tv.Settings) { s.Effects = 0 }
 	tests := []struct {
@@ -420,7 +443,6 @@ func TestDisplayPopupSaysWhyAControlIsDim(t *testing.T) {
 		control string
 		want    string // the reason; "" for a control that can act
 	}{
-		{"TV sounds, until #287", startSize, func(*tv.Settings) {}, "TV sounds", "TV sounds: not built yet."},
 		{"Curve with no effects", startSize, noEffects, "Curve", "Curve: Effects is at 0."},
 		{"Glass with no effects", startSize, noEffects, "Glass", "Glass: Effects is at 0."},
 		{"Effects with no effects", startSize, noEffects, "Effects", ""},
@@ -484,14 +506,16 @@ func TestDisplayPopupTakesTheKeyboard(t *testing.T) {
 	if g.Display.Effects != 95 || g.RunControl().State() != debugger.Running {
 		t.Error("Space on a slider did something")
 	}
-	for range 5 {
+	g.Display.Effects = 0
+	p.do(tab)
+	if note, _ := g.DisplayPopupNote(); note != "Curve: Effects is at 0." {
+		t.Errorf("DisplayPopupNote() = %q, want why the focused control is dim", note)
+	}
+	for range 6 {
 		p.do(back)
 	}
 	if got := g.DisplayPopupFocus(); got != "TV sounds" {
 		t.Errorf("DisplayPopupFocus() back past the first = %q, want the last, TV sounds", got)
-	}
-	if note, _ := g.DisplayPopupNote(); note != "TV sounds: not built yet." {
-		t.Errorf("DisplayPopupNote() = %q, want why the focused control is dim", note)
 	}
 	p.do(back)
 	p.do(widget.Input{Space: true})
