@@ -17,10 +17,10 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"io/fs"
 	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
@@ -46,6 +46,11 @@ type Game struct {
 	// Display is how the Console view looks. It can be changed at any time, and
 	// changes nothing in the Debugger view.
 	Display tv.Settings
+
+	// Volume is how loud everything is, from 0 to 100. TVSounds is whether the
+	// TV's own sounds are heard: the static and the power's click, not the game.
+	Volume   int
+	TVSounds bool
 
 	// ROMFolder is the folder the ROM browser opens at, and follows the player
 	// from folder to folder. Empty is the folder kablaam was run from.
@@ -75,9 +80,17 @@ type Game struct {
 	stripMode     stripMode           // whether it comes and goes; a Shot holds it or leaves it out
 	pointerHidden bool                // whether the mouse pointer is hidden over the window
 
+	displayPopup displayPopup // the Display settings, over the strip's button (displaypopup.go)
+
 	browser    *rombrowser.Browser // the ROM browser's sheet (browse.go)
 	browseKeys func() browseKeys   // reads the tick's keys and gamepad for it
 	padEdges   padEdges            // which gamepad buttons go down on a tick, for it
+
+	dropped     func() fs.FS        // the files dropped on the window this tick; nil for none (drop.go)
+	dropping    *rombrowser.Dropped // the file being read; nil for none
+	refused     refusal             // why the last one dropped wasn't loaded
+	plateHeld   widget.Press        // the button the mouse holds on the plate that says what went wrong (errorplate.go)
+	plateCanvas *ebiten.Image       // that plate drawn at its own size; made by the first Draw that shows it
 
 	buttons   func() nes.Buttons // reads port 1's buttons
 	stillHeld nes.Buttons        // those held since the browser had them, kept from the Console until let go
@@ -100,6 +113,10 @@ type Game struct {
 	speaker Speaker       // where the sound goes; nil for silence (sound.go)
 	batch   []apu.Outputs // the channels' levels, one entry per CPU cycle since the tick's Frame began
 	levels  []float32     // the batch mixed, reused from Frame to Frame
+	heardOn bool          // whether the TV had a Console's signal last tick, for its click (tvsounds.go)
+
+	volumeKeyDown func(ebiten.Key) bool // whether a key went down this tick, for the volume's keys (volume.go)
+	volumeShown   int                   // ticks left to show the volume for
 
 	title      string    // the window's title, which windowTitle adds to while recording
 	shownTitle string    // the title the window was last given
@@ -114,13 +131,15 @@ var _ ebiten.Game = (*Game)(nil)
 func NewIdleGame() *Game {
 	size := image.Pt(startWidth, startHeight)
 	g := &Game{
-		Display: tv.Default(), window: ebitenWindow{}, size: size, screen: size,
+		Display: tv.Default(), Volume: startVolume, TVSounds: true, window: ebitenWindow{}, size: size, screen: size,
 		title: Title(""), log: os.Stderr,
-		browser: rombrowser.New(rombrowser.Disk{}),
+		browser: rombrowser.New(rombrowser.Disk{}), volumeKeyDown: inpututil.IsKeyJustPressed,
 	}
 	g.input, g.browseKeys, g.buttons = g.readInput, g.readBrowseKeys, g.pollButtons
+	g.dropped = ebiten.DroppedFiles
 	g.debugger.ReplayActions = g.replayActions()
 	g.debugger.ToggleMute = g.toggleMute
+	g.debugger.ChooseROM = g.openBrowser
 	return g
 }
 
@@ -129,6 +148,7 @@ func NewIdleGame() *Game {
 // for the window to show.
 func NewGame(rom []byte) *Game {
 	g := NewIdleGame()
+	g.heardOn = true // already on, so there is no switch to hear
 	cart, err := loadROM(rom)
 	if err != nil {
 		g.loadErr = err
@@ -168,6 +188,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // Last it colours the picture, so a step made from the panels shows at once,
 // part of a Frame and all.
 //
+// A ROM dropped on the window powers on before any of that (drop.go), and the
+// plate that says what went wrong takes its clicks after it (errorplate.go).
+//
 // While the ROM browser is open it has the tick's input, and the Console is held
 // where it was, without a pause (browse.go).
 //
@@ -180,7 +203,7 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // its own Frame and leaves the picture at the last one.
 //
 // On the CPU's error, run control stops emulation until the Debugger's
-// Reset, and Err returns the error for Draw to show; the picture still
+// Reset, and Draw shows a plate that says why; the picture still
 // takes the part of the Frame drawn before it, and the panels keep showing
 // the state it stopped in. It always returns nil, even then: a non-nil
 // error makes Ebitengine close the window, and the window is where the
@@ -193,7 +216,9 @@ func (g *Game) Update() error {
 	}
 	g.debugger.Run.NextTick()
 	g.stepPower()
+	g.updateDrop()
 	in := g.updateBrowser(g.input())
+	g.updateVolume()
 	buttons := g.releasedSince(g.buttons())
 	if g.Console != nil && !g.browser.IsOpen() {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
@@ -218,8 +243,11 @@ func (g *Game) Update() error {
 	if g.drawer.showing() {
 		g.debugger.Update(g.Console, g.view().Trays, in)
 	}
+	in = g.updateDisplayPopup(in)
 	g.updatePrompt(in)
+	g.updatePlate(in)
 	g.updateStrip(in)
+	g.updateTVSounds() // after the strip, which can take the power off
 	if g.Console != nil {
 		g.colour()
 	}
@@ -262,9 +290,12 @@ func (g *Game) runKeys(pressed, held func(ebiten.Key) bool) {
 // either Alt and either Enter. pressed and held are as in runKeys.
 func (g *Game) fullscreenKeys(pressed, held func(ebiten.Key) bool) {
 	if held(ebiten.KeyAlt) && enterPressed(pressed) {
-		g.window.SetFullscreen(!g.window.IsFullscreen())
+		g.toggleFullscreen()
 	}
 }
+
+// toggleFullscreen takes the window in or out of fullscreen.
+func (g *Game) toggleFullscreen() { g.window.SetFullscreen(!g.window.IsFullscreen()) }
 
 // enterKey reports whether Enter was pressed this tick for the Debugger's
 // widgets. With Alt held it is fullscreenKeys' instead.
@@ -292,6 +323,8 @@ func (g *Game) readInput() widget.Input {
 		Enter:      enterKey(inpututil.IsKeyJustPressed, ebiten.IsKeyPressed),
 		Space:      inpututil.IsKeyJustPressed(ebiten.KeySpace),
 		Backspace:  inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
+		Left:       ebiten.IsKeyPressed(ebiten.KeyArrowLeft),
+		Right:      ebiten.IsKeyPressed(ebiten.KeyArrowRight),
 		Chars:      g.chars,
 	}
 	// A Shot's Tab presses wait for the trays to open, or the strip to show,
@@ -345,7 +378,7 @@ func (g *Game) consoleShows() bool {
 
 // drawConsole draws what the TV is receiving, the last Frame or snow or black,
 // with the channel number or PAUSED on it, and over it the prompt when there is
-// no ROM, or the error that stopped emulation, if any.
+// no ROM, or the plate that says what went wrong, if anything did.
 func (g *Game) drawConsole(screen *ebiten.Image) {
 	var picture *ebiten.Image // nil is black
 	switch {
@@ -358,19 +391,9 @@ func (g *Game) drawConsole(screen *ebiten.Image) {
 	if g.promptShows() {
 		g.drawPrompt(screen, g.view().Picture)
 	}
-	if err := g.Err(); err != nil {
-		at := errorAt(g.view().Picture)
-		ebitenutil.DebugPrintAt(screen, err.Error(), at.X, at.Y)
-	}
+	g.drawPlate(screen)
+	g.drawDisplayPopup(screen)
 	g.drawStrip(screen)
-}
-
-// errorAt is where an error goes over picture: in from its top-left corner,
-// which the TV's frame rounds off.
-func errorAt(picture image.Rectangle) image.Point {
-	const insets = 12 // how many times the inset goes into the picture's height
-	inset := picture.Dy() / insets
-	return picture.Min.Add(image.Pt(inset, inset))
 }
 
 // drawDebugger draws the last Frame plain, in the bezel, outlined, and the
@@ -395,6 +418,7 @@ func (g *Game) drawDebugger(screen *ebiten.Image) {
 	if alpha := g.rulerAlpha(); alpha > 0 {
 		g.debugger.DrawRuler(screen, g.Console, v.Ruler, v.Trays.Scale, alpha)
 	}
+	g.drawPlate(screen)
 	g.debugger.Draw(screen)
 }
 

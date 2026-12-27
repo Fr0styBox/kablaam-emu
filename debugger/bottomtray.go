@@ -55,6 +55,9 @@ const (
 	messageGap     = widget.Unit                                  // between the message and the Reset button
 )
 
+// chooseLabel is the label of the button after an error's Reset.
+const chooseLabel = "Choose a ROM"
+
 // patternPalettes names the palettes the pattern tables can be drawn in,
 // after the Palette panel's rows: BG for the background's, SPR for the
 // sprites'.
@@ -81,6 +84,7 @@ type bottomTray struct {
 	file       string              // the Replay file field's text
 	muted      [AudioChannels]bool // the channels the Audio tab shows as muted, from the Debugger
 	toggleMute func(AudioChannel)
+	chooseROM  func()     // opens the ROM browser, from the Debugger
 	audioFlash fieldFlash // the Audio tab's fields
 	traces     [AudioChannels]view
 	pal        int // the pattern tables' palette, an index into patternPalettes
@@ -176,6 +180,7 @@ type bottomLayout struct {
 	stopped       bool            // the message is an error, with the fault mark
 	mark          image.Rectangle // the fault mark beside it
 	reset         *button         // under an error's message; nil without one
+	choose        *button         // Choose a ROM, after reset; nil without one
 	caption       [2]textAt
 	hint          []textAt // above the caption, how to get the picture larger; empty from 2x up
 	captionRegion image.Rectangle
@@ -409,6 +414,11 @@ func (b *bottomTray) layoutColumn(l *bottomLayout, console *nes.Console, run *Ru
 			// A Replay can't reproduce a reset, so it would desync.
 			l.reset.explain, l.reset.click = unavailable("Reset", block{why: "a Replay is playing, and a reset would desync it"}), nil
 		}
+		if b.chooseROM != nil {
+			x += w + controlGap
+			w = widget.ButtonWidth(widget.NoIcon, chooseLabel)
+			l.choose = &button{image.Rect(x, y, x+w, y+lineHeight), widget.NoIcon, chooseLabel, explainChooseROM, b.chooseROM}
+		}
 	}
 
 	caption := PictureCaption(scale, *grid)
@@ -500,6 +510,9 @@ func (b *bottomTray) regions() {
 	if r := l.reset; r != nil {
 		addControl(&run, r.rect, r.explain, r.click)
 	}
+	if c := l.choose; c != nil {
+		addControl(&run, c.rect, c.explain, c.click)
+	}
 	add(&video, l.captionRegion, explainCaption, nil)
 	add(&video, l.grid.rect, l.grid.explain, l.grid.click)
 	b.runRegions, b.videoRegions, b.order = run, video, order
@@ -534,6 +547,10 @@ var (
 	explainReset = widget.Explanation{
 		First:  "Reset: reset the Console, as its reset button does.",
 		Second: "It pauses before the first instruction.",
+	}
+	explainChooseROM = widget.Explanation{
+		First:  "Choose a ROM, Ctrl+O: open the ROM browser.",
+		Second: "The one chosen powers on in place of this one.",
 	}
 	explainVideoMemory = widget.Explanation{
 		First:  "Video memory: the PPU's nametables and pattern tables, on channel 2.",
@@ -611,6 +628,9 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 	}
 	if r := l.reset; r != nil {
 		widget.Button(screen, r.rect, r.icon, r.label, b.look(*r))
+	}
+	if c := l.choose; c != nil {
+		widget.Button(screen, c.rect, c.icon, c.label, b.look(*c))
 	}
 	for _, t := range l.hint {
 		widget.Text(screen, t.text, widget.Caption, float64(t.at.X), float64(t.at.Y), widget.Dim)

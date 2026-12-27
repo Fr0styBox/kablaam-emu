@@ -52,6 +52,25 @@ func TestEffectsScalesTheSixBelowIt(t *testing.T) {
 	}
 }
 
+func TestShowsScanlines(t *testing.T) {
+	// With no frame and no overscan, the picture's 240 rows fill the height.
+	s := tv.Settings{Frame: tv.FrameNone}
+	tests := []struct {
+		screen image.Point
+		want   bool
+	}{
+		{image.Pt(1568, 720), true},
+		{image.Pt(1568, 481), true},
+		{image.Pt(1568, 480), false}, // 2 pixels to a row
+		{image.Pt(256, 240), false},
+	}
+	for _, tt := range tests {
+		if got := tv.Place(tt.screen, s).ShowsScanlines(s); got != tt.want {
+			t.Errorf("at %v: ShowsScanlines() = %t, want %t", tt.screen, got, tt.want)
+		}
+	}
+}
+
 func TestReduceMotionStillsTheShimmer(t *testing.T) {
 	s := tv.Default()
 	s.ReduceMotion = true

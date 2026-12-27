@@ -9,11 +9,16 @@ import (
 	"github.com/seanscott00/kablaam-emu/nes/apu"
 )
 
-// Speaker takes each Frame's mixed levels, one per CPU cycle: the
-// audio.Pipeline, or a fake in tests. It must not keep levels, which the Game
-// reuses for the next Frame.
+// Speaker is what the Game is heard through: the audio.Pipeline, or a fake in
+// tests.
 type Speaker interface {
+	// PushFrame takes a Frame's mixed levels, one per CPU cycle. It must not
+	// keep levels, which the Game reuses for the next Frame.
 	PushFrame(levels []float32)
+
+	SetVolume(volume int) // from 0 to 100, for everything heard
+	SetStatic(on bool)    // the TV's static
+	Click()               // the TV's power switch, once
 }
 
 // Mutes says which channels are left out of the mix. The zero value mutes none.
@@ -76,7 +81,12 @@ func (g *Game) showMutes() {
 
 // PlaySound sends the Console's sound to s from the next Frame on, or nowhere
 // if s is nil. A Game starts silent, with no Speaker, as a Shot keeps it.
-func (g *Game) PlaySound(s Speaker) { g.speaker = s }
+func (g *Game) PlaySound(s Speaker) {
+	g.speaker = s
+	if s != nil {
+		s.SetVolume(g.Volume)
+	}
+}
 
 // powerOn puts a new Console in the Game, with the cartridge plugged in, and
 // attaches the batch to it: that is wiring, which a new Console starts without.

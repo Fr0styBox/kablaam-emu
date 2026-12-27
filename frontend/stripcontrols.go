@@ -13,7 +13,7 @@ import (
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
-// stripControl is a button on the strip.
+// stripControl is a button on the strip, or text between two of them.
 type stripControl struct {
 	label  string
 	widest string             // the longest label it can have, which its width fits; "" for label
@@ -22,6 +22,9 @@ type stripControl struct {
 	// press does what the button is for, and returns what to tell the player
 	// if that fails, or nothing. It is nil while the button is dim.
 	press func() widget.Explanation
+
+	text bool // whether it is text, not a button
+	on   bool // whether it is pushed in: what it opens is open
 
 	left bool            // whether it is at the strip's left end, not its right
 	gap  int             // the space before it, or after it at the right end
@@ -34,9 +37,6 @@ const (
 	stripGroupGap  = 3 * widget.Unit
 )
 
-// notBuilt is why a control waits for a later issue.
-func notBuilt(name string) widget.Explanation { return because(name, "not built yet") }
-
 // because is why the control called name is dim.
 func because(name, why string) widget.Explanation {
 	return widget.Explanation{First: name + ": " + why + "."}
@@ -45,16 +45,21 @@ func because(name, why string) widget.Explanation {
 // stripControls is the strip's controls as the Game stands, from left to right,
 // not yet laid out.
 func (g *Game) stripControls() []stripControl {
-	return []stripControl{
-		stripControl{label: "Choose a ROM", left: true}.able(g.recordingBlocks("Choose a ROM"), done(g.openBrowser)),
+	controls := []stripControl{
+		g.chooseControl(),
 		g.pauseControl(),
 		g.resetControl(),
 		g.powerOffControl(),
-		{label: "Volume", why: notBuilt("Volume"), gap: stripButtonGap},
-		{label: "Display", why: notBuilt("Display"), gap: stripButtonGap},
-		g.debuggerControl(),
 	}
+	controls = append(controls, g.volumeControls()...)
+	return append(controls,
+		stripControl{label: displayLabel, press: done(g.toggleDisplayPopup), on: g.displayPopup.open, gap: stripButtonGap},
+		g.debuggerControl(),
+	)
 }
+
+// displayLabel is the button the Display settings popup is over.
+const displayLabel = "Display"
 
 // able makes c a control that can act, by doing press, unless why has a reason
 // that it can't.
@@ -97,6 +102,11 @@ func (g *Game) recordingBlocks(name string) widget.Explanation {
 	why := because(name, "a Replay is recording, and can't reproduce it")
 	why.Second = debugger.StopRecordingKey.String() + " stops the recording."
 	return why
+}
+
+// chooseControl opens the ROM browser.
+func (g *Game) chooseControl() stripControl {
+	return stripControl{label: "Choose a ROM", left: true}.able(g.recordingBlocks("Choose a ROM"), done(g.openBrowser))
 }
 
 // pauseControl pauses, and while paused, resumes. It says Resume when the TV
@@ -212,9 +222,11 @@ func (l stripLayout) onScreen(r image.Rectangle) image.Rectangle {
 func (l stripLayout) regions(press func(stripControl)) widget.Regions {
 	var rs widget.Regions
 	for _, c := range l.controls {
-		if c.press == nil {
+		switch {
+		case c.text: // nothing to point at
+		case c.press == nil:
 			rs.AddDisabled(c.rect, c.why)
-		} else {
+		default:
 			rs.Add(c.rect, widget.Explanation{}, func() { press(c) })
 		}
 	}
@@ -268,6 +280,9 @@ func (c stripControl) state() widget.ButtonState {
 	if c.press == nil {
 		return widget.ButtonDisabled
 	}
+	if c.on {
+		return widget.ButtonSelected
+	}
 	return widget.ButtonNormal
 }
 
@@ -279,6 +294,10 @@ func (l stripLayout) draw(dst *ebiten.Image, look func(stripControl) widget.Butt
 	bar.Min.Y = l.bar.Min.Y
 	widget.Tray(dst, bar)
 	for _, c := range l.controls {
+		if c.text {
+			widget.Text(dst, c.label, widget.Label, float64(c.rect.Min.X+widget.Unit), float64(c.rect.Min.Y), widget.Silk)
+			continue
+		}
 		widget.Button(dst, c.rect, widget.NoIcon, c.label, look(c))
 	}
 }

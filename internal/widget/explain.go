@@ -3,8 +3,8 @@ package widget
 import "image"
 
 // Input is the mouse and keyboard for one tick, as the widgets need it.
-// Cursor is in the same coordinates the widgets are drawn in. Held and Shift
-// are true while their button or key is down, Chars holds the characters
+// Cursor is in the same coordinates the widgets are drawn in. Held, Shift, Left
+// and Right are true while their button or key is down, Chars holds the characters
 // typed this tick, and each other field is true on the tick its button or
 // key went down.
 type Input struct {
@@ -19,6 +19,8 @@ type Input struct {
 	Enter     bool // presses the focused control
 	Space     bool // presses the focused control too
 	Backspace bool // deletes the last character in a text field
+	Left      bool // moves the focused slider down, for as long as the key is down
+	Right     bool // the same, up
 	Chars     []rune
 }
 
