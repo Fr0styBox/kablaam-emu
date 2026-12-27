@@ -30,8 +30,9 @@ def srgb(h):
 
 
 # ---- Colours. PLATE and WELL are the bezel and well tokens (tokens.go). The
-# plate is dark enough for dim text on the grain's lightest pixels.
-PLATE = srgb("2F3B45")
+# plate is dark enough for dim text on the grain's lightest pixels. FRAME is the
+# mainframe's, which its texture darkens a little.
+PLATE, FRAME = srgb("2F3B45"), srgb("222A31")
 WELL, KEY, SILK = srgb("171E23"), srgb("42515E"), srgb("CFD6DB")
 RUBBER, STEEL = srgb("15191C"), srgb("8C959C")
 CH3, CH4 = srgb("D46BB3"), srgb("7CC46A")
@@ -160,6 +161,11 @@ def powder():       # tiles: the trays' faces
     return 256, 256
 
 
+def mainframe():    # tiles: the mainframe's face, a heavier crackle finish
+    sheet(tiling_grain(material("Crackle", FRAME), 256, 22, 22, 5.0, 4))
+    return 256, 256
+
+
 def module():       # nine-slice, 32 (16 of shadow, 16 of module): a tray
     m, face = material("Module", PLATE, 0.4, spec=0.35), material("Face", PLATE)
     loft("Module", 80, 80, 7, [(0, 0), (0, 4)] + rounded(5, 4, 9), m, face)
@@ -231,15 +237,44 @@ def screw():
     return 22, 22
 
 
+def vent():         # nine-slice, 8: one louvre, 8 high
+    lip, dark = material("Lip", FRAME, 0.5, spec=0.2), material("Inside", srgb("050607"))
+    loft("Slot", 40, 8, 4, [(0, 0), (0.7, 0.5), (1.4, -0.3), (1.7, -6)], lip, dark)
+    return 40, 8
+
+
+def handle():       # nine-slice at its ends: a handle, 80 wide with its shadow
+    m = material("Handle", srgb("5C666E"), 0.35, metal=0.4, spec=0.5)
+    grip = material("Grip", RUBBER, 0.6, spec=0.25)
+    for y in (-37, 37):
+        loft("Foot", 24, 16, 4, [(0, 0), (0, 3)] + rounded(2, 3, 5), m, m, cy=y)
+    loft("Bar", 14, 88, 6, [(0, 5), (0, 7)] + rounded(6, 7, 13), grip, grip)
+    catcher()
+    return 80, 136
+
+
+def bezel(width, outer):
+    def build():    # nine-slice: the bezel round the picture, which its hole is open for
+        m = material("Bezel", RUBBER, 0.5, spec=0.35)
+        hole = 64
+        s = hole + 2 * width
+        loft("Bezel", s, s, outer, [(0, 0), (0, width * 0.12)] + rounded(width * 0.18, width * 0.12, width * 0.3)
+             + [(width * 0.42, width * 0.3), (width * 0.5, width * 0.25), (width, -width * 0.35)], m)
+        return s, s
+    return build
+
+
 PARTS = {
     "powder": powder, "module": module, "well": well,
     "key-up": key(KEY, 3.5), "key-down": key_sunk(srgb("35424D")), "key-selected": key_sunk(SILK),
     "key-disabled": key_flush, "key-held": key(CH4, 2),
     "round-up": round_key(KEY, 3.5), "round-held": round_key(CH4, 2),
-    "led-lit": led(CH3, 0.55), "led-unlit": led(CH3_UNLIT, 0), "screw": screw,
+    "led-lit": led(CH3, 0.55), "led-unlit": led(CH3_UNLIT, 0),
+    "mainframe": mainframe, "bezel": bezel(28, 14), "bezel-thin": bezel(7, 3),
+    "handle": handle, "vent": vent, "screw": screw,
 }
-TILES = {"powder"}
-SHADOWED = {"module", "key-up", "key-held", "round-up", "round-held", "led-lit", "led-unlit", "screw"}
+TILES = {"powder", "mainframe"}
+SHADOWED = {"module", "key-up", "key-held", "round-up", "round-held", "led-lit", "led-unlit", "handle", "screw"}
 
 
 # ---- Light, camera, render -----------------------------------------------------

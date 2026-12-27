@@ -92,8 +92,8 @@ func TestOpenViewDividesTheWindow(t *testing.T) {
 				t.Errorf("Trays.Right = %v, want %v", v.Trays.Right, want)
 			}
 			// The ruler runs down the picture's left edge from its top row,
-			// and on beside the bottom tray, for vblank's band.
-			if want := image.Rect(tt.picture.Min.X-24, tt.picture.Min.Y, tt.picture.Min.X, h); v.Ruler != want {
+			// and on beside the bottom tray, for vblank's band: 262 Scanlines.
+			if want := image.Rect(tt.picture.Min.X-24, tt.picture.Min.Y, tt.picture.Min.X, tt.picture.Min.Y+262*tt.scale); v.Ruler != want {
 				t.Errorf("Ruler = %v, want %v", v.Ruler, want)
 			}
 		})

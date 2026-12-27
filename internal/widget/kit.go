@@ -4,7 +4,7 @@ package widget
 // of modelled trays, wells and controls, which kit/build_kit.py renders, and
 // how they are cut and scaled. A part is drawn at its own size, one of its
 // pixels to one of the window's. To fill a larger space, its middle is
-// stretched (nine-slice) or it is repeated (the tray's texture). Every value
+// stretched (nine-slice) or it is repeated (a texture). Every value
 // and label is drawn live on top.
 
 import (
@@ -57,7 +57,7 @@ var (
 // partTexture is the grain of a tray's face, which repeats.
 var partTexture = part{name: "powder"}
 
-// textureSize is the texture's width and height.
+// textureSize is a texture's width and height.
 const textureSize = 256
 
 // decode reads p's image from the files built into the program.
@@ -151,6 +151,17 @@ func tiles(size int, r image.Rectangle) []image.Point {
 	return out
 }
 
+// repeat draws p, a texture, again and again over r. It starts from r's own
+// corner, so the grain moves with what it is on.
+func (p part) repeat(dst *ebiten.Image, r image.Rectangle) {
+	clip := dst.SubImage(r).(*ebiten.Image)
+	for _, at := range tiles(textureSize, r) {
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(float64(at.X), float64(at.Y))
+		clip.DrawImage(p.image(), &op)
+	}
+}
+
 // A tray's edge, in window pixels.
 const (
 	TrayShadow = 16 // how far its shadow reaches outside it
@@ -166,14 +177,7 @@ const textureInset = 6
 // TrayEdge outside it.
 func Tray(dst *ebiten.Image, r image.Rectangle) {
 	Shadow(dst, r)
-	face := r.Inset(textureInset)
-	clip := dst.SubImage(face).(*ebiten.Image)
-	for _, at := range tiles(textureSize, face) {
-		var op ebiten.DrawImageOptions
-		// From the tray's own corner, so the grain moves with it.
-		op.GeoM.Translate(float64(at.X), float64(at.Y))
-		clip.DrawImage(partTexture.image(), &op)
-	}
+	partTexture.repeat(dst, r.Inset(textureInset))
 }
 
 // Shadow draws the shadow round a tray at r. The part it is drawn from has the

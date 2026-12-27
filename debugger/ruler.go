@@ -24,10 +24,10 @@ const scanlinesPerFrame = 262
 // picture's left edge (docs/design/ui.md, 4.8).
 const RulerWidth = 24
 
-// rulerHeight returns the raster ruler's height in window pixels with the
+// RulerHeight returns the raster ruler's height in window pixels with the
 // picture at scale: a row for every Scanline, so the picture's 240 and then
 // vblank's band below them.
-func rulerHeight(scale int) int { return scanlinesPerFrame * scale }
+func RulerHeight(scale int) int { return scanlinesPerFrame * scale }
 
 // RulerRow returns where scanline's row sits in the raster ruler, from the
 // ruler's top-left corner, with the picture drawn at scale: as tall as the
@@ -68,7 +68,7 @@ type rulerView struct {
 // row and crosses the lanes, and a tick can land on the beam's own
 // Scanline, so the ticks must go over both.
 func (v *rulerView) draw(screen *ebiten.Image, ruler *Ruler, beam int, at image.Point, scale int, alpha float32) {
-	height := rulerHeight(scale)
+	height := RulerHeight(scale)
 	if v.image == nil || v.image.Bounds().Dy() != height {
 		v.image = ebiten.NewImage(RulerWidth, height)
 	}

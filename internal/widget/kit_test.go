@@ -189,10 +189,17 @@ func TestPartsStretchWithoutAGradient(t *testing.T) {
 	}
 }
 
-// The tray's texture repeats, so its opposite edges must meet as smoothly as
-// any two neighbouring lines inside it do.
-func TestTextureRepeatsWithoutASeam(t *testing.T) {
-	img := widget.PartImage("powder")
+// A texture repeats, so its opposite edges must meet as smoothly as any two
+// neighbouring lines inside it do.
+func TestTexturesRepeatWithoutASeam(t *testing.T) {
+	for _, name := range []string{"powder", "mainframe"} {
+		t.Run(name, func(t *testing.T) { checkSeam(t, widget.PartImage(name)) })
+	}
+}
+
+// checkSeam checks that a texture's opposite edges meet.
+func checkSeam(t *testing.T, img *image.NRGBA) {
+	t.Helper()
 	size := img.Bounds().Dx()
 	if img.Bounds() != image.Rect(0, 0, 256, 256) {
 		t.Fatalf("the texture is %v, want 256 x 256", img.Bounds())
