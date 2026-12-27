@@ -4,8 +4,8 @@ package widget
 // of modelled trays, wells and controls, which kit/build_kit.py renders, and
 // how they are cut and scaled. A part is drawn at its own size, one of its
 // pixels to one of the window's. To fill a larger space, its middle is
-// stretched (nine-slice) or it is repeated (a texture). Every value
-// and label is drawn live on top.
+// stretched (nine-slice) or it is repeated (a texture). Every value and label
+// is drawn live on top.
 
 import (
 	"embed"

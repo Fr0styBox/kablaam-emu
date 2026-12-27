@@ -32,7 +32,7 @@ type Shot struct {
 	Game        *Game
 	Frame       uint64        // the Frame to capture at the start of; 1 or more
 	Debugger    bool          // whether to open the Debugger's trays for the capture
-	Slide       int           // stops the trays this many ticks into their slide, from 1 to MaxSlide; 0 lets them open. Not for use with Tabs or Browse
+	Slide       int           // how many ticks into their slide to stop the trays, from 1 to MaxSlide; 0 lets them open, as Tabs and Browse need
 	Grid        debugger.Grid // the grid over the picture; it shows only with Debugger
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
@@ -73,10 +73,11 @@ const MaxSlide = slideTicks - 1
 var _ ebiten.Game = (*Shot)(nil)
 
 // Update runs the Game's tick. The first tick turns the grid to Grid, opens
-// the trays if Debugger is set and Slide isn't, sets the Breakpoints, and sets run control
-// running to Frame, where it pauses. It also asks the Game for Tabs presses
-// of Tab, which it makes one a tick once the trays are open or the strip
-// shows. Once Draw has read the screen, Update crops and scales it, writes it
+// the trays if Debugger is set and Slide isn't, sets the Breakpoints, and sets
+// run control running to Frame, where it pauses. With Slide the trays start
+// out only then, so that they stop at the same place and Frame each time. It
+// also asks the Game for Tabs presses of Tab, which it makes one a tick once
+// the trays are open or the strip shows. Once Draw has read the screen, Update crops and scales it, writes it
 // to Out as a PNG and returns ebiten.Termination, which closes the window; or
 // the error of a Crop that runs off the screen, or of the write.
 //
