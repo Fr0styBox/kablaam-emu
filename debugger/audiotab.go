@@ -415,6 +415,7 @@ func (b *bottomTray) drawAudio(screen *ebiten.Image) {
 			}
 		}
 		widget.Text(screen, row.summary.text, widget.Caption, float64(row.summary.at.X), float64(row.summary.at.Y), widget.Dim)
+		widget.Recess(screen, row.trace)
 		b.traces[i].draw(screen, row.trace.Min, 1)
 	}
 }
@@ -423,17 +424,19 @@ func (b *bottomTray) drawAudio(screen *ebiten.Image) {
 // is heard, the speaker and its name. A muted channel's button is pressed in
 // and its speaker crossed, so the LED's colour never says it alone.
 func (b *bottomTray) drawChannelName(screen *ebiten.Image, row audioRow, name string) {
-	state, led, fg := widget.ButtonNormal, widget.Ch3, widget.Silk
-	if row.muted {
-		state, led = widget.ButtonPressed, widget.Ch3Unlit
-	}
-	if b.toggleMute == nil {
-		fg = widget.Dim
+	state := widget.ButtonNormal
+	switch {
+	case b.toggleMute == nil:
+		state = widget.ButtonDisabled
+	case row.muted:
+		state = widget.ButtonPressed
 	}
 	r := row.name
+	state = b.press.Look(r, state)
+	fg := state.LabelColour()
 	middle := (r.Min.Y + r.Max.Y) / 2
 	widget.Button(screen, r, widget.NoIcon, "", state)
-	widget.LED(screen, r.Min.X+ledX, middle-widget.LEDSize/2, led)
+	widget.LED(screen, r.Min.X+ledX, middle-widget.LEDSize/2, !row.muted)
 	widget.Speaker(screen, r.Min.X+speakerX, middle, fg, row.muted)
 	widget.Text(screen, name, widget.Label, float64(r.Min.X+nameX), float64(r.Min.Y), fg)
 }

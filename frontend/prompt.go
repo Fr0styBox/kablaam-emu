@@ -69,28 +69,30 @@ func (g *Game) drawPrompt(screen *ebiten.Image, picture image.Rectangle) {
 	if g.prompt == nil {
 		g.prompt = newPrompt()
 	}
-	size := g.prompt.Bounds().Size()
+	size := layoutPrompt().size
 	at := placeIn(picture, size)
 	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(-widget.TrayShadow, -widget.TrayShadow)
 	op.GeoM.Scale(float64(at.Dx())/float64(size.X), float64(at.Dy())/float64(size.Y))
 	op.GeoM.Translate(float64(at.Min.X), float64(at.Min.Y))
 	op.Filter = ebiten.FilterLinear
 	screen.DrawImage(g.prompt, &op)
 }
 
-// newPrompt is the prompt drawn at its own size. It never changes, so it is
-// drawn once.
+// newPrompt is the prompt drawn at its own size, with room round the plate for
+// its shadow. It never changes, so it is drawn once.
 func newPrompt() *ebiten.Image {
 	l := layoutPrompt()
-	plate := ebiten.NewImage(l.size.X, l.size.Y)
-	plate.Fill(widget.Bezel)
-	widget.Outline(plate, plate.Bounds(), widget.Rule)
+	shadow := image.Pt(widget.TrayShadow, widget.TrayShadow)
+	plate := image.Rectangle{Min: shadow, Max: shadow.Add(l.size)}
+	img := ebiten.NewImage(plate.Max.X+shadow.X, plate.Max.Y+shadow.Y)
+	widget.Tray(img, plate)
 	text := func(s string, r widget.Role, at image.Point, c color.Color) {
-		widget.Text(plate, s, r, float64(at.X), float64(at.Y), c)
+		widget.Text(img, s, r, float64(plate.Min.X+at.X), float64(plate.Min.Y+at.Y), c)
 	}
-	widget.Button(plate, l.button, widget.NoIcon, promptButton, widget.ButtonDisabled)
+	widget.Button(img, l.button.Add(shadow), widget.NoIcon, promptButton, widget.ButtonDisabled)
 	text(promptKey, widget.Label, l.key, widget.Dim)
 	text(promptNote, widget.Label, l.note, widget.Silk)
 	text(promptCommand, widget.Value, l.command, widget.Silk)
-	return plate
+	return img
 }

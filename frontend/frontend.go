@@ -359,6 +359,7 @@ func errorAt(picture image.Rectangle) image.Point {
 func (g *Game) drawDebugger(screen *ebiten.Image) {
 	v := g.view()
 	screen.Fill(widget.Well)
+	g.debugger.DrawShadows(screen)
 	if g.picture != nil {
 		var op ebiten.DrawImageOptions
 		// The default filter is nearest, so pixels stay sharp, between

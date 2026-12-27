@@ -41,6 +41,9 @@ const (
 	controlGap      = widget.Unit
 	groupGap        = widget.PanelGap // between groups of controls
 	tabGap          = controlGap / 2  // between the tabs, which are one group
+	tabSpineX       = 5               // a tab's channel spine, from its left edge
+	tabSpineEnds    = 5               // how far the spine stops short of its top and bottom
+	tabNameX        = 15              // a tab's name, from its left edge
 	fieldDigits     = 6               // the most the Run to Frame field takes: over 4 hours of Frames
 
 	pickerRowY     = PatternTableSize + captionLine + widget.Unit // the palette picker's first row, below the pattern tables' top
@@ -84,6 +87,8 @@ type bottomTray struct {
 	nametables view
 	patterns   [2]view
 	scroll     image.Rectangle // ScrollWindow, from the last update
+
+	press widget.Press // the key the mouse is holding down; the Debugger sets it each tick
 }
 
 // bottomTab is which of the bottom tray's views is open.
@@ -124,6 +129,10 @@ func (b button) state() widget.ButtonState {
 	}
 	return widget.ButtonNormal
 }
+
+// look is how btn is drawn this tick: as its state says, or down while the
+// mouse holds it.
+func (b *bottomTray) look(btn button) widget.ButtonState { return b.press.Look(btn.rect, btn.state()) }
 
 // textField is the Run to Frame field: where it is, what is typed in it,
 // whether it has keyboard focus, which shows its caret, and its
@@ -544,31 +553,43 @@ var (
 	}
 )
 
+// bottomBody is the bottom tray's body, for the tray at tray. Its lower edge
+// runs off the foot of the window: the views leave no room for one.
+func bottomBody(tray image.Rectangle) image.Rectangle {
+	tray.Max.Y += widget.TrayEdge
+	return tray
+}
+
 // draw paints the layout onto screen.
 func (b *bottomTray) draw(screen *ebiten.Image) {
 	l := &b.layout
 	if l.tray.Empty() {
 		return
 	}
-	widget.Fill(screen, l.tray, widget.Bezel)
+	// Clipped to the tray: the top row's keys stand so near its edge that their
+	// shadows would reach the picture.
+	screen = screen.SubImage(l.tray).(*ebiten.Image)
+	widget.TrayBody(screen, bottomBody(l.tray))
 	widget.HRule(screen, l.tray.Min.X, l.tray.Max.X, l.tray.Min.Y+controlRule)
 
 	for _, c := range l.controls {
-		widget.Button(screen, c.rect, c.icon, c.label, c.state())
+		widget.Button(screen, c.rect, c.icon, c.label, b.look(c))
 	}
 	for _, t := range l.labels {
 		widget.Text(screen, t.text, widget.Label, float64(t.at.X), float64(t.at.Y), widget.Dim)
 	}
-	widget.Button(screen, l.goButton.rect, l.goButton.icon, l.goButton.label, l.goButton.state())
+	widget.Button(screen, l.goButton.rect, l.goButton.icon, l.goButton.label, b.look(l.goButton))
 	widget.TextField(screen, l.field.rect, l.field.text, l.field.focused)
 	for tab, r := range l.tabs {
-		state, label := widget.ButtonNormal, widget.Silk
+		state := widget.ButtonNormal
 		if bottomTab(tab) == b.tab {
-			state, label = widget.ButtonSelected, widget.Bezel
+			state = widget.ButtonSelected
 		}
+		state = b.press.Look(r, state)
 		widget.Button(screen, r, widget.NoIcon, "", state)
-		widget.Fill(screen, image.Rect(r.Min.X+widget.Radius, r.Min.Y, r.Min.X+widget.Radius+widget.SpineWidth, r.Max.Y), tabInfo[tab].channel)
-		widget.Text(screen, tabInfo[tab].name, widget.Label, float64(r.Min.X+widget.Radius+widget.SpineWidth+widget.Unit), float64(r.Min.Y), label)
+		spine := image.Rect(r.Min.X+tabSpineX, r.Min.Y+tabSpineEnds, r.Min.X+tabSpineX+widget.SpineWidth, r.Max.Y-tabSpineEnds)
+		widget.Fill(screen, spine, tabInfo[tab].channel)
+		widget.Text(screen, tabInfo[tab].name, widget.Label, float64(r.Min.X+tabNameX), float64(r.Min.Y), state.LabelColour())
 	}
 
 	switch {
@@ -589,23 +610,25 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 		widget.Text(screen, t.text, widget.Label, float64(t.at.X), float64(t.at.Y), widget.Silk)
 	}
 	if r := l.reset; r != nil {
-		widget.Button(screen, r.rect, r.icon, r.label, r.state())
+		widget.Button(screen, r.rect, r.icon, r.label, b.look(*r))
 	}
 	for _, t := range l.hint {
 		widget.Text(screen, t.text, widget.Caption, float64(t.at.X), float64(t.at.Y), widget.Dim)
 	}
 	widget.Text(screen, l.caption[0].text, widget.Label, float64(l.caption[0].at.X), float64(l.caption[0].at.Y), widget.Silk)
 	widget.Text(screen, l.caption[1].text, widget.Label, float64(l.caption[1].at.X), float64(l.caption[1].at.Y), widget.Dim)
-	widget.Button(screen, l.grid.rect, l.grid.icon, l.grid.label, l.grid.state())
+	widget.Button(screen, l.grid.rect, l.grid.icon, l.grid.label, b.look(l.grid))
 }
 
 // drawViews paints the nametables with the scroll outline, the pattern
 // tables and their names, and the palette picker.
 func (b *bottomTray) drawViews(screen *ebiten.Image) {
 	l := &b.layout
+	widget.Recess(screen, l.nametables)
 	b.nametables.draw(screen, l.nametables.Min, 1.0/nametablesScale)
 	b.outlineScroll(screen, l.nametables)
 	for table, r := range l.patterns {
+		widget.Recess(screen, r)
 		b.patterns[table].draw(screen, r.Min, 1)
 		n := l.patternNames[table]
 		widget.Text(screen, n.text, widget.Caption, float64(n.at.X), float64(n.at.Y), widget.Dim)

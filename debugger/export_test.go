@@ -122,3 +122,14 @@ func CaptionHint(d *Debugger) []string {
 	}
 	return lines
 }
+
+// ControlLook returns how the control row's button with label looks, as the
+// last Update left it.
+func ControlLook(d *Debugger, label string) widget.ButtonState {
+	for _, c := range d.bottom.layout.controls {
+		if c.label == label {
+			return d.bottom.look(c)
+		}
+	}
+	panic("no control labelled " + label)
+}

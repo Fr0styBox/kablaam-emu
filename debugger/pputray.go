@@ -423,6 +423,10 @@ func (l *ppuLayout) drawPalette(screen *ebiten.Image, body image.Rectangle) {
 		y := l.swatchAt[row*swatchColumns].Min.Y - swatchInset
 		widget.Text(screen, name, widget.Label, float64(l.left), float64(y), widget.Dim)
 	}
+	// Each palette's four swatches sit in one well.
+	for i := 0; i < paletteEntries; i += colorsPerPalette {
+		widget.Recess(screen, l.swatchAt[i].Union(l.swatchAt[i+colorsPerPalette-1]))
+	}
 	for i, r := range l.swatchAt {
 		widget.Fill(screen, r, l.swatches[i].RGBA)
 	}
