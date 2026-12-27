@@ -33,6 +33,6 @@ jobs:
         run: scripts/check.sh
 
       # The audio ring buffer is where the game's goroutine and the device's
-      # meet. The author's machine has no cgo, so the race detector runs here.
+      # meet, and the ROM browser reads folders in goroutines. The author's machine has no cgo, so the race detector runs here.
       - name: Race detector
-        run: go test -race -short -count=1 ./frontend/audio
+        run: go test -race -short -count=1 ./frontend/audio ./frontend/rombrowser

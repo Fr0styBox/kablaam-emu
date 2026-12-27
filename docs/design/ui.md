@@ -201,7 +201,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass. Until the ROM browser (#284) and drag-and-drop (#285) are built, its button is dim and it says to run `kablaam game.nes` instead.
+- The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV. On a glass too small for it, it shrinks to 90% of the glass. Until drag-and-drop (#285) is built, it has only the button and its shortcut.
 - Pause, Reset and Power off are disabled (dim) with no ROM (4.5 has the strip). Every action is a button; the shortcut is printed beside it where there is one.
 - The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`frontend/tv/model/build_tv.py`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. `frontend/tv/model/README.md` records how it was made and its licence, CC BY 4.0.
 - **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
@@ -210,32 +210,36 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 
 ### 4.3 ROM browser and drag-and-drop
 
-**Browser.** A sheet rises over the bottom of the window; the TV stays visible above it, dimmed to 40%. Left-aligned list, one ROM per row, read from the iNES header so a stranger knows before choosing whether it will run.
+**Browser.** A sheet rises over the bottom 60% of the window in 300 ms, eased like the Debugger's trays, and drops away in 120 ms; the TV stays visible above it, dimmed to 40%. With reduced motion it comes and goes at once. Left-aligned list, one ROM per row, read from the iNES header so a stranger knows before choosing whether it will run.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────────┐
 │            (TV, dimmed)                                                                    │
 │                                                                                            │
-│                                                                                            │
 ├────────────────────────────────────────────────────────────────────────────────────────────┤
 │  Choose a ROM                                                                   [ Close ]  │
-│                                                                                            │
-│  Folder  C:\Users\...\roms                [ Change folder... ]   Filter [ mario_       ]   │
-│ ────────────────────────────────────────────────────────────────────────────────────────── │
-│  Name                                       Mapper            Size      Runs here?         │
-│ ▶Super Mario Bros. (World).nes              0  NROM           40 KB     Yes                │
-│  Super Mario Bros. 3 (USA) (Rev 1).nes      4  MMC3           384 KB    No: needs MMC3     │
-│  Dr. Mario (USA).nes                        1  MMC1           64 KB     No: needs MMC1     │
-│  notes.txt                                  (not an NES ROM)            No                 │
-│ ────────────────────────────────────────────────────────────────────────────────────────── │
-│  Enter or double-click to power on.   Up/Down to move.   Typing filters the list.          │
-│  Mapper 4 (MMC3) isn't supported yet, so this ROM can't be powered on.  (on the dim row)   │
+│  Folder  C:\Users\...\nes                                       Filter [              ]   │
+│    Name                                     Mapper            Size      Runs here?         │
+│ ┌────────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │  ▤ Up to Games                                                                         │ │
+│ │  ▤ homebrew                                                                            │ │
+│ │  Dr. Mario (USA).nes                      1  MMC1           64 KB     No: needs MMC1   │ │
+│ │  Super Mario Bros. (World).nes            0  NROM           40 KB     Yes              │ │
+│ │▶ Super Mario Bros. 3 (USA) (Rev 1).nes    4  MMC3          384 KB     No: needs MMC3   │ │
+│ └────────────────────────────────────────────────────────────────────────────────────────┘ │
+│  Up/Down to move.   Typing filters the list.   Esc closes.                                 │
+│  Mapper 4 (MMC3) isn't supported yet, so this ROM can't be powered on.                     │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- "Runs here?" says plainly what will happen. A row that can't run is drawn dim and can't be powered on: no button offers to do something that can't be done. It can still be selected (keyboard or mouse), and the footer then says why, in full.
-- The folder is kept in the settings file (4.6). `[ Change folder... ]` moves through folders in the same list, so it works from a gamepad too.
-- **Gamepad**: the D-pad moves, A chooses, B goes back or closes. Every choice in the browser can be made without a mouse or a keyboard; the filter is the exception.
+- "Runs here?" says plainly what will happen, and it is the Core's own answer. A row that can't run is drawn dim and can't be powered on: no button offers to do something that can't be done. It can still be selected (keyboard or mouse), and the footer then says why, in full, and leaves out powering on.
+- **Folders are in the list**, first, starting with the way up; above a drive's root are the drives. There is no separate mode for changing folder, so it works from a gamepad too. The folder is kept in the settings file (4.6, #288). Until then the browser starts in the folder of the ROM kablaam was launched with, or the one it was run from, and stays where the player left it.
+- **Only `.nes` files are listed**, so a folder of downloads stays readable. One without an iNES header, or cut short, is listed dim with the reason.
+- **Opening it**: Ctrl+O, over the TV or the Debugger view; the strip's button; the prompt's button; and from the idle TV, a gamepad's A or Start. Not while a Replay is recording (4.4).
+- **A running game is held** while the sheet is open, silent, and plays on when it closes. It isn't a pause: the TV doesn't say `PAUSED`, and a game the player had paused stays paused. A key still down as the sheet closes doesn't reach the game until it is let go and pressed again.
+- **Filter**: typing shows the names with every word typed in them, in any order and either case. Esc clears it, and a second Esc closes the sheet.
+- **Gamepad**: the D-pad moves, A chooses, B goes back to the last folder, or closes. Every choice in the browser can be made without a mouse or a keyboard; the filter is the exception. The footer names the controls of whichever was used last.
+- **Folders are read in the background**, so a slow drive never stalls the window. After 200 ms the list says it is reading, and the way up works meanwhile.
 
 **Drag-and-drop.** While a file is dragged over the window, the TV's screen shows a drop target: the snow dims and a 2 px silk dashed outline is inset in the screen, with "Drop to power on". Over the Debugger view, the same outline sits in the picture's well.
 
@@ -281,7 +285,7 @@ The picture fills the TV's screen at whatever scale fits (the shader smooths non
 - Tab shows it and moves focus through it, dim buttons included; Enter or Space presses, and Esc lets go. A click shows a hidden strip but presses nothing.
 - Pointing at a dim button, or focusing it, says why on a plate just above it: no ROM loaded, a Replay recording, and so on. The plate also says why Power off failed.
 - Pause says Resume while paused. Reset runs on, as a NES's does, even from a pause or an error; the Debugger's Reset pauses.
-- Choose a ROM (#284), Volume (#287) and Display (#286) are dim until they are built.
+- Volume (#287) and Display (#286) are dim until they are built.
 
 The strip also holds a volume control. Changing the volume, from the strip or the keyboard, shows it in the TV's OSD for a moment, in the channel number's place and style (4.2). Alt+Enter goes fullscreen and back: F11 steps a Scanline in the Debugger.
 

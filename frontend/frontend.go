@@ -24,6 +24,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/frontend/rombrowser"
 	"github.com/seanscott00/kablaam-emu/frontend/tv"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
@@ -45,6 +46,10 @@ type Game struct {
 	// Display is how the Console view looks. It can be changed at any time, and
 	// changes nothing in the Debugger view.
 	Display tv.Settings
+
+	// ROMFolder is the folder the ROM browser opens at, and follows the player
+	// from folder to folder. Empty is the folder kablaam was run from.
+	ROMFolder string
 
 	tv          tv.TV  // draws the Console view
 	shimmerTick uint64 // the ticks run, which move the Console view's shimmer and snow
@@ -69,6 +74,13 @@ type Game struct {
 	strip         strip               // the Console view's control strip (strip.go)
 	stripMode     stripMode           // whether it comes and goes; a Shot holds it or leaves it out
 	pointerHidden bool                // whether the mouse pointer is hidden over the window
+
+	browser    *rombrowser.Browser // the ROM browser's sheet (browse.go)
+	browseKeys func() browseKeys   // reads the tick's keys and gamepad for it
+	padEdges   padEdges            // which gamepad buttons go down on a tick, for it
+
+	buttons   func() nes.Buttons // reads port 1's buttons
+	stillHeld nes.Buttons        // those held since the browser had them, kept from the Console until let go
 
 	noPausedOSD bool // leaves PAUSED off the picture, for a Shot (osd.go)
 
@@ -104,8 +116,9 @@ func NewIdleGame() *Game {
 	g := &Game{
 		Display: tv.Default(), window: ebitenWindow{}, size: size, screen: size,
 		title: Title(""), log: os.Stderr,
+		browser: rombrowser.New(rombrowser.Disk{}),
 	}
-	g.input = g.readInput
+	g.input, g.browseKeys, g.buttons = g.readInput, g.readBrowseKeys, g.pollButtons
 	g.debugger.ReplayActions = g.replayActions()
 	g.debugger.ToggleMute = g.toggleMute
 	return g
@@ -155,6 +168,9 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // Last it colours the picture, so a step made from the panels shows at once,
 // part of a Frame and all.
 //
+// While the ROM browser is open it has the tick's input, and the Console is held
+// where it was, without a pause (browse.go).
+//
 // In a window too small for the trays, the slide waits for a Layout to make
 // the screen large enough for them: catching up, several Updates can follow
 // one Layout.
@@ -177,12 +193,13 @@ func (g *Game) Update() error {
 	}
 	g.debugger.Run.NextTick()
 	g.stepPower()
-	if g.Console != nil {
+	in := g.updateBrowser(g.input())
+	buttons := g.releasedSince(g.buttons())
+	if g.Console != nil && !g.browser.IsOpen() {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
 			_ = g.StopRecording() // the Input tab's row says how it went,
 			g.drawer.open = true  // so show it
 		}
-		buttons := g.pollButtons()
 		if g.player != nil {
 			buttons = g.play()
 		}
@@ -191,7 +208,7 @@ func (g *Game) Update() error {
 		g.runKeys(inpututil.IsKeyJustPressed, ebiten.IsKeyPressed)
 		g.runFrame()
 	}
-	if inpututil.IsKeyJustPressed(debugger.ToggleKey) {
+	if inpututil.IsKeyJustPressed(debugger.ToggleKey) && !g.browser.IsOpen() {
 		g.ToggleDebugger()
 	}
 	g.fullscreenKeys(inpututil.IsKeyJustPressed, ebiten.IsKeyPressed)
@@ -199,9 +216,10 @@ func (g *Game) Update() error {
 	g.debugger.Replay = g.replayStatus()
 	g.showMutes()
 	if g.drawer.showing() {
-		g.debugger.Update(g.Console, g.view().Trays, g.input())
+		g.debugger.Update(g.Console, g.view().Trays, in)
 	}
-	g.updateStrip()
+	g.updatePrompt(in)
+	g.updateStrip(in)
 	if g.Console != nil {
 		g.colour()
 	}
@@ -315,6 +333,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	} else {
 		g.drawDebugger(screen)
 	}
+	g.browser.Draw(screen)
 }
 
 // consoleShows reports whether the window shows the Console view: the trays

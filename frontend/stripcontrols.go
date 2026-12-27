@@ -45,11 +45,8 @@ func because(name, why string) widget.Explanation {
 // stripControls is the strip's controls as the Game stands, from left to right,
 // not yet laid out.
 func (g *Game) stripControls() []stripControl {
-	choose := stripControl{label: "Choose a ROM", why: notBuilt("Choose a ROM"), left: true}
-	choose.why.Second = "To play one now, run " + promptCommand + "."
-
 	return []stripControl{
-		choose,
+		stripControl{label: "Choose a ROM", left: true}.able(g.recordingBlocks("Choose a ROM"), done(g.openBrowser)),
 		g.pauseControl(),
 		g.resetControl(),
 		g.powerOffControl(),

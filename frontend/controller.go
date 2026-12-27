@@ -80,13 +80,19 @@ func CombineButtons(keys, pad nes.Buttons) nes.Buttons {
 	return b
 }
 
-// pollButtons reads port 1's buttons from the keyboard and every gamepad
-// with a standard layout. The keys play even while the Debugger has a text
-// field focused: its only field takes digits, and no game key is one. A
-// field that takes letters would need the keys muted while it is focused.
+// pollButtons reads port 1's buttons from the keyboard and the gamepads. The
+// keys play even while the Debugger has a text field focused: its only field
+// takes digits, and no game key is one. The ROM browser's filter takes letters,
+// so releasedSince keeps the keys from the Console while it is open.
 func (g *Game) pollButtons() nes.Buttons {
-	keys := KeyButtons(ebiten.IsKeyPressed)
-	var pad nes.Buttons
+	pad, _ := g.pollPads()
+	return CombineButtons(KeyButtons(ebiten.IsKeyPressed), pad)
+}
+
+// pollPads reads the buttons every gamepad with a standard layout presses, and
+// whether any presses its right face button, which plays nothing but is where
+// many pads have B.
+func (g *Game) pollPads() (pad nes.Buttons, east bool) {
 	g.padIDs = ebiten.AppendGamepadIDs(g.padIDs[:0])
 	for _, id := range g.padIDs {
 		if !ebiten.IsStandardGamepadLayoutAvailable(id) {
@@ -95,6 +101,7 @@ func (g *Game) pollButtons() nes.Buttons {
 		pressed := func(b ebiten.StandardGamepadButton) bool {
 			return ebiten.IsStandardGamepadButtonPressed(id, b)
 		}
+		east = east || pressed(ebiten.StandardGamepadButtonRightRight)
 		pad |= PadButtons(Pad{
 			Up:     pressed(ebiten.StandardGamepadButtonLeftTop),
 			Down:   pressed(ebiten.StandardGamepadButtonLeftBottom),
@@ -108,5 +115,5 @@ func (g *Game) pollButtons() nes.Buttons {
 			StickY: ebiten.StandardGamepadAxisValue(id, ebiten.StandardGamepadAxisLeftStickVertical),
 		})
 	}
-	return CombineButtons(keys, pad)
+	return pad, east
 }

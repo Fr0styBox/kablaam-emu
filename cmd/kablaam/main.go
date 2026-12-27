@@ -3,7 +3,7 @@
 //	go run ./cmd/kablaam [path/to/game.nes]
 //
 // With no ROM it opens on an idle TV: channel 3, with nothing but snow, and a
-// prompt saying how to play one. With a ROM and no flags, the TV is black for a
+// prompt to choose one. With a ROM and no flags, the TV is black for a
 // moment, as one is when a console is switched on, and then the game starts.
 //
 // It plays the game's sound on the default audio device, and falls silent while
@@ -24,6 +24,14 @@
 // Its Reset runs on, where the Debugger's pauses. A button that can't act is dim,
 // and pointing at it says why. Tab shows the strip too, and moves keyboard focus
 // through it, which holds it open until Esc.
+//
+// Ctrl+O, or either Choose a ROM button, opens the ROM browser: a sheet that
+// lists a folder's ROMs, and says which run here and why the others don't. It
+// starts in the folder of the ROM on the command line, or the one kablaam was run
+// from. The arrows move, Enter or a double-click powers a ROM on or opens a
+// folder, typing filters the list, and Esc clears the filter, then closes. On a
+// gamepad, A or Start opens it from the idle TV, the D-pad moves, A chooses and
+// B goes back. A running game is held while it is open.
 //
 // F1 leaves the TV for the plain picture, and slides the Debugger's trays open
 // around it, and shut again: the CPU's on the left, the PPU's on the right, and the control row and
@@ -135,6 +143,13 @@
 // the TV, and -strip the control strip. None goes with -debugger, whose picture is
 // always plain.
 //
+// -browse opens the ROM browser at a folder, with -filter typed into its filter
+// and Down pressed -down times:
+//
+//	go run ./cmd/kablaam -shot out.png -browse path/to/roms -filter mario -down 1
+//
+// It goes with -debugger too, but not with -strip or -tab.
+//
 // More flags set up the Debugger for the screenshot, and trim it:
 //
 //	go run ./cmd/kablaam -shot out.png -frames 9 -debugger -grid tiles -tab 3 \
@@ -184,7 +199,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
 	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
-	"                    [-display settings] [-paused] [-strip [-tab n]]\n" +
+	"                    [-display settings] [-paused] [-strip [-tab n]] [-browse folder [-filter text] [-down n]]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
 // options is what the command line asks for.
@@ -206,6 +221,9 @@ type options struct {
 	tabs        int             // how many times to press Tab in the Debugger or the strip before the screenshot
 	display     tv.Settings     // how the Console view looks in the screenshot
 	paused      bool            // whether the screenshot shows PAUSED on the TV
+	browse      string          // the folder the screenshot's ROM browser is open at; "" leaves it shut
+	filter      string          // what is typed into its filter
+	down        int             // how many times to press Down in it
 	tone        bool            // play the audio test tone instead of a ROM
 }
 
@@ -255,6 +273,9 @@ func parseArgs(args []string) (options, error) {
 		o.display, err = parseDisplay(s)
 		return err
 	})
+	fs.StringVar(&o.browse, "browse", "", "open the ROM browser at this folder for the screenshot")
+	fs.StringVar(&o.filter, "filter", "", "type this into the ROM browser's filter")
+	fs.IntVar(&o.down, "down", 0, "press Down this many times in the ROM browser")
 	fs.BoolVar(&o.paused, "paused", false, "show PAUSED on the TV, which a screenshot leaves out")
 	fs.BoolVar(&o.strip, "strip", false, "show the Console view's control strip, which a screenshot leaves out")
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
@@ -305,6 +326,12 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-paused can't go with -debugger: the control row says it is paused, and the TV isn't there")
 		case f.Name == "strip" && o.debugger:
 			err = errors.New("-strip can't go with -debugger: the control strip is in the Console view")
+		case f.Name == "browse" && o.browse == "":
+			err = errors.New("-browse needs a folder to open the ROM browser at")
+		case (f.Name == "filter" || f.Name == "down") && o.browse == "":
+			err = fmt.Errorf("-%s needs -browse: it is for the ROM browser's list", f.Name)
+		case (f.Name == "strip" || f.Name == "tab") && o.browse != "":
+			err = fmt.Errorf("-%s can't go with -browse: the ROM browser takes the strip's place, and all the keys", f.Name)
 		case f.Name == "tab" && !o.debugger && !o.strip:
 			err = errors.New("-tab needs -debugger or -strip: it focuses their controls")
 		}
@@ -317,6 +344,9 @@ func parseArgs(args []string) (options, error) {
 	}
 	if o.scale < 1 {
 		return options{}, errors.New("-scale must be 1 or more")
+	}
+	if o.down < 0 {
+		return options{}, errors.New("-down must be 0 or more")
 	}
 	if o.tabs < 0 {
 		return options{}, errors.New("-tab must be 0 or more")
@@ -486,13 +516,15 @@ func newGame(o options, rom []byte) *frontend.Game {
 	if o.rom == "" {
 		return frontend.NewIdleGame()
 	}
-	name := filepath.Base(o.rom)
+	folder, name := filepath.Dir(o.rom), filepath.Base(o.rom)
 	if o.shot == "" && o.play == "" && o.record == "" {
 		game := frontend.NewIdleGame()
+		game.ROMFolder = folder
 		game.Launch(name, rom)
 		return game
 	}
 	game := frontend.NewGame(rom)
+	game.ROMFolder = folder
 	game.SetTitle(frontend.Title(name))
 	return game
 }
@@ -531,6 +563,10 @@ func run(o options, rom []byte) error {
 		Tabs:        o.tabs,
 		Paused:      o.paused,
 		Out:         &buf,
+
+		Browse:       o.browse,
+		BrowseFilter: o.filter,
+		BrowseDown:   o.down,
 	}
 	// The Shot counts ticks, not seconds, so it needn't wait for the clock:
 	// one tick per drawn frame, with no vsync, runs as fast as it can.

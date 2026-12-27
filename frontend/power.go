@@ -142,9 +142,9 @@ func (g *Game) signal() signal {
 }
 
 // promptShows reports whether the prompt to choose a ROM is over the TV: with
-// no ROM in, and nothing else to say.
+// no ROM in, nothing else to say, and the ROM browser shut.
 func (g *Game) promptShows() bool {
-	return g.cart == nil && g.loadErr == nil && !g.drawer.showing()
+	return g.cart == nil && g.loadErr == nil && !g.drawer.showing() && !g.browser.IsOpen()
 }
 
 // Title is the window's title for the ROM file called name, or for none if it

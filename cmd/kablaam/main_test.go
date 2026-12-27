@@ -105,6 +105,17 @@ func TestParseArgs(t *testing.T) {
 			options{rom: "game.nes", shot: "out.png", frames: 60, scale: 1, paused: true}, false},
 		{"paused without shot", []string{"-paused", "game.nes"}, options{}, true},
 		{"paused with debugger, whose control row says it", []string{"-shot", "out.png", "-debugger", "-paused", "game.nes"}, options{}, true},
+		{"browse opens the ROM browser", []string{"-shot", "out.png", "-browse", "roms", "-filter", "mario", "-down", "2"},
+			options{shot: "out.png", frames: 60, scale: 1, browse: "roms", filter: "mario", down: 2}, false},
+		{"browse over the Debugger", []string{"-shot", "out.png", "-debugger", "-browse", "roms", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, scale: 1, debugger: true, browse: "roms"}, false},
+		{"browse without shot", []string{"-browse", "roms"}, options{}, true},
+		{"browse with no folder", []string{"-shot", "out.png", "-browse", ""}, options{}, true},
+		{"browse with strip, which it hides", []string{"-shot", "out.png", "-strip", "-browse", "roms"}, options{}, true},
+		{"browse with tab, which it doesn't take", []string{"-shot", "out.png", "-debugger", "-tab", "1", "-browse", "roms"}, options{}, true},
+		{"filter without browse, whose list it filters", []string{"-shot", "out.png", "-filter", "mario"}, options{}, true},
+		{"down without browse, whose list it moves in", []string{"-shot", "out.png", "-down", "1"}, options{}, true},
+		{"down negative", []string{"-shot", "out.png", "-browse", "roms", "-down", "-1"}, options{}, true},
 		{"tab negative", []string{"-shot", "out.png", "-debugger", "-tab", "-1", "game.nes"}, options{}, true},
 	}
 	for _, tt := range tests {

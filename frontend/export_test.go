@@ -9,6 +9,7 @@ import (
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend/tv"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
+	"github.com/seanscott00/kablaam-emu/nes"
 )
 
 // SetWindow swaps the OS window for w, so the external tests can see what the
@@ -161,7 +162,40 @@ func PromptParts() map[string]image.Rectangle {
 	return map[string]image.Rectangle{
 		"the button":   l.button,
 		"the shortcut": line(l.key, promptKey, widget.Label),
-		"the note":     line(l.note, promptNote, widget.Label),
-		"the command":  line(l.command, promptCommand, widget.Value),
 	}
 }
+
+// PromptButton returns where the prompt's button is on the screen.
+func (g *Game) PromptButton() image.Rectangle { return g.promptButton() }
+
+// BrowseKeys is a tick's keys and gamepad for the ROM browser.
+type BrowseKeys = browseKeys
+
+// SetBrowseKeys has the Game take the ROM browser's keys as ks, not from the
+// real ones.
+func (g *Game) SetBrowseKeys(ks BrowseKeys) { g.browseKeys = func() browseKeys { return ks } }
+
+// SetButtons has the Game take port 1's buttons from read, not from the real
+// keyboard and gamepads.
+func (g *Game) SetButtons(read func() nes.Buttons) { g.buttons = read }
+
+// BrowserOpen reports whether the ROM browser is open.
+func (g *Game) BrowserOpen() bool { return g.browser.IsOpen() }
+
+// BrowserShowing reports whether any of the ROM browser's sheet is in sight.
+func (g *Game) BrowserShowing() bool { return g.browser.Showing() }
+
+// BrowserAtRest reports whether the ROM browser has finished moving and reading.
+func (g *Game) BrowserAtRest() bool { return g.browser.AtRest() }
+
+// BrowserSelected returns the ROM browser's selected row.
+func (g *Game) BrowserSelected() string { return g.browser.Selected() }
+
+// BrowseKey reports whether Ctrl+O went down.
+var BrowseKey = browseKey
+
+// PadEdges finds the gamepad buttons that go down on a tick.
+type PadEdges = padEdges
+
+// Next returns the buttons of pad that weren't down on the last tick.
+func (e *padEdges) Next(pad nes.Buttons) nes.Buttons { return e.next(pad) }

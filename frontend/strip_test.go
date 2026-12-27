@@ -273,7 +273,10 @@ func TestStripSaysWhyAControlIsDim(t *testing.T) {
 		{"Reset while a Replay plays", playing, "Reset", "Reset: a Replay is playing, and a reset would desync it."},
 		{"Pause after an error", stopped, "Pause", "Pause: emulation stopped."},
 		{"Reset after an error", stopped, "Reset", ""},
-		{"Choose a ROM, until #284", newTrayGame, "Choose a ROM", "Choose a ROM: not built yet."},
+		{"Choose a ROM with no ROM", idle, "Choose a ROM", ""},
+		{"Choose a ROM while a game runs", newTrayGame, "Choose a ROM", ""},
+		{"Choose a ROM while a Replay plays", playing, "Choose a ROM", ""},
+		{"Choose a ROM while recording", recording, "Choose a ROM", "Choose a ROM: a Replay is recording, and can't reproduce it."},
 		{"Volume, until #287", newTrayGame, "Volume", "Volume: not built yet."},
 		{"Display, until #286", newTrayGame, "Display", "Display: not built yet."},
 	}
@@ -445,9 +448,6 @@ func TestStripTakesKeyboardFocus(t *testing.T) {
 	if got := g.StripFocus(); got != "Choose a ROM" {
 		t.Fatalf("StripFocus() after Tab = %q, want Choose a ROM", got)
 	}
-	if got := g.StripReason(); got != "Choose a ROM: not built yet." {
-		t.Errorf("StripReason() = %q, want why the focused button is dim", got)
-	}
 	p.still(2 * stripStillTicks)
 	p.checkAlpha("focused for 5 s", 1)
 
@@ -502,11 +502,12 @@ func TestStripFocusEndsWhenTheWindowIsResized(t *testing.T) {
 }
 
 func TestStripReasonFollowsTheLastPointedAt(t *testing.T) {
-	g, w := newTrayGame(t)
+	g, w := newIdleGame()
 	p := newStripPlayer(t, g, w)
 	p.hover("Volume")
 	p.do(widget.Input{Tab: true})
-	if got := g.StripReason(); got != "Choose a ROM: not built yet." {
+	p.do(widget.Input{Tab: true})
+	if got := g.StripReason(); got != "Pause: no ROM loaded." {
 		t.Errorf("StripReason() after Tab = %q, want the focused button's", got)
 	}
 	p.hover("Display")
@@ -514,7 +515,7 @@ func TestStripReasonFollowsTheLastPointedAt(t *testing.T) {
 		t.Errorf("StripReason() after moving the mouse = %q, want the button's under it", got)
 	}
 	p.move(overTV)
-	if got := g.StripReason(); got != "Choose a ROM: not built yet." {
+	if got := g.StripReason(); got != "Pause: no ROM loaded." {
 		t.Errorf("StripReason() with the mouse on no button = %q, want the focused button's", got)
 	}
 }
@@ -526,7 +527,7 @@ func TestStripIsInAShotOnlyWhenAsked(t *testing.T) {
 			var out bytes.Buffer
 			s := &frontend.Shot{Game: g, Frame: 5, Strip: asked, Out: &out}
 			if asked {
-				s.Tabs = 1
+				s.Tabs = 5
 			}
 			// The real mouse moves and clicks over the Shot's window meanwhile.
 			x := 0
@@ -540,7 +541,7 @@ func TestStripIsInAShotOnlyWhenAsked(t *testing.T) {
 
 			want, focus, reason := float32(0), "", ""
 			if asked {
-				want, focus, reason = 1, "Choose a ROM", "Choose a ROM: not built yet."
+				want, focus, reason = 1, "Volume", "Volume: not built yet."
 				// Not Resume: the Shot leaves PAUSED out too.
 				if got := g.StripControls()[1].Label; got != "Pause F5" {
 					t.Errorf("the second button says %q, want Pause F5", got)
