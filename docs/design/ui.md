@@ -106,7 +106,7 @@ Rules for channel colours:
 
 - **Alignment**: labels left-aligned; values in fixed mono columns, left-aligned, except counters (right). The picture is centred in its space. Dialog text is left-aligned, never centred, except the one-line prompt on the idle TV.
 - **The explain line**: each tray ends in one fixed line that answers "what is this?" for whatever the mouse is over (`PPUCTRL $2000: PPU control. Bit 7 turns on the NMI at the start of vblank.`). Right-click pins the explanation, marked with a pin, so it stays while the mouse moves off to act on it; right-click elsewhere or Esc unpins. This is the "plain explanation one step away" from ADR 0008: someone can poke around and ask what anything is, with no popups covering the panel, for one line per tray.
-- **The bottom tray's place is the user's choice**: *between* the side trays (the default: side trays full height, more disassembly lines) or *full width* under all three (the side trays end above it). A control at the right end of the control row switches it, and the trays ease to their new places. The space left for the picture is the same either way. The choice lasts for the run (persistent settings are out of scope).
+- **The bottom tray's place is the user's choice**: *between* the side trays (the default: side trays full height, more disassembly lines) or *full width* under all three (the side trays end above it). A control at the right end of the control row switches it, and the trays ease to their new places. The space left for the picture is the same either way. The choice lasts for the run: the settings file (4.6) doesn't keep it.
 
 The numbers at 1920x1080:
 
@@ -254,7 +254,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 ```
 
 - "Runs here?" says plainly what will happen, and it is the Core's own answer. A row that can't run is drawn dim and can't be powered on: no button offers to do something that can't be done. It can still be selected (keyboard or mouse), and the footer then says why, in full, and leaves out powering on.
-- **Folders are in the list**, first, starting with the way up; above a drive's root are the drives. There is no separate mode for changing folder, so it works from a gamepad too. The folder is kept in the settings file (4.6, #288). Until then the browser starts in the folder of the ROM kablaam was launched with, or the one it was run from, and stays at the last folder the player was in.
+- **Folders are in the list**, first, starting with the way up; above a drive's root are the drives. There is no separate mode for changing folder, so it works from a gamepad too. The browser stays at the last folder the player was in, which is kept in the settings file (4.6). Launching kablaam with a ROM makes that ROM's folder the last one. With none kept, or one that can't be read any more, it starts in the folder kablaam was run from.
 - **Only `.nes` files are listed**, so a folder of downloads stays readable. One without an iNES header, or cut short, is listed dim with the reason. Names that start with a dot are left out as hidden.
 - **Opening it**: Ctrl+O, over the TV or the Debugger view; the strip's button; the prompt's button; and from the idle TV, a gamepad's A or Start. Not while a Replay is recording (4.4).
 - **A running game is held** while the sheet is open, silent, and plays on when it closes. It isn't a pause: the TV doesn't say `PAUSED`, and a game the player had paused stays paused. A key still down as the sheet closes doesn't reach the game until it is let go and pressed again.
@@ -384,7 +384,7 @@ A popup anchored above the strip's Display button. It is closed until the player
 - **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and enlarges it until the curve leaves no corner black, as a real set does, which loses a little of the middle of each edge. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
 - **Frame, None** drops the TV and draws the picture, effects and all, as large as fits: 4:3, or the NES's own shape with **NES shape**, with no black at its sides.
 - Below about 3 screen pixels to an NES row the scanlines fade out, and at 2 they are gone, since too few pixels turn them into moiré.
-- **Settings file**: these settings, the volume and the ROM folder are kept between runs, in a small file in the user's configuration folder. A file that is missing or damaged means the defaults, never a failure to start. `-shot`, `-record` and `-play` neither read nor write it, so they give the same result on every machine.
+- **Settings file**: these settings, the volume and the ROM folder are kept between runs, in a small file in the user's configuration folder, `kablaam/settings.json`. It is saved as the window closes, if anything in it changed. A file that is missing or damaged means the defaults, never a failure to start, and so does a single setting that is missing or out of range. A setting it doesn't know is ignored. A file that can't be written never stops kablaam closing. `-shot`, `-record` and `-play` neither read nor write it, so they give the same result on every machine.
 
 ### 4.7 Console view to Debugger view: the case opens
 
