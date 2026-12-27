@@ -87,7 +87,7 @@ type window interface {
 	SetTitle(title string)
 	IsFullscreen() bool
 	SetFullscreen(fullscreen bool)
-	HidePointer(hide bool)
+	SetPointerHidden(hide bool)
 }
 
 // ebitenWindow is the real window, through Ebitengine.
@@ -97,8 +97,8 @@ func (ebitenWindow) SetTitle(title string)         { ebiten.SetWindowTitle(title
 func (ebitenWindow) IsFullscreen() bool            { return ebiten.IsFullscreen() }
 func (ebitenWindow) SetFullscreen(fullscreen bool) { ebiten.SetFullscreen(fullscreen) }
 
-// HidePointer hides the mouse pointer while it is over the window, or shows it.
-func (ebitenWindow) HidePointer(hide bool) {
+// SetPointerHidden hides the mouse pointer while it is over the window, or shows it.
+func (ebitenWindow) SetPointerHidden(hide bool) {
 	mode := ebiten.CursorModeVisible
 	if hide {
 		mode = ebiten.CursorModeHidden

@@ -28,7 +28,7 @@ type fakeWindow struct {
 func (w *fakeWindow) SetTitle(title string)         { w.title = title }
 func (w *fakeWindow) IsFullscreen() bool            { return w.fullscreen }
 func (w *fakeWindow) SetFullscreen(fullscreen bool) { w.fullscreen = fullscreen }
-func (w *fakeWindow) HidePointer(hide bool)         { w.pointerHidden = hide }
+func (w *fakeWindow) SetPointerHidden(hide bool)    { w.pointerHidden = hide }
 
 // newTrayGame returns a Game whose window is a fakeWindow.
 func newTrayGame(t *testing.T) (*frontend.Game, *fakeWindow) {

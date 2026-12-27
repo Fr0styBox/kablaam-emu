@@ -7,7 +7,8 @@ import (
 )
 
 // The keyboard's controller keys. None is a Debugger key: F1, F5 and F10-F12
-// run it, and Enter, Space, Tab and Escape move its focus.
+// run it, and Enter, Space, Tab and Escape move focus in it and the control
+// strip.
 var keyMap = []struct {
 	key    ebiten.Key
 	button nes.Buttons

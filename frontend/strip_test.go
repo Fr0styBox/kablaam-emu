@@ -130,6 +130,20 @@ func TestStripStaysWhileTheMouseRestsOnIt(t *testing.T) {
 	p.checkAlpha("once off it and still", 0)
 }
 
+func TestStripDoesNotTakeAResizeForTheMouseMoving(t *testing.T) {
+	// The mouse is still, but where it is in the window changes.
+	g, w := newTrayGame(t)
+	p := newStripPlayer(t, g, w)
+	p.still(1)
+	g.Layout(1920, 1080)
+	p.move(overTV.Add(image.Pt(176, 43)))
+	p.checkAlpha("as the window grows", 0)
+	p.move(overTV)
+	if g.StripAlpha() == 0 {
+		t.Error("StripAlpha() = 0 after the mouse moved in the new size, want it showing")
+	}
+}
+
 func TestStripIgnoresTheMouseOutsideTheWindow(t *testing.T) {
 	g, w := newTrayGame(t)
 	p := newStripPlayer(t, g, w)
@@ -194,7 +208,8 @@ func TestStripControlsInOrder(t *testing.T) {
 	want := []string{"Choose a ROM", "Pause F5", "Reset", "Power off", "Volume", "Display", "Debugger F1"}
 	var got []string
 	right := 0
-	bar := image.Rect(0, startHeight-40, startWidth, startHeight)
+	const barHeight = 40
+	bar := image.Rect(0, startHeight-barHeight, startWidth, startHeight)
 	for _, c := range g.StripControls() {
 		got = append(got, c.Label)
 		if c.Rect.Min.X <= right || !c.Rect.In(bar) {
@@ -360,6 +375,10 @@ func TestStripSaysWhyThePowerStayedOn(t *testing.T) {
 	if got := g.StripReason(); !strings.Contains(got, "save the recording") {
 		t.Errorf("StripReason() = %q, want the error from saving the recording", got)
 	}
+	p.hover("Volume")
+	if got := g.StripReason(); got != "Volume: not built yet." {
+		t.Errorf("StripReason() pointing at Volume = %q, want its own reason, not the error", got)
+	}
 	p.click("Power off")
 	checkTV(t, g, frontend.SignalSnow, "3", true)
 	if got := g.StripReason(); strings.Contains(got, "save the recording") {
@@ -493,6 +512,10 @@ func TestStripReasonFollowsTheLastPointedAt(t *testing.T) {
 	p.hover("Display")
 	if got := g.StripReason(); got != "Display: not built yet." {
 		t.Errorf("StripReason() after moving the mouse = %q, want the button's under it", got)
+	}
+	p.move(overTV)
+	if got := g.StripReason(); got != "Choose a ROM: not built yet." {
+		t.Errorf("StripReason() with the mouse on no button = %q, want the focused button's", got)
 	}
 }
 

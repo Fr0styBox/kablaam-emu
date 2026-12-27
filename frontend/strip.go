@@ -34,6 +34,7 @@ const (
 type strip struct {
 	cursor image.Point // where the mouse was last tick
 	seen   bool        // cursor is set
+	screen image.Point // the screen it was on
 	open   bool        // whether it is showing or fading in, rather than hidden or fading out
 	still  int         // ticks since the mouse moved
 	fade   int         // how far it has faded in, up to stripFadeTicks
@@ -62,7 +63,7 @@ func (g *Game) stripShows() bool {
 func (g *Game) updateStrip() {
 	if !g.stripShows() {
 		g.strip = strip{canvas: g.strip.canvas}
-		g.hidePointer(false)
+		g.setPointerHidden(false)
 		return
 	}
 	s := &g.strip
@@ -71,8 +72,11 @@ func (g *Game) updateStrip() {
 		// The real mouse and keys would change the Shot.
 		in = widget.Input{Cursor: image.Pt(-1, -1), Tab: in.Tab, Shift: in.Shift}
 	}
-	if s.layout.window != g.screen {
-		s.focus.Clear() // the focused control can't be found again by where it was
+	if s.screen != g.screen {
+		// The focused control can't be found again by where it was, and the
+		// mouse is somewhere else in the window without having moved.
+		s.focus.Clear()
+		s.seen, s.screen = false, g.screen
 	}
 	s.layout = layoutStrip(g.screen, g.stripControls())
 	seen := s.fade > 0
@@ -80,7 +84,7 @@ func (g *Game) updateStrip() {
 	if g.stripMode == stripHeld {
 		s.open, s.still, s.fade = true, 0, stripFadeTicks
 	}
-	g.hidePointer(s.fade == 0)
+	g.setPointerHidden(s.fade == 0)
 	if s.fade == 0 {
 		s.focus.Clear()
 		s.layout, s.note, s.failure = stripLayout{}, stripNote{}, stripNote{}
@@ -102,15 +106,26 @@ func (g *Game) updateStrip() {
 	s.focus.Handle(regions, in)
 	// A press can change what every control says.
 	s.layout = layoutStrip(g.screen, g.stripControls())
-	s.note = s.failure
-	if s.note == (stripNote{}) {
-		regions := s.layout.regions(nil)
-		r, _ := regions.At(in.Cursor)
-		if s.byKeys && s.focus.Visible() {
-			r, _ = s.focus.Focused(regions)
-		}
-		s.note = stripNote{r.Explain, r.Rect}
+	s.note = s.noteAt(in.Cursor)
+}
+
+// noteAt is what the plate says with the mouse at cursor: why the control
+// pointed at is dim, or what went wrong with the last press until another
+// control is pointed at. The mouse and keyboard focus both point, and the last
+// to move wins, but the mouse only while it is on a control.
+func (s *strip) noteAt(cursor image.Point) stripNote {
+	regions := s.layout.regions(nil)
+	r, ok := regions.At(cursor)
+	if s.focus.Visible() && (s.byKeys || !ok) {
+		r, ok = s.focus.Focused(regions)
 	}
+	if ok && r.Rect != s.failure.over {
+		s.failure = stripNote{}
+	}
+	if s.failure != (stripNote{}) {
+		return s.failure
+	}
+	return stripNote{r.Explain, r.Rect}
 }
 
 // press presses c, and keeps what went wrong for the plate to say.
@@ -151,11 +166,11 @@ func (g *Game) drawStrip(screen *ebiten.Image) {
 	screen.DrawImage(s.canvas, &op)
 }
 
-// hidePointer hides the mouse pointer over the window, or shows it, if that is
+// setPointerHidden hides the mouse pointer over the window, or shows it, if that is
 // a change.
-func (g *Game) hidePointer(hide bool) {
+func (g *Game) setPointerHidden(hide bool) {
 	if hide != g.pointerHidden {
-		g.window.HidePointer(hide)
+		g.window.SetPointerHidden(hide)
 		g.pointerHidden = hide
 	}
 }
