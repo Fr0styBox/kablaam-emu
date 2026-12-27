@@ -6,21 +6,28 @@ package frontend
 // (docs/design/ui.md, 4.2).
 
 import (
+	"image"
+
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/internal/palette"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 )
 
 // osdInset is how far in from the picture's top and right edges the on-screen
-// display sits, in window pixels: 12 NES pixels, about the 5% a TV's own
-// display keeps clear of the screen's edge.
-const osdInset = 12 * Scale
+// display sits, in NES pixels: about the 5% a TV's own display keeps clear of
+// the screen's edge.
+const osdInset = 12
 
-// The paused indicator: its text, and its top-right corner in the canvas.
-const (
-	pausedOSDText  = "PAUSED"
-	pausedOSDRight = debugger.SideTrayWidth + WindowWidth - osdInset
-	pausedOSDTop   = osdInset
-)
+// pausedOSDText is the paused indicator's text.
+const pausedOSDText = "PAUSED"
+
+// osdCorner is the top-right corner of the on-screen display over picture.
+func osdCorner(picture image.Rectangle) image.Point {
+	inset := osdInset * picture.Dx() / palette.Width
+	return image.Pt(picture.Max.X-inset, picture.Min.Y+inset)
+}
 
 // pausedOSDShows reports whether PAUSED is over the picture: while run control
 // is paused, whatever the reason, and the trays are shut. With any of the
@@ -30,9 +37,10 @@ func (g *Game) pausedOSDShows() bool {
 	return g.Console != nil && g.debugger.Run.State() == debugger.Paused && !g.drawer.showing() && !g.noPausedOSD
 }
 
-// drawPausedOSD draws PAUSED on the canvas, if it shows.
-func (g *Game) drawPausedOSD() {
+// drawPausedOSD draws PAUSED over picture, if it shows.
+func (g *Game) drawPausedOSD(screen *ebiten.Image, picture image.Rectangle) {
 	if g.pausedOSDShows() {
-		widget.DrawOSD(g.canvas, pausedOSDText, pausedOSDRight, pausedOSDTop)
+		at := osdCorner(picture)
+		widget.DrawOSD(screen, pausedOSDText, at.X, at.Y)
 	}
 }

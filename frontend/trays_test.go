@@ -4,38 +4,35 @@ import (
 	"image"
 	"testing"
 
-	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"github.com/seanscott00/kablaam-emu/frontend"
 )
 
-// The Debugger's trays: 400 pixels on each side of the 768x720 picture and
-// 274 below it, opened and shut by F1 over 18 ticks (0.3 s at 60 Hz).
+// The Debugger's trays are opened and shut by F1 over 18 ticks (0.3 s at
+// 60 Hz). view_test.go checks where they go.
 const (
-	closedWidth, closedHeight = 768, 720
-	openWidth, openHeight     = 400 + 768 + 400, 720 + 274
-	traySlideTicks            = 18
-	rulerFadeTicks            = 6 // 100 ms, once the trays are at rest
+	startWidth, startHeight = 1568, 994 // the window's size as it opens
+	traySlideTicks          = 18
+	rulerFadeTicks          = 6 // 100 ms, once the trays are at rest
 )
 
-// fakeWindow stands in for the OS window, so the tests can see where the
-// Frontend moves it and how big it makes it.
+// fakeWindow stands in for the OS window, so the tests can see what the
+// Frontend does to it.
 type fakeWindow struct {
-	x, y          int
-	width, height int
-	title         string
+	title      string
+	fullscreen bool
 }
 
-func (w *fakeWindow) Position() (int, int)      { return w.x, w.y }
-func (w *fakeWindow) SetPosition(x, y int)      { w.x, w.y = x, y }
-func (w *fakeWindow) SetSize(width, height int) { w.width, w.height = width, height }
-func (w *fakeWindow) SetTitle(title string)     { w.title = title }
+func (w *fakeWindow) SetTitle(title string)         { w.title = title }
+func (w *fakeWindow) IsFullscreen() bool            { return w.fullscreen }
+func (w *fakeWindow) SetFullscreen(fullscreen bool) { w.fullscreen = fullscreen }
 
-// newTrayGame returns a Game whose window is a fakeWindow at x, y, at the
-// size the window opens at.
-func newTrayGame(t *testing.T, x, y int) (*frontend.Game, *fakeWindow) {
+// newTrayGame returns a Game whose window is a fakeWindow.
+func newTrayGame(t *testing.T) (*frontend.Game, *fakeWindow) {
 	t.Helper()
 	g := frontend.NewGame(nromFile(loopForever))
-	w := &fakeWindow{x: x, y: y, width: closedWidth, height: closedHeight}
+	w := &fakeWindow{}
 	g.SetWindow(w)
 	return g, w
 }
@@ -50,167 +47,212 @@ func tick(t *testing.T, g *frontend.Game, n int) {
 	}
 }
 
-// layout returns g's canvas size. Its arguments are the window's outside
-// size, which Layout ignores: the Frontend picks the canvas itself.
-func layout(g *frontend.Game) (int, int) { return g.Layout(1, 1) }
+// tickAt runs n ticks of g in a window of the given size, asking for the
+// Layout before each, as Ebitengine does.
+func tickAt(t *testing.T, g *frontend.Game, window image.Point, n int) {
+	t.Helper()
+	for range n {
+		g.Layout(window.X, window.Y)
+		tick(t, g, 1)
+	}
+}
+
+// sideTrayOut returns how many pixels of the right tray are on the screen.
+func sideTrayOut(g *frontend.Game) int {
+	v := g.View()
+	return v.Screen.X - v.Trays.Right.Min.X
+}
 
 func TestTraysStartShut(t *testing.T) {
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	tick(t, g, 3)
 
-	if w, h := layout(g); w != closedWidth || h != closedHeight {
-		t.Errorf("Layout() = %d, %d, want %d, %d: the picture alone", w, h, closedWidth, closedHeight)
+	if got := sideTrayOut(g); got != 0 {
+		t.Errorf("the right tray is %d pixels out, want 0", got)
 	}
 }
 
 func TestTraysSlideOpenOverEighteenTicks(t *testing.T) {
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
 
 	tick(t, g, traySlideTicks-1)
-	if w, h := layout(g); w >= openWidth || h >= openHeight {
-		t.Errorf("after %d ticks Layout() = %d, %d, want less than %d, %d: still opening",
-			traySlideTicks-1, w, h, openWidth, openHeight)
+	if got := sideTrayOut(g); got >= 400 {
+		t.Errorf("after %d ticks the right tray is %d pixels out, want less than 400: still opening", traySlideTicks-1, got)
 	}
-
 	tick(t, g, 1)
-	if w, h := layout(g); w != openWidth || h != openHeight {
-		t.Errorf("after %d ticks Layout() = %d, %d, want %d, %d", traySlideTicks, w, h, openWidth, openHeight)
+	if got := sideTrayOut(g); got != 400 {
+		t.Errorf("after %d ticks the right tray is %d pixels out, want 400", traySlideTicks, got)
 	}
-
 	tick(t, g, 5)
-	if w, h := layout(g); w != openWidth || h != openHeight {
-		t.Errorf("once open Layout() = %d, %d, want it to stay %d, %d", w, h, openWidth, openHeight)
+	if got := sideTrayOut(g); got != 400 {
+		t.Errorf("once open the right tray is %d pixels out, want it to stay 400", got)
 	}
 }
 
 func TestTraysEaseInAndOut(t *testing.T) {
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
 
 	// A linear slide moves each side tray 400/18, about 22 pixels, a tick.
 	// An S-curve starts slower than that...
 	tick(t, g, 1)
-	w, _ := layout(g)
-	if side := (w - closedWidth) / 2; side <= 0 || side >= 22 {
-		t.Errorf("after 1 tick each side tray is %d pixels out, want between 0 and 22: a slow start", side)
+	if got := sideTrayOut(g); got <= 0 || got >= 22 {
+		t.Errorf("after 1 tick the right tray is %d pixels out, want between 0 and 22: a slow start", got)
 	}
-
 	// ...is symmetric, so halfway through it is halfway out...
 	tick(t, g, traySlideTicks/2-1)
-	if w, h := layout(g); w != closedWidth+400 || h != closedHeight+137 {
-		t.Errorf("halfway Layout() = %d, %d, want %d, %d: each tray half out",
-			w, h, closedWidth+400, closedHeight+137)
+	if got := sideTrayOut(g); got != 200 {
+		t.Errorf("halfway the right tray is %d pixels out, want 200", got)
 	}
-
 	// ...and finishes as slowly as it started.
 	tick(t, g, traySlideTicks/2-1)
-	w, _ = layout(g)
-	if left := openWidth - w; left/2 <= 0 || left/2 >= 22 {
-		t.Errorf("1 tick from open each side tray has %d pixels to go, want between 0 and 22: a slow finish", left/2)
+	if left := 400 - sideTrayOut(g); left <= 0 || left >= 22 {
+		t.Errorf("1 tick from open the right tray has %d pixels to go, want between 0 and 22: a slow finish", left)
 	}
 }
 
 func TestTraysReverseMidSlide(t *testing.T) {
 	// Shutting the trays partway open slides them back from where they are.
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	g.ToggleDebugger()
 	tick(t, g, 9)
 	g.ToggleDebugger()
 	tick(t, g, 3)
 
-	want, _ := newTrayGame(t, 500, 100)
+	want, _ := newTrayGame(t)
 	want.ToggleDebugger()
 	tick(t, want, 6)
-
-	gotW, gotH := layout(g)
-	wantW, wantH := layout(want)
-	if gotW != wantW || gotH != wantH {
-		t.Errorf("9 ticks open then 3 shut: Layout() = %d, %d, want %d, %d, as after 6 ticks open",
-			gotW, gotH, wantW, wantH)
+	if g.View() != want.View() {
+		t.Errorf("9 ticks open then 3 shut: View() = %+v, want %+v, as after 6 ticks open", g.View(), want.View())
 	}
 
 	tick(t, g, 6)
-	if w, h := layout(g); w != closedWidth || h != closedHeight {
-		t.Errorf("once shut Layout() = %d, %d, want %d, %d", w, h, closedWidth, closedHeight)
+	if got := sideTrayOut(g); got != 0 {
+		t.Errorf("once shut the right tray is %d pixels out, want 0", got)
 	}
 }
 
-func TestWindowGrowsAroundThePicture(t *testing.T) {
+func TestTheScreenIsTheWindowsSizeThroughout(t *testing.T) {
+	// The window divides itself: the screen stays the size the player made
+	// the window, whatever the trays do, so nothing is scaled.
+	g, _ := newTrayGame(t)
+	window := image.Pt(1920, 1009)
+	check := func(when string) {
+		t.Helper()
+		if w, h := g.Layout(window.X, window.Y); image.Pt(w, h) != window {
+			t.Fatalf("%s: Layout(%v) = %d, %d, want the window's own size", when, window, w, h)
+		}
+	}
+	check("shut")
+	for range 2 { // open, then shut
+		g.ToggleDebugger()
+		for range traySlideTicks {
+			check("sliding")
+			tick(t, g, 1)
+		}
+	}
+	check("shut again")
+}
+
+func TestResizingRefitsAtOnce(t *testing.T) {
+	g, _ := newTrayGame(t)
+	g.ToggleDebugger()
+	tickAt(t, g, image.Pt(startWidth, startHeight), traySlideTicks)
+	if got := g.View().Trays.Scale; got != 3 {
+		t.Fatalf("Trays.Scale = %d, want 3 in the window it starts at", got)
+	}
+
+	tickAt(t, g, image.Pt(startWidth, 800), 1)
+	v := g.View()
+	if want := image.Rect(400, 23, 912, 503); v.Picture != want || v.Trays.Scale != 2 {
+		t.Errorf("a tick after shrinking: Picture = %v at %dx, want %v at 2x", v.Picture, v.Trays.Scale, want)
+	}
+}
+
+func TestASmallWindowEnlargesItsScreenBeforeTheTraysMove(t *testing.T) {
+	// The trays need 1568 pixels across. The screen grows to that when the
+	// trays start out, and holds until they are in, so the picture never
+	// jumps partway.
+	g, _ := newTrayGame(t)
+	window := image.Pt(784, 720)
+	tickAt(t, g, window, 1)
+	if got := g.View().Screen; got != window {
+		t.Fatalf("shut: Screen = %v, want the window's %v", got, window)
+	}
+
+	g.ToggleDebugger()
+	for i := range traySlideTicks {
+		tickAt(t, g, window, 1)
+		if got, want := g.View().Screen, image.Pt(1568, 1440); got != want {
+			t.Fatalf("opening, tick %d: Screen = %v, want %v", i+1, got, want)
+		}
+	}
+	g.ToggleDebugger()
+	tickAt(t, g, window, traySlideTicks)
+	// The screen is still the large one, but the picture is where it was.
+	if got, want := g.View().Picture, image.Rect(16, 0, 1552, 1440); got != want {
+		t.Errorf("just shut: Picture = %v, want %v", got, want)
+	}
+	tickAt(t, g, window, 1)
+	if got := g.View().Screen; got != window {
+		t.Errorf("shut again: Screen = %v, want the window's %v", got, window)
+	}
+}
+
+func TestTheSlideWaitsForASmallWindowsScreen(t *testing.T) {
+	// Catching up, Ebitengine runs several ticks after one Layout. The trays
+	// can't start out until a Layout has made the screen large enough.
+	g, _ := newTrayGame(t)
+	window := image.Pt(784, 720)
+	tickAt(t, g, window, 1)
+	shut := g.View()
+
+	g.ToggleDebugger()
+	tick(t, g, 4)
+	if got := g.View(); got != shut {
+		t.Errorf("4 ticks on with no Layout: View() = %+v, want it as shut, %+v", got, shut)
+	}
+	tickAt(t, g, window, traySlideTicks)
+	if got := sideTrayOut(g); got != 400 {
+		t.Errorf("%d ticks after a Layout the right tray is %d pixels out, want 400", traySlideTicks, got)
+	}
+}
+
+func TestAltEnterTogglesFullscreen(t *testing.T) {
 	tests := []struct {
-		name      string
-		x         int // where the window starts, with the trays shut
-		wantOpenX int
+		name          string
+		pressed, held []ebiten.Key
+		want          bool
 	}{
-		// The window moves left by the left tray's width, so the picture
-		// stays where it was on screen.
-		{"room to the left", 500, 100},
-		// It can't move past the screen's left edge, so the picture moves
-		// right as far as it must.
-		{"at the screen's left edge", 150, 0},
+		{"Alt+Enter", []ebiten.Key{ebiten.KeyEnter}, []ebiten.Key{ebiten.KeyAlt, ebiten.KeyEnter}, true},
+		{"Alt and the keypad's Enter", []ebiten.Key{ebiten.KeyNumpadEnter}, []ebiten.Key{ebiten.KeyAlt, ebiten.KeyNumpadEnter}, true},
+		{"Enter alone", []ebiten.Key{ebiten.KeyEnter}, []ebiten.Key{ebiten.KeyEnter}, false},
+		{"both still held, a tick later", nil, []ebiten.Key{ebiten.KeyAlt, ebiten.KeyEnter}, false},
+		{"F11, which steps a Scanline", []ebiten.Key{ebiten.KeyF11}, []ebiten.Key{ebiten.KeyF11}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			g, w := newTrayGame(t, tt.x, 100)
-
-			g.ToggleDebugger()
-			tick(t, g, traySlideTicks)
-			if *w != (fakeWindow{x: tt.wantOpenX, y: 100, width: openWidth, height: openHeight}) {
-				t.Errorf("open: window %+v, want at %d, 100 sized %d x %d",
-					*w, tt.wantOpenX, openWidth, openHeight)
+			g, w := newTrayGame(t)
+			g.FullscreenKeys(heldKeys(tt.pressed...), heldKeys(tt.held...))
+			if w.fullscreen != tt.want {
+				t.Fatalf("fullscreen = %t, want %t", w.fullscreen, tt.want)
 			}
-
-			// Shutting the trays puts the window back where it was.
-			g.ToggleDebugger()
-			tick(t, g, traySlideTicks)
-			if *w != (fakeWindow{x: tt.x, y: 100, width: closedWidth, height: closedHeight}) {
-				t.Errorf("shut again: window %+v, want at %d, 100 sized %d x %d",
-					*w, tt.x, closedWidth, closedHeight)
+			g.FullscreenKeys(heldKeys(tt.pressed...), heldKeys(tt.held...))
+			if w.fullscreen {
+				t.Error("fullscreen after the same again = true, want false")
 			}
 		})
 	}
 }
 
-func TestWindowFollowsTheTraysEachTick(t *testing.T) {
-	// Mid-slide the window is as big as the canvas, so nothing is scaled.
-	g, w := newTrayGame(t, 500, 100)
-	g.ToggleDebugger()
-	tick(t, g, 7)
-
-	cw, ch := layout(g)
-	if w.width != cw || w.height != ch {
-		t.Errorf("window %d x %d, want the canvas size %d x %d", w.width, w.height, cw, ch)
+func TestAltEnterIsNotTheDebuggersEnter(t *testing.T) {
+	// Enter runs a paused Console, or presses the focused control.
+	enter := heldKeys(ebiten.KeyEnter)
+	if !frontend.EnterKey(enter, heldKeys(ebiten.KeyEnter)) {
+		t.Error("Enter alone: EnterKey() = false, want true")
 	}
-	if side := (cw - closedWidth) / 2; w.x != 500-side {
-		t.Errorf("window x = %d, want %d: moved left by the left tray's %d pixels", w.x, 500-side, side)
-	}
-}
-
-func TestCanvasPoint(t *testing.T) {
-	// The screen shows the canvas from the left tray's edge, as far as it
-	// is out: with the trays open the two match, and shut, the screen's
-	// left edge is the picture's, a side tray's width into the canvas.
-	tests := []struct {
-		name   string
-		open   bool
-		screen image.Point
-		want   image.Point
-	}{
-		{"open, top-left", true, image.Pt(0, 0), image.Pt(0, 0)},
-		{"open, in the left tray", true, image.Pt(120, 300), image.Pt(120, 300)},
-		{"shut, top-left", false, image.Pt(0, 0), image.Pt(debugger.SideTrayWidth, 0)},
-		{"shut, in the picture", false, image.Pt(100, 50), image.Pt(debugger.SideTrayWidth+100, 50)},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			g, _ := newTrayGame(t, 0, 0)
-			if tc.open {
-				g.ToggleDebugger()
-				tick(t, g, traySlideTicks)
-			}
-			if got := g.CanvasPoint(tc.screen); got != tc.want {
-				t.Errorf("CanvasPoint(%v) = %v, want %v", tc.screen, got, tc.want)
-			}
-		})
+	if frontend.EnterKey(enter, heldKeys(ebiten.KeyAlt, ebiten.KeyEnter)) {
+		t.Error("Alt+Enter: EnterKey() = true, want false")
 	}
 }

@@ -10,9 +10,15 @@
 // While the game is paused, PAUSED shows at the picture's top right, unless the
 // Debugger is open, where the control row says it, and why.
 //
+// The window can be resized, and Alt+Enter makes it fullscreen and back. The
+// picture is drawn at the largest whole-number scale that fits, centred.
+//
 // F1 slides the Debugger's trays open around the picture, and shut again:
 // the CPU's on the left, the PPU's on the right, and the control row and
-// video memory below. The CPU's tray shows the registers, the Disassembly
+// video memory below. The window stays the size it is, and the picture eases
+// to the scale that fits between them. In a short window the PPU's tray leaves
+// out its last panels, and a window too small for the trays shows it all
+// shrunk to fit. The CPU's tray shows the registers, the Disassembly
 // panel, the code around PC, where clicking a line's gutter sets or clears
 // a breakpoint, and the Breakpoints list, where clicking one clears it. Each
 // side tray's last line explains whatever the mouse is over, the bottom
@@ -115,7 +121,10 @@
 // other; both need -debugger.
 // -break sets a breakpoint at a hex address, with or without a $ or 0x, and
 // can be given more than once; a breakpoint that stops the run before Frame
-// -frames is what the screenshot shows. -crop keeps only the rectangle
+// -frames is what the screenshot shows. -size lays the screenshot out for a
+// window of WxH pixels, in place of 768x720, or 1568x994 with -debugger; one
+// too small for the trays is saved at the size they need, before the window
+// would shrink it. -crop keeps only the rectangle
 // x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
 // times, each pixel an n x n block. -tab presses Tab that many times once
 // the trays are open, to show the focus outline; it needs -debugger.
@@ -145,7 +154,7 @@ import (
 const usage = "usage: kablaam -tone\n" +
 	"       kablaam [-record out.replay | -play in.replay]\n" +
 	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
-	"                    [-break addr]... [-crop x,y,w,h] [-scale n]] <rom.nes>"
+	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
 // options is what the command line asks for.
 type options struct {
@@ -157,6 +166,7 @@ type options struct {
 	debugger    bool            // whether the screenshot shows the Debugger's trays
 	grid        debugger.Grid   // the grid over the picture in the screenshot
 	breakpoints []uint16        // the PCs to set breakpoints at before the screenshot's run
+	size        image.Point     // the window size the screenshot is laid out for; zero for the usual one
 	crop        image.Rectangle // the part of the window the screenshot keeps; empty keeps it all
 	scale       int             // how many times the screenshot is enlarged
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
@@ -198,6 +208,10 @@ func parseArgs(args []string) (options, error) {
 		}
 		o.breakpoints = append(o.breakpoints, pc)
 		return nil
+	})
+	fs.Func("size", "lay the screenshot out for a window this size: WxH", func(s string) (err error) {
+		o.size, err = parseSize(s)
+		return err
 	})
 	fs.Func("crop", "keep only this rectangle of the window: x,y,w,h", func(s string) (err error) {
 		o.crop, err = parseCrop(s)
@@ -276,6 +290,23 @@ func parseAddr(s string) (uint16, error) {
 		return 0, fmt.Errorf("want a hex address from 0000 to FFFF, not %q", s)
 	}
 	return uint16(pc), nil
+}
+
+// maxShotSize is the widest and highest -size goes, a little past a 4K
+// screen, so that a slip of the keyboard doesn't ask for a vast picture.
+const maxShotSize = 4096
+
+// parseSize reads a window size written WxH, from the smallest the window can
+// be to maxShotSize each way.
+func parseSize(s string) (image.Point, error) {
+	ws, hs, _ := strings.Cut(s, "x")
+	w, errW := strconv.Atoi(ws)
+	h, errH := strconv.Atoi(hs)
+	minWidth, minHeight := frontend.MinSize()
+	if errW != nil || errH != nil || w < minWidth || h < minHeight || w > maxShotSize || h > maxShotSize {
+		return image.Point{}, fmt.Errorf("want WxH from %dx%d to %dx%d, not %q", minWidth, minHeight, maxShotSize, maxShotSize, s)
+	}
+	return image.Pt(w, h), nil
 }
 
 // parseCrop reads a rectangle written x,y,w,h: its top-left corner, then
@@ -386,12 +417,24 @@ func playRun(o options, rom []byte, game *frontend.Game) error {
 	return runWithSound(game)
 }
 
+// openWindow sets up the window: resizable, and as large as the Debugger needs
+// where the screen has room. After that its size is the player's to change
+// (ADR 0008).
+func openWindow() {
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	minWidth, minHeight := frontend.MinSize()
+	ebiten.SetWindowSizeLimits(minWidth, minHeight, -1, -1)
+	if m := ebiten.Monitor(); m != nil {
+		ebiten.SetWindowSize(frontend.StartSize(m.Size()))
+	}
+}
+
 // run opens the window and plays rom, or takes the screenshot o asks for.
 func run(o options, rom []byte) error {
-	ebiten.SetWindowSize(frontend.WindowWidth, frontend.WindowHeight)
 	game := frontend.NewGame(rom)
 	game.SetTitle("kablaam - " + filepath.Base(o.rom))
 	if o.shot == "" {
+		openWindow()
 		switch {
 		case o.play != "":
 			return playRun(o, rom, game)
@@ -410,6 +453,7 @@ func run(o options, rom []byte) error {
 		Debugger:    o.debugger,
 		Grid:        o.grid,
 		Breakpoints: o.breakpoints,
+		Size:        o.size,
 		Crop:        o.crop,
 		Scale:       o.scale,
 		InputTab:    o.inputTab,

@@ -168,6 +168,7 @@ type bottomLayout struct {
 	mark          image.Rectangle // the fault mark beside it
 	reset         *button         // under an error's message; nil without one
 	caption       [2]textAt
+	hint          []textAt // above the caption, how to get the picture larger; empty from 2x up
 	captionRegion image.Rectangle
 	grid          button
 }
@@ -368,7 +369,7 @@ func (b *bottomTray) layoutViews(l *bottomLayout, console *nes.Console, run *Run
 
 // layoutColumn lays out the column right of the pattern tables: the state
 // message, with Reset under an error, and at its foot the picture caption
-// and its grid button.
+// and its grid button, with a hint above them while the picture is at 1x.
 func (b *bottomTray) layoutColumn(l *bottomLayout, console *nes.Console, run *RunControl, grid *Grid, scale int) {
 	top := l.tray.Min.Y + controlRowHeight
 	left, right := l.patterns[1].Max.X+widget.PanelGap, l.tray.Max.X-widget.Unit
@@ -405,6 +406,13 @@ func (b *bottomTray) layoutColumn(l *bottomLayout, console *nes.Console, run *Ru
 	l.caption[0] = textAt{image.Pt(left, bottom-2*lineHeight), caption[0]}
 	l.caption[1] = textAt{image.Pt(left, bottom-lineHeight), caption[1]}
 	l.captionRegion = image.Rect(left, bottom-2*lineHeight, right, bottom-lineHeight)
+	if scale == 1 {
+		lines := widget.Wrap("Make the window larger for 2x.", widget.Caption, float64(right-left))
+		l.captionRegion.Min.Y -= len(lines) * captionLine
+		for i, line := range lines {
+			l.hint = append(l.hint, textAt{image.Pt(left, l.captionRegion.Min.Y+i*captionLine), line})
+		}
+	}
 	w := widget.ButtonWidth(widget.NoIcon, "#")
 	l.grid = button{
 		rect:  image.Rect(right-w, bottom-lineHeight, right, bottom),
@@ -582,6 +590,9 @@ func (b *bottomTray) draw(screen *ebiten.Image) {
 	}
 	if r := l.reset; r != nil {
 		widget.Button(screen, r.rect, r.icon, r.label, r.state())
+	}
+	for _, t := range l.hint {
+		widget.Text(screen, t.text, widget.Caption, float64(t.at.X), float64(t.at.Y), widget.Dim)
 	}
 	widget.Text(screen, l.caption[0].text, widget.Label, float64(l.caption[0].at.X), float64(l.caption[0].at.Y), widget.Silk)
 	widget.Text(screen, l.caption[1].text, widget.Label, float64(l.caption[1].at.X), float64(l.caption[1].at.Y), widget.Dim)

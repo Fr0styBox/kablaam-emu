@@ -108,3 +108,17 @@ func InputTabText(d *Debugger) []string {
 	}
 	return lines
 }
+
+// PPUTrayNote returns what the PPU tray says about the panels it left out, as
+// the last Update laid it out, or "" when they all fit.
+func PPUTrayNote(d *Debugger) string { return d.ppu.layout.note.text }
+
+// CaptionHint returns the lines above the picture caption that say how to get
+// the picture larger, as the last Update laid them out.
+func CaptionHint(d *Debugger) []string {
+	var lines []string
+	for _, t := range d.bottom.layout.hint {
+		lines = append(lines, t.text)
+	}
+	return lines
+}

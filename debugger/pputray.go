@@ -81,7 +81,16 @@ const (
 	swatchGroup  = 6               // the extra gap between palettes
 	swatchInset  = 2               // above and below a swatch, and right of it
 
-	spriteCellInset = 2 // around a sprite's preview in its cell
+	spriteCellInset  = 2 // around a sprite's preview in its cell
+	spriteDetailRows = 3 // the selected sprite's fields, from SpriteLines
+
+	// The last two panels' heights, with the gap above each. The sprites' is
+	// for 8x16 ones, so the panel doesn't come and go as a game switches size.
+	palettePanelHeight = widget.PanelGap/2 + lineHeight + 2*lineHeight + rowGap
+	spritesPanelHeight = widget.PanelGap/2 + lineHeight +
+		spriteRows*(2*tileSize*SpritesScale+2*spriteCellInset) +
+		captionLine + rowGap + spriteDetailRows*lineHeight
+	noteHeight = widget.PanelGap/2 + captionLine // the note in place of a panel left out
 )
 
 // ppuLayout is where everything in the PPU tray goes this tick.
@@ -98,6 +107,10 @@ type ppuLayout struct {
 	// areas are what the mouse points at for each field: its name, its
 	// value and its decoding.
 	areas [ppuFieldCount]image.Rectangle
+
+	// A tray too short for the last panels leaves them out, and note says so.
+	showPalette, showSprites bool
+	note                     detailLine
 
 	paletteY int
 	swatches [paletteEntries]Swatch
@@ -266,6 +279,16 @@ func layoutPPUTray(console *nes.Console, tray image.Rectangle, selected int) ppu
 	small(fieldW, strconv.Itoa(latch(p.W)))
 	y += lineHeight
 
+	// What is left above the explain line decides which panels follow.
+	room := tray.Max.Y - widget.ExplainHeight - y
+	l.showSprites = room >= palettePanelHeight+spritesPanelHeight
+	l.showPalette = l.showSprites || room >= palettePanelHeight+noteHeight
+	noteAt := func(text string) { l.note = detailLine{image.Pt(l.left, y+widget.PanelGap/2), text} }
+	if !l.showPalette {
+		noteAt("Make the window taller for the palette and sprites.")
+		return l
+	}
+
 	// Palette: the background's palettes on one row, the sprites' on the
 	// next, as they sit in palette RAM.
 	y += widget.PanelGap / 2
@@ -279,6 +302,10 @@ func layoutPPUTray(console *nes.Console, tray image.Rectangle, selected int) ppu
 		l.swatchAt[i] = image.Rect(sx, sy+swatchInset, sx+swatchStep-swatchInset, sy+lineHeight-swatchInset)
 	}
 	y += 2*lineHeight + rowGap
+	if !l.showSprites {
+		noteAt("Make the window taller for the sprites.")
+		return l
+	}
 
 	// Sprites (OAM): every sprite as the PPU draws it, in a cell a little
 	// bigger, so the selected one's outline fits around it; then how they
@@ -325,8 +352,13 @@ func (l *ppuLayout) regions(selectSprite func(int)) widget.Regions {
 	for f, info := range ppuFieldInfo {
 		rs.Add(l.areas[f], info.explain, nil)
 	}
-	for i, r := range l.swatchAt {
-		rs.Add(r, swatchExplanation(i, l.swatches[i]), nil)
+	if l.showPalette {
+		for i, r := range l.swatchAt {
+			rs.Add(r, swatchExplanation(i, l.swatches[i]), nil)
+		}
+	}
+	if !l.showSprites {
+		return rs
 	}
 	for sprite, r := range l.spriteAt {
 		e := l.spriteText[sprite]
@@ -369,6 +401,22 @@ func (t *ppuTray) draw(screen *ebiten.Image) {
 		}
 	}
 
+	if l.showPalette {
+		l.drawPalette(screen, body)
+	}
+	if l.showSprites {
+		t.drawSprites(screen, body)
+	}
+	if n := l.note; n.text != "" {
+		widget.HRule(screen, body.Min.X, body.Max.X, n.at.Y-widget.PanelGap/2)
+		widget.Text(screen, n.text, widget.Caption, float64(n.at.X), float64(n.at.Y), widget.Dim)
+	}
+
+	widget.DrawExplain(screen, body, l.left, &t.explain)
+}
+
+// drawPalette paints the Palette panel. body is the tray right of its spine.
+func (l *ppuLayout) drawPalette(screen *ebiten.Image, body image.Rectangle) {
 	widget.HRule(screen, body.Min.X, body.Max.X, l.paletteY-widget.PanelGap/2)
 	widget.PanelName(screen, l.left, l.paletteY, "Palette", widget.Ch2)
 	for row, name := range []string{"BG", "SPR"} {
@@ -378,7 +426,12 @@ func (t *ppuTray) draw(screen *ebiten.Image) {
 	for i, r := range l.swatchAt {
 		widget.Fill(screen, r, l.swatches[i].RGBA)
 	}
+}
 
+// drawSprites paints the Sprites (OAM) panel. body is the tray right of its
+// spine.
+func (t *ppuTray) drawSprites(screen *ebiten.Image, body image.Rectangle) {
+	l := &t.layout
 	widget.HRule(screen, body.Min.X, body.Max.X, l.spritesY-widget.PanelGap/2)
 	widget.PanelName(screen, l.left, l.spritesY, "Sprites (OAM)", widget.Ch2)
 	for sprite, cell := range l.spriteAt {
@@ -394,6 +447,4 @@ func (t *ppuTray) draw(screen *ebiten.Image) {
 	for _, d := range l.spriteDetails {
 		widget.Text(screen, d.text, widget.Value, float64(d.at.X), float64(d.at.Y), widget.Silk)
 	}
-
-	widget.DrawExplain(screen, body, l.left, &t.explain)
 }

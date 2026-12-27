@@ -24,7 +24,7 @@ const (
 func audioTabClick(g *frontend.Game, ch debugger.AudioChannel) {
 	d := g.AudioTabDebugger()
 	d.OpenAudio()
-	trays := frontend.OpenTrays()
+	trays := frontend.Divide(image.Pt(startWidth, startHeight), true, 1).Trays
 	d.Update(g.Console, trays, widget.Input{})
 	at := trays.Bottom.Min.Add(image.Pt(audioTabNameX, audioTabFirstRow+int(ch)*audioTabRowStep))
 	d.Update(g.Console, trays, widget.Input{Cursor: at, Click: true})

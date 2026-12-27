@@ -61,7 +61,7 @@ func TestShotRunsToItsFrameAndStops(t *testing.T) {
 func TestShotWaitsForTheTraysToOpen(t *testing.T) {
 	// The trays take 18 ticks to slide open, longer than the 2 Frames, so
 	// the Shot waits for them with emulation paused at Frame 2.
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Out: &out}
 
@@ -73,16 +73,49 @@ func TestShotWaitsForTheTraysToOpen(t *testing.T) {
 	if got := g.RulerAlpha(); got != 1 {
 		t.Errorf("RulerAlpha() once Ready = %v, want 1, the raster ruler all the way faded in", got)
 	}
-	if w, h := layout(g); w != openWidth || h != openHeight {
-		t.Errorf("Layout = %dx%d, want %dx%d, the trays all the way open", w, h, openWidth, openHeight)
+	if got := sideTrayOut(g); got != 400 {
+		t.Errorf("the right tray is %d pixels out, want 400, all the way open", got)
 	}
 	if got := g.Console.PPU.Frame; got != 2 {
 		t.Errorf("PPU.Frame = %d, want it held at 2", got)
 	}
 }
 
+func TestShotHasASizeOfItsOwn(t *testing.T) {
+	// A Shot's picture doesn't depend on the screen it is taken on, so its
+	// size never comes from the window's.
+	tests := []struct {
+		name     string
+		size     image.Point // the Shot's Size
+		debugger bool
+		want     image.Point
+	}{
+		{"the picture at 3x", image.Point{}, false, image.Pt(768, 720)},
+		{"with the trays round it", image.Point{}, true, image.Pt(1568, 994)},
+		{"a size asked for", image.Pt(1920, 1080), true, image.Pt(1920, 1080)},
+		{"too small for the trays, as large as they need", image.Pt(784, 720), true, image.Pt(1568, 1440)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g, _ := newTrayGame(t)
+			var out bytes.Buffer
+			s := &frontend.Shot{Game: g, Frame: 1, Debugger: tt.debugger, Size: tt.size, Out: &out}
+			for !s.Ready() {
+				s.Layout(1234, 567) // the real window's size
+				shotTick(t, s, 1)
+			}
+			if w, h := s.Layout(1234, 567); image.Pt(w, h) != tt.want {
+				t.Errorf("Layout() = %d, %d, want %v", w, h, tt.want)
+			}
+			if got := g.View().Screen; got != tt.want {
+				t.Errorf("the Game is laid out on %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestShotTurnsOnItsGrid(t *testing.T) {
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Grid: debugger.GridTiles, Out: &out}
 
@@ -102,7 +135,7 @@ func TestShotOpensTheInputTab(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			g, _ := newTrayGame(t, 500, 100)
+			g, _ := newTrayGame(t)
 			var out bytes.Buffer
 			s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, InputTab: tc.inputTab, Out: &out}
 
@@ -116,7 +149,7 @@ func TestShotOpensTheInputTab(t *testing.T) {
 }
 
 func TestShotOpensTheAudioTab(t *testing.T) {
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, AudioTab: true, Out: &out}
 
@@ -132,7 +165,7 @@ func TestShotPressesTabBeforeItsCapture(t *testing.T) {
 	// show the focus outline. Tab is pressed one tick at a time once the
 	// trays are open, and the capture waits for the last press.
 	const tabs = 2 * traySlideTicks
-	g, _ := newTrayGame(t, 500, 100)
+	g, _ := newTrayGame(t)
 	var out bytes.Buffer
 	s := &frontend.Shot{Game: g, Frame: 2, Debugger: true, Tabs: tabs, Out: &out}
 
