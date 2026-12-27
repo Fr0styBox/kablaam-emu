@@ -3,6 +3,7 @@ package frontend
 import (
 	"image"
 	"io"
+	"io/fs"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -190,6 +191,49 @@ func (g *Game) BrowserAtRest() bool { return g.browser.AtRest() }
 
 // BrowserSelected returns the ROM browser's selected row.
 func (g *Game) BrowserSelected() string { return g.browser.Selected() }
+
+// SetDropped has the Game take the files dropped on the window from read, not
+// from Ebitengine.
+func (g *Game) SetDropped(read func() fs.FS) { g.dropped = read }
+
+// DropPending reports whether a dropped file is still being read.
+func (g *Game) DropPending() bool { return g.dropping != nil }
+
+// PlateText returns what the plate over the picture says, or "" for no plate,
+// and PlateNote the line under it.
+func (g *Game) PlateText() string {
+	p, _ := g.plate()
+	return p.text
+}
+
+func (g *Game) PlateNote() string {
+	p, _ := g.plate()
+	return p.note
+}
+
+// PlateRect returns where the plate is on the screen.
+func (g *Game) PlateRect() image.Rectangle {
+	p, _ := g.plate()
+	_, at := g.placePlate(p)
+	return at
+}
+
+// PlateControls returns the plate's buttons, from left to right.
+func (g *Game) PlateControls() []StripControl {
+	p, ok := g.plate()
+	if !ok {
+		return nil
+	}
+	l, at := g.placePlate(p)
+	var cs []StripControl
+	for _, c := range l.controls {
+		cs = append(cs, StripControl{c.label, l.onScreen(c.rect, at), c.press != nil})
+	}
+	return cs
+}
+
+// DebuggerChooseROM is what Choose a ROM does in the Debugger's trays.
+func (g *Game) DebuggerChooseROM() { g.debugger.ChooseROM() }
 
 // BrowseKey reports whether Ctrl+O went down.
 var BrowseKey = browseKey

@@ -83,6 +83,7 @@ func (g *Game) openBrowser() {
 		folder = rombrowser.DriveList
 	}
 	g.stepHold.Stop()
+	g.stopDrop()
 	g.browser.Open(folder)
 }
 
@@ -110,7 +111,7 @@ func (g *Game) updateBrowser(in widget.Input) widget.Input {
 	}
 
 	// With the power off a gamepad has nothing to play, so it can start here.
-	if keys.Open || g.promptShows() && (keys.Choose || keys.PadStart) {
+	if keys.Open || g.idle() && (keys.Choose || keys.PadStart) {
 		g.openBrowser()
 	}
 	if g.browser.Showing() {

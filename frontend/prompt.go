@@ -54,10 +54,15 @@ func (g *Game) updatePrompt(in widget.Input) {
 	if !in.Click || !g.promptShows() || !g.consoleShows() || g.stripMode != stripAuto {
 		return
 	}
-	onStrip := g.strip.fade > 0 && in.Cursor.In(g.strip.layout.onScreen(g.strip.layout.bar))
-	if in.Cursor.In(g.promptButton()) && !onStrip {
+	if in.Cursor.In(g.promptButton()) && !g.onStrip(in.Cursor) {
 		g.openBrowser()
 	}
+}
+
+// onStrip reports whether cursor is on the control strip, which is over
+// whatever else is there.
+func (g *Game) onStrip(cursor image.Point) bool {
+	return g.strip.fade > 0 && cursor.In(g.strip.layout.onScreen(g.strip.layout.bar))
 }
 
 // placeIn is where a plate of the given size goes over picture: in the middle,
@@ -78,13 +83,18 @@ func (g *Game) drawPrompt(screen *ebiten.Image, picture image.Rectangle) {
 		g.prompt = newPrompt()
 	}
 	size := layoutPrompt().size
-	at := placeIn(picture, size)
+	drawPlateImage(screen, g.prompt, size, placeIn(picture, size))
+}
+
+// drawPlateImage draws plate, an image of a plate of the given size with room
+// round it for its shadow, over at.
+func drawPlateImage(screen, plate *ebiten.Image, size image.Point, at image.Rectangle) {
 	var op ebiten.DrawImageOptions
 	op.GeoM.Translate(-widget.TrayShadow, -widget.TrayShadow)
 	op.GeoM.Scale(float64(at.Dx())/float64(size.X), float64(at.Dy())/float64(size.Y))
 	op.GeoM.Translate(float64(at.Min.X), float64(at.Min.Y))
 	op.Filter = ebiten.FilterLinear
-	screen.DrawImage(g.prompt, &op)
+	screen.DrawImage(plate, &op)
 }
 
 // newPrompt is the prompt drawn at its own size, with room round the plate for

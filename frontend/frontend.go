@@ -17,10 +17,10 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"io/fs"
 	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
@@ -79,6 +79,12 @@ type Game struct {
 	browseKeys func() browseKeys   // reads the tick's keys and gamepad for it
 	padEdges   padEdges            // which gamepad buttons go down on a tick, for it
 
+	dropped     func() fs.FS        // the files dropped on the window this tick; nil for none (drop.go)
+	dropping    *rombrowser.Dropped // the file being read; nil for none
+	refused     refusal             // why the last one dropped wasn't loaded
+	plateHeld   widget.Press        // the button the mouse holds on the plate that says what went wrong (errorplate.go)
+	plateCanvas *ebiten.Image       // that plate drawn at its own size; made by the first Draw that shows it
+
 	buttons   func() nes.Buttons // reads port 1's buttons
 	stillHeld nes.Buttons        // those held since the browser had them, kept from the Console until let go
 
@@ -119,8 +125,10 @@ func NewIdleGame() *Game {
 		browser: rombrowser.New(rombrowser.Disk{}),
 	}
 	g.input, g.browseKeys, g.buttons = g.readInput, g.readBrowseKeys, g.pollButtons
+	g.dropped = ebiten.DroppedFiles
 	g.debugger.ReplayActions = g.replayActions()
 	g.debugger.ToggleMute = g.toggleMute
+	g.debugger.ChooseROM = g.openBrowser
 	return g
 }
 
@@ -193,6 +201,7 @@ func (g *Game) Update() error {
 	}
 	g.debugger.Run.NextTick()
 	g.stepPower()
+	g.updateDrop()
 	in := g.updateBrowser(g.input())
 	buttons := g.releasedSince(g.buttons())
 	if g.Console != nil && !g.browser.IsOpen() {
@@ -219,6 +228,7 @@ func (g *Game) Update() error {
 		g.debugger.Update(g.Console, g.view().Trays, in)
 	}
 	g.updatePrompt(in)
+	g.updatePlate(in)
 	g.updateStrip(in)
 	if g.Console != nil {
 		g.colour()
@@ -345,7 +355,7 @@ func (g *Game) consoleShows() bool {
 
 // drawConsole draws what the TV is receiving, the last Frame or snow or black,
 // with the channel number or PAUSED on it, and over it the prompt when there is
-// no ROM, or the error that stopped emulation, if any.
+// no ROM, or the plate that says what went wrong, if anything did.
 func (g *Game) drawConsole(screen *ebiten.Image) {
 	var picture *ebiten.Image // nil is black
 	switch {
@@ -358,19 +368,8 @@ func (g *Game) drawConsole(screen *ebiten.Image) {
 	if g.promptShows() {
 		g.drawPrompt(screen, g.view().Picture)
 	}
-	if err := g.Err(); err != nil {
-		at := errorAt(g.view().Picture)
-		ebitenutil.DebugPrintAt(screen, err.Error(), at.X, at.Y)
-	}
+	g.drawPlate(screen)
 	g.drawStrip(screen)
-}
-
-// errorAt is where an error goes over picture: in from its top-left corner,
-// which the TV's frame rounds off.
-func errorAt(picture image.Rectangle) image.Point {
-	const insets = 12 // how many times the inset goes into the picture's height
-	inset := picture.Dy() / insets
-	return picture.Min.Add(image.Pt(inset, inset))
 }
 
 // drawDebugger draws the last Frame plain, in the well, outlined, and the
@@ -396,6 +395,7 @@ func (g *Game) drawDebugger(screen *ebiten.Image) {
 	if alpha := g.rulerAlpha(); alpha > 0 {
 		g.debugger.DrawRuler(screen, g.Console, v.Ruler, v.Trays.Scale, alpha)
 	}
+	g.drawPlate(screen)
 	g.debugger.Draw(screen)
 }
 

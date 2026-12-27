@@ -62,6 +62,10 @@ type Debugger struct {
 	// the names are dim.
 	ToggleMute func(AudioChannel)
 
+	// ChooseROM opens the ROM browser: what the button beside an error's Reset
+	// does. The Frontend fills it in; without it there is no button.
+	ChooseROM func()
+
 	cpu     cpuTray      // the CPU tray
 	ppu     ppuTray      // the PPU tray
 	bottom  bottomTray   // the control row, and the tabs under it
