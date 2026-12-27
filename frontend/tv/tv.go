@@ -109,6 +109,9 @@ type TV struct {
 	source          *ebiten.Image // the picture at sourceScale, with the OSD on it
 	quarter, eighth *ebiten.Image // the source at 1/4 and 1/8 size, on the way to blur
 	blur            *ebiten.Image // the source blurred, by shrinking it and enlarging it again
+
+	snow       *ebiten.Image // the snow, made by the first Snow (snow.go)
+	snowPixels []byte        // the snow's pixels, reused from call to call
 }
 
 // load makes the TV's images and shader. They are built into the program, so

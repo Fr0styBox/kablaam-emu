@@ -8,4 +8,6 @@ var (
 	LevelsFor    = levelsFor
 	OSDCorner    = osdCorner
 	ShaderSource = shaderSource
+	SnowPixels   = snowPixels
+	SnowTick     = snowTick
 )

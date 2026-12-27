@@ -26,7 +26,6 @@ import (
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend/tv"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
-	"github.com/seanscott00/kablaam-emu/internal/testroms"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
 	"github.com/seanscott00/kablaam-emu/nes"
 	"github.com/seanscott00/kablaam-emu/nes/apu"
@@ -37,7 +36,7 @@ import (
 // tick, and Draw and Layout whenever it redraws the window.
 type Game struct {
 	// Console is the running NES, for Tooling such as the Debugger to read.
-	// It is nil when the ROM didn't load.
+	// It is nil while the power is off, and when the ROM didn't load.
 	Console *nes.Console
 
 	// Muted is the channels left out of the sound; none to begin with.
@@ -48,14 +47,15 @@ type Game struct {
 	Display tv.Settings
 
 	tv          tv.TV  // draws the Console view
-	shimmerTick uint64 // the ticks run, which move the Console view's shimmer
+	shimmerTick uint64 // the ticks run, which move the Console view's shimmer and snow
 
 	loadErr   error              // why the ROM didn't load; nil if it did
 	chars     []rune             // the characters typed this tick, reused from tick to tick
 	padIDs    []ebiten.GamepadID // the connected gamepads, reused from tick to tick
 	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open
-	picture   *image.RGBA        // the last Frame in colour; nil before the first
+	picture   *image.RGBA        // the last Frame in colour; nil before the first, and with the power off
 	texture   *ebiten.Image      // the picture on the GPU, made by the first Draw that has one
+	prompt    *ebiten.Image      // the idle TV's prompt, made by the first Draw that shows it (prompt.go)
 	debugger  debugger.Debugger  // the panels in the trays
 	stepHold  debugger.StepHold  // the step key held down, which repeats its step
 	stepKey   ebiten.Key         // which key stepHold is holding
@@ -71,9 +71,11 @@ type Game struct {
 	recordStart uint64    // the PPU Frame the recording counts from
 
 	player *player // the Replay being played; nil when not playing (playback.go)
-	cart   cartridge.Mapper
 
-	romHash       string    // the ROM's headerless SHA-256, which a Replay pins; empty if it didn't load
+	cart  cartridge.Mapper // the ROM plugged in; nil for none
+	power powerSequence    // the power-on under way (power.go)
+
+	romHash       string    // the ROM's headerless SHA-256, which a Replay pins; empty with none loaded
 	recordFile    string    // where StopRecording writes the recording (transport.go)
 	replayMessage string    // how the last Record, Play or Stop went, for the Input tab's row
 	playCheck     playCheck // what the Input tab's Play button last found out about its file
@@ -90,21 +92,31 @@ type Game struct {
 // Game is handed to ebiten.RunGame, so it must stay an ebiten.Game.
 var _ ebiten.Game = (*Game)(nil)
 
-// NewGame powers on a Console with the iNES file rom plugged in. A ROM that
-// doesn't load leaves Console nil, and Err returns why, for the window to show.
-func NewGame(rom []byte) *Game {
+// NewIdleGame is a Game with no ROM, its TV showing channel 3's snow until
+// ChooseROM or Launch gives it one.
+func NewIdleGame() *Game {
 	size := image.Pt(startWidth, startHeight)
-	g := &Game{Display: tv.Default(), window: ebitenWindow{}, size: size, screen: size, log: os.Stderr}
-	cart, err := cartridge.Load(rom)
-	if err != nil {
-		g.loadErr = fmt.Errorf("load ROM: %w", err)
-		return g
+	g := &Game{
+		Display: tv.Default(), window: ebitenWindow{}, size: size, screen: size,
+		title: Title(""), log: os.Stderr,
 	}
-	g.cart = cart
-	g.powerOn()
-	g.romHash, _ = testroms.HeaderlessSHA256(rom) // a ROM that loaded hashes
 	g.debugger.ReplayActions = g.replayActions()
 	g.debugger.ToggleMute = g.toggleMute
+	return g
+}
+
+// NewGame is a Game with a Console already powered on, and the iNES file rom
+// plugged in. A ROM that doesn't load leaves Console nil, and Err returns why,
+// for the window to show.
+func NewGame(rom []byte) *Game {
+	g := NewIdleGame()
+	cart, err := loadROM(rom)
+	if err != nil {
+		g.loadErr = err
+		return g
+	}
+	g.plugIn("", cart, rom)
+	g.powerOn()
 	return g
 }
 
@@ -122,8 +134,9 @@ func (g *Game) Err() error {
 }
 
 // Picture returns the last Frame Update ran, in colour. It is nil before the
-// first Update, and stays as it was once emulation stops. Each Update
-// redraws the same image, so copy it to keep a Frame.
+// first Update and with the power off, and stays as it was once emulation
+// stops on an error. Each Update redraws the same image, so copy it to keep a
+// Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
 // Update slides the Debugger's trays a tick, then runs one Frame through the
@@ -156,6 +169,7 @@ func (g *Game) Update() error {
 		g.drawer.step()
 	}
 	g.debugger.Run.NextTick()
+	g.stepPower()
 	if g.Console != nil {
 		if g.recorder != nil && inpututil.IsKeyJustPressed(debugger.StopRecordingKey) {
 			_ = g.StopRecording() // the Input tab's row says how it went,
@@ -301,10 +315,21 @@ func (g *Game) consoleShows() bool {
 	return !g.drawer.showing() && g.screen == screenSize(g.size, false)
 }
 
-// drawConsole draws the last Frame on the TV, with PAUSED on it while it is
-// paused, and over it the error that stopped emulation, if any.
+// drawConsole draws what the TV is receiving, the last Frame or snow or black,
+// with the channel number or PAUSED on it, and over it the prompt when there is
+// no ROM, or the error that stopped emulation, if any.
 func (g *Game) drawConsole(screen *ebiten.Image) {
-	g.tv.Draw(screen, g.texture, g.osd(), g.Display, g.shimmerTick)
+	var picture *ebiten.Image // nil is black
+	switch {
+	case g.signal() == signalSnow:
+		picture = g.tv.Snow(g.Display, g.shimmerTick)
+	case g.picture != nil:
+		picture = g.texture
+	}
+	g.tv.Draw(screen, picture, g.osd(), g.Display, g.shimmerTick)
+	if g.promptShows() {
+		g.drawPrompt(screen, g.view().Picture)
+	}
 	if err := g.Err(); err != nil {
 		at := errorAt(g.view().Picture)
 		ebitenutil.DebugPrintAt(screen, err.Error(), at.X, at.Y)
@@ -324,7 +349,7 @@ func errorAt(picture image.Rectangle) image.Point {
 func (g *Game) drawDebugger(screen *ebiten.Image) {
 	v := g.view()
 	screen.Fill(widget.Well)
-	if g.texture != nil {
+	if g.picture != nil {
 		var op ebiten.DrawImageOptions
 		// The default filter is nearest, so pixels stay sharp, between
 		// whole-number scales too, while the trays slide.
@@ -334,7 +359,7 @@ func (g *Game) drawDebugger(screen *ebiten.Image) {
 	}
 	// The grid and the ruler are laid out for the picture at its whole-number
 	// scale, and only show once it is there.
-	if g.texture != nil {
+	if g.picture != nil {
 		g.debugger.DrawGrid(screen, g.texture, v.Picture.Min, v.Trays.Scale, g.gridAlpha())
 	}
 	g.debugger.DrawPictureOutline(screen, v.Picture)
