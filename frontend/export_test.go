@@ -161,6 +161,7 @@ func PromptParts() map[string]image.Rectangle {
 		return image.Rectangle{Max: image.Pt(int(widget.Width(s, r)), int(r.LineHeight()))}.Add(at)
 	}
 	return map[string]image.Rectangle{
+		"the way in":   line(l.lead, promptLead, widget.Label),
 		"the button":   l.button,
 		"the shortcut": line(l.key, promptKey, widget.Label),
 	}

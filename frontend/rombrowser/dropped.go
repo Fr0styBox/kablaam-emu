@@ -76,7 +76,7 @@ func readDropped(files fs.FS) (ROM, error) {
 const errorNameWidth = 40 * widget.Unit
 
 // LoadError is what the window says when err kept the file called name from
-// being loaded (docs/design/ui.md, 4.11). Reason says the same of a file in the
+// being loaded (docs/design/ui.md, 4.11). name is empty if it isn't known. Reason says the same of a file in the
 // list.
 func LoadError(name string, err error) string {
 	const nothing = " Nothing was loaded."
@@ -98,7 +98,10 @@ func LoadError(name string, err error) string {
 		return "That is a folder, not an NES ROM." + nothing
 	case errors.Is(err, ErrNotOneROM):
 		return "Drop one ROM at a time." + nothing
-	default:
-		return "Couldn't read " + fit(name, widget.Label, errorNameWidth) + ": " + cause(err) + "."
 	}
+	if name == "" {
+		name = "that file"
+	}
+	return "Couldn't read " + fit(name, widget.Label, errorNameWidth) + ": " + cause(err) + "."
+
 }

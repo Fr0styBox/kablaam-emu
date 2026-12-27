@@ -9,7 +9,7 @@
 // It plays the game's sound on the default audio device, and falls silent while
 // the game is paused or stepped. Without a device it plays on in silence. A ROM
 // that doesn't load, or an opcode the CPU doesn't implement, is shown in the
-// window, which stays open until it is closed.
+// window on a plate with buttons for what can be done about it.
 //
 // While the game is paused, PAUSED shows at the picture's top right, unless the
 // Debugger is open, where the control row says it, and why.
@@ -32,6 +32,9 @@
 // folder, typing filters the list, and Esc clears the filter, then closes. On a
 // gamepad, A or Start opens it from the idle TV, the D-pad moves, A chooses and
 // B goes back. A running game is held while it is open.
+//
+// A ROM dropped on the window powers on too, in place of any there already. A
+// file that can't run changes nothing, and a plate over the picture says why.
 //
 // F1 leaves the TV for the plain picture, and slides the Debugger's trays open
 // around it, and shut again: the CPU's on the left, the PPU's on the right, and the control row and
@@ -150,6 +153,14 @@
 //
 // It goes with -debugger too, but not with -strip or -tab.
 //
+// -drop drops a file on the window once the game has reached Frame -frames, to
+// show the plate that says why it wasn't loaded:
+//
+//	go run ./cmd/kablaam -shot out.png -drop notes.txt path/to/game.nes
+//
+// It goes with -debugger too, but not with -browse, and it is an error for the
+// file to be a ROM that runs.
+//
 // More flags set up the Debugger for the screenshot, and trim it:
 //
 //	go run ./cmd/kablaam -shot out.png -frames 9 -debugger -grid tiles -tab 3 \
@@ -199,7 +210,7 @@ const usage = "usage: kablaam [rom.nes]\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
 	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
-	"                    [-display settings] [-paused] [-strip [-tab n]] [-browse folder [-filter text] [-down n]]\n" +
+	"                    [-display settings] [-paused] [-strip [-tab n]] [-browse folder [-filter text] [-down n]] [-drop file]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
 
 // options is what the command line asks for.
@@ -224,6 +235,7 @@ type options struct {
 	browse      string          // the folder the screenshot's ROM browser is open at; "" leaves it shut
 	filter      string          // what is typed into its filter
 	down        int             // how many times to press Down in it
+	drop        string          // the file the screenshot has dropped on the window; "" for none
 	tone        bool            // play the audio test tone instead of a ROM
 }
 
@@ -276,6 +288,7 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&o.browse, "browse", "", "open the ROM browser at this folder for the screenshot")
 	fs.StringVar(&o.filter, "filter", "", "type this into the ROM browser's filter")
 	fs.IntVar(&o.down, "down", 0, "press Down this many times in the ROM browser")
+	fs.StringVar(&o.drop, "drop", "", "drop this file on the window for the screenshot, to show why it isn't loaded")
 	fs.BoolVar(&o.paused, "paused", false, "show PAUSED on the TV, which a screenshot leaves out")
 	fs.BoolVar(&o.strip, "strip", false, "show the Console view's control strip, which a screenshot leaves out")
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
@@ -328,6 +341,10 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-strip can't go with -debugger: the control strip is in the Console view")
 		case f.Name == "browse" && o.browse == "":
 			err = errors.New("-browse needs a folder to open the ROM browser at")
+		case f.Name == "drop" && o.drop == "":
+			err = errors.New("-drop needs a file to drop on the window")
+		case f.Name == "drop" && o.browse != "":
+			err = errors.New("-drop can't go with -browse: dropping a file shuts the ROM browser")
 		case (f.Name == "filter" || f.Name == "down") && o.browse == "":
 			err = fmt.Errorf("-%s needs -browse: it is for the ROM browser's list", f.Name)
 		case (f.Name == "strip" || f.Name == "tab") && o.browse != "":
@@ -567,6 +584,9 @@ func run(o options, rom []byte) error {
 		Browse:       o.browse,
 		BrowseFilter: o.filter,
 		BrowseDown:   o.down,
+	}
+	if o.drop != "" {
+		shot.Drop = droppedFile{o.drop}
 	}
 	// The Shot counts ticks, not seconds, so it needn't wait for the clock:
 	// one tick per drawn frame, with no vsync, runs as fast as it can.

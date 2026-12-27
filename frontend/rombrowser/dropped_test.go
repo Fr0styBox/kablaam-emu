@@ -105,6 +105,13 @@ func TestLoadErrorSaysWhyNothingWasLoaded(t *testing.T) {
 	}
 }
 
+func TestLoadErrorWithoutAName(t *testing.T) {
+	want := "Couldn't read that file: it isn't there any more."
+	if got := rombrowser.LoadError("", fs.ErrNotExist); got != want {
+		t.Errorf("LoadError = %q, want %q", got, want)
+	}
+}
+
 func TestLoadErrorShortensALongName(t *testing.T) {
 	name := strings.Repeat("x", 200) + ".nes"
 	got := rombrowser.LoadError(name, fs.ErrPermission)
