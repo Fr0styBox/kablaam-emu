@@ -16,11 +16,13 @@ import (
 // chosen. The cut is hard, and the black after it makes it read as a switch,
 // not a glitch.
 const (
-	cutTick         = 7                  // 120 ms: the snow cuts to black
-	powerOnTick     = 19                 // 320 ms: the Console powers on
-	channelGoneTick = cutTick + tickRate // the channel number goes, 1 s after the cut
-	tickRate        = 60                 // ticks a second
+	cutTick         = 7                        // 120 ms: the snow cuts to black
+	powerOnTick     = 19                       // 320 ms: the Console powers on
+	channelGoneTick = cutTick + ticksPerSecond // the channel number goes, 1 s after the cut
 )
+
+// ticksPerSecond is the rate Ebitengine calls Update at.
+const ticksPerSecond = 60
 
 // channelOSDText is the channel a console's signal comes in on, which the TV
 // shows while it has none, and for a second after.
@@ -32,7 +34,7 @@ type signal int
 const (
 	signalGame  signal = iota // the Console's picture
 	signalSnow                // nothing: channel 3 with the power off
-	signalBlack               // the Console's signal, before it draws anything
+	signalBlack               // black: a Console about to start, or a ROM that didn't load
 )
 
 // String names s, as the constant does.
@@ -97,8 +99,8 @@ func (g *Game) plugIn(name string, cart cartridge.Mapper, rom []byte) {
 }
 
 // unplug takes the power off and the cartridge out, and forgets everything that
-// belonged to that ROM: its picture, breakpoints and Replay. The player's
-// settings, mutes and open trays stay.
+// belonged to that ROM: its picture, Replay, and run control with its
+// breakpoints and any pause. The player's settings, mutes and open trays stay.
 func (g *Game) unplug() {
 	g.Console, g.cart, g.loadErr = nil, nil, nil
 	g.picture = nil
@@ -168,7 +170,8 @@ func (g *Game) Launch(name string, rom []byte) {
 
 // PowerOff takes the power off and the ROM out, and leaves the TV on the snow.
 // A recording ends there and its Replay is written, as when the window closes.
-// If that fails, the power stays on, and the error says why.
+// If the file can't be written, the power stays on, and the error says why; the
+// recording is over all the same, so a second PowerOff goes without it.
 func (g *Game) PowerOff() error {
 	if g.recorder != nil {
 		if err := g.StopRecording(); err != nil {

@@ -6,6 +6,7 @@ package frontend
 
 import (
 	"image"
+	"image/color"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -84,12 +85,12 @@ func newPrompt() *ebiten.Image {
 	plate := ebiten.NewImage(l.size.X, l.size.Y)
 	plate.Fill(widget.Bezel)
 	widget.Outline(plate, plate.Bounds(), widget.Rule)
-	text := func(s string, r widget.Role, at image.Point) {
-		widget.Text(plate, s, r, float64(at.X), float64(at.Y), widget.Silk)
+	text := func(s string, r widget.Role, at image.Point, c color.Color) {
+		widget.Text(plate, s, r, float64(at.X), float64(at.Y), c)
 	}
 	widget.Button(plate, l.button, widget.NoIcon, promptButton, widget.ButtonDisabled)
-	widget.Text(plate, promptKey, widget.Label, float64(l.key.X), float64(l.key.Y), widget.Dim)
-	text(promptNote, widget.Label, l.note)
-	text(promptCommand, widget.Value, l.command)
+	text(promptKey, widget.Label, l.key, widget.Dim)
+	text(promptNote, widget.Label, l.note, widget.Silk)
+	text(promptCommand, widget.Value, l.command, widget.Silk)
 	return plate
 }

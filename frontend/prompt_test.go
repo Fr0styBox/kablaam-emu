@@ -32,8 +32,10 @@ func TestPromptPlateHoldsItsLines(t *testing.T) {
 	size := frontend.PromptPlate()
 	plate := image.Rectangle{Max: size}
 	for name, r := range frontend.PromptParts() {
-		if !r.In(plate.Inset(8)) {
-			t.Errorf("%s is at %v, want it at least 8 px inside the plate, %v", name, r, plate)
-		}
+		t.Run(name, func(t *testing.T) {
+			if !r.In(plate.Inset(8)) {
+				t.Errorf("it is at %v, want it at least 8 px inside the plate, %v", r, plate)
+			}
+		})
 	}
 }

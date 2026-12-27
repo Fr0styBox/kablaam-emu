@@ -3,8 +3,8 @@
 //	go run ./cmd/kablaam [path/to/game.nes]
 //
 // With no ROM it opens on an idle TV: channel 3, with nothing but snow, and a
-// prompt saying how to play one. With a ROM, the TV is black for a moment, as
-// one is when a console is switched on, and then the game starts.
+// prompt saying how to play one. With a ROM and no flags, the TV is black for a
+// moment, as one is when a console is switched on, and then the game starts.
 //
 // It plays the game's sound on the default audio device, and falls silent while
 // the game is paused or stepped. Without a device it plays on in silence. A ROM

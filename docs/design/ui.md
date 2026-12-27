@@ -265,9 +265,9 @@ What a real TV on channel 3 does when the console is switched on: the snow cuts 
 
 The prompt goes as soon as a ROM is chosen. `kablaam game.nes` starts at the cut to black.
 
-Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, and the prompt returns. In the Debugger view there is no TV, so a new ROM powers on at once.
+Choosing a new ROM while one runs: the picture cuts to the idle snow (powered off), and the same sequence runs from there. Power off on its own: cut to snow, and the prompt returns. In the Debugger view there is no TV, so changing the ROM powers the new one on at once; the first ROM, chosen with the Debugger open, halts at power-on (4.10, #289). Breakpoints and a pause go with the old ROM.
 
-While a Replay is recording, choosing a ROM is refused, since a Replay can't reproduce it. Power off ends the recording and writes its file, as closing the window does; if the file can't be written, the power stays on.
+While a Replay is recording, choosing a ROM is refused, since a Replay can't reproduce it. Power off ends the recording and writes its file, as closing the window does; if the file can't be written, the power stays on and the reason is shown, but the recording is over.
 
 With effects at 0 or reduced motion on, the cut and the timing are the same: they are what a TV does, not an effect.
 

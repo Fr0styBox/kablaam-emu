@@ -139,7 +139,8 @@ func (g *Game) Err() error {
 // Frame.
 func (g *Game) Picture() *image.RGBA { return g.picture }
 
-// Update slides the Debugger's trays a tick, then runs one Frame through the
+// Update slides the Debugger's trays a tick, moves on a power-on under way,
+// which starts the Console when it is due (power.go), then runs one Frame through the
 // Debugger's run control, which runs nothing while paused and steps on the
 // run control keys, and plays the Frame's sound. debugger.ToggleKey starts the
 // trays opening or shutting from the next tick, and fullscreenKeys take the

@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/frontend/tv"
+	"github.com/seanscott00/kablaam-emu/internal/palette"
 )
 
 // snowAt returns the snow at tick, as RGBA pixels.
 func snowAt(tick uint64) []byte {
-	pix := make([]byte, 256*240*4)
+	pix := make([]byte, palette.Width*palette.Height*4) // RGBA
 	tv.SnowPixels(pix, tick)
 	return pix
 }
@@ -29,7 +30,7 @@ func TestSnowIsMostlyDarkAndNeverBlackOrWhite(t *testing.T) {
 			dark++
 		}
 	}
-	if share := float64(dark) / (256 * 240); share < 0.48 || share > 0.52 {
+	if share := float64(dark) / (palette.Width * palette.Height); share < 0.48 || share > 0.52 {
 		t.Errorf("%.3f of the snow is in its darkest quarter, want about half", share)
 	}
 }
