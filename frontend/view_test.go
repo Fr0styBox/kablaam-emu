@@ -12,19 +12,18 @@ import (
 // (docs/design/ui.md, 2, Layout): side trays 400 wide, the left one's last 24
 // the raster ruler's, and a bottom tray 274 high and at least 768 wide.
 
-func TestShutViewCentresThePicture(t *testing.T) {
+func TestShutViewHasThePictureInTheTV(t *testing.T) {
+	// The tv package's tests check its framing. These are the TV's glass in
+	// each window, worked out from the design's numbers (ui.md, 4.2).
 	tests := []struct {
 		name    string
 		window  image.Point
 		screen  image.Point
 		picture image.Rectangle
 	}{
-		{"exactly 3x", image.Pt(768, 720), image.Pt(768, 720), image.Rect(0, 0, 768, 720)},
-		{"a pixel short of 3x", image.Pt(768, 719), image.Pt(768, 719), image.Rect(128, 119, 640, 599)},
-		{"the window it starts at, 4x", image.Pt(1568, 994), image.Pt(1568, 994), image.Rect(272, 17, 1296, 977)},
-		{"fullscreen 1080p, 4x", image.Pt(1920, 1080), image.Pt(1920, 1080), image.Rect(448, 60, 1472, 1020)},
-		{"tall, so the width decides", image.Pt(600, 1000), image.Pt(600, 1000), image.Rect(44, 260, 556, 740)},
-		{"under 1x, shrunk to fit", image.Pt(128, 240), image.Pt(256, 480), image.Rect(0, 120, 256, 360)},
+		{"the window it starts at", image.Pt(1568, 994), image.Pt(1568, 994), image.Rect(286, 99, 1191, 783)},
+		{"fullscreen 1080p", image.Pt(1920, 1080), image.Pt(1920, 1080), image.Rect(419, 107, 1402, 850)},
+		{"under the least size, shrunk to fit", image.Pt(128, 120), image.Pt(256, 240), image.Rect(36, 46, 204, 174)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,7 +130,7 @@ func TestViewPartsNeverOverlap(t *testing.T) {
 
 func TestViewPartwayOpen(t *testing.T) {
 	// Halfway, each tray is half out from its edge of the window, and the
-	// picture halfway from 4x in the middle to 3x above the bottom tray.
+	// picture halfway from the TV's glass to 3x above the bottom tray.
 	v := frontend.Divide(image.Pt(1568, 994), true, 0.5)
 	parts := []struct {
 		name      string
@@ -140,8 +139,8 @@ func TestViewPartwayOpen(t *testing.T) {
 		{"left tray", v.Trays.Left, image.Rect(-200, 0, 176, 994)},
 		{"right tray", v.Trays.Right, image.Rect(1368, 0, 1768, 994)},
 		{"bottom tray", v.Trays.Bottom, image.Rect(400, 857, 1168, 1131)},
-		// Between (272, 17)-(1296, 977) and (400, 0)-(1168, 720).
-		{"picture", v.Picture, image.Rect(336, 8, 1232, 848)},
+		// Between (286, 99)-(1191, 783) and (400, 0)-(1168, 720).
+		{"picture", v.Picture, image.Rect(343, 49, 1179, 751)},
 	}
 	for _, p := range parts {
 		if p.got != p.want {
@@ -154,8 +153,8 @@ func TestOpeningASmallWindowStartsWhereThePictureWas(t *testing.T) {
 	// A window half as wide as the trays need is laid out at twice its size,
 	// so the picture starts at twice its place: the same place in the window.
 	v := frontend.Divide(image.Pt(784, 720), true, 0)
-	if want := image.Rect(16, 0, 1552, 1440); v.Picture != want {
-		t.Errorf("Picture = %v, want %v, twice (8, 0)-(776, 720)", v.Picture, want)
+	if want := image.Rect(229, 276, 1237, 1038); v.Picture != want {
+		t.Errorf("Picture = %v, want %v, about twice (113, 137)-(620, 520)", v.Picture, want)
 	}
 }
 

@@ -85,7 +85,7 @@ Rules for channel colours:
 - Mono only where columns must line up. Labels next to values are proportional, so the panels don't read as a terminal.
 - Hardware names are written as the hardware names them (`PPUCTRL $2000`, `LCDC $FF40`). Everything else is sentence case. No tracked-out all-caps labels.
 - Numbers: hex with `$`, decimal without. Counters (Cycles, Frame) right-aligned in their field, so the digits that change stay in one place.
-- Departure Mono is a pixel face drawn on an 11 px grid, so at 33 px it is sharp with no anti-aliasing, like a real TV's OSD, and each of its pixels is the size of an NES pixel in a 3x picture.
+- Departure Mono is a pixel face drawn on an 11 px grid, so at 33 px it is sharp with no anti-aliasing, like a real TV's OSD. It is written on the picture at 3x, where each of its pixels is the size of an NES pixel, and scales with it.
 
 ### Layout
 
@@ -203,7 +203,7 @@ One prompt over the snow, centred because it is the only thing on the screen. Th
 
 - The prompt sits in a bezel-coloured plate with a rule outline: the shared frame's material, not the TV's, so it reads as the app talking, not the TV.
 - Pause, Reset and Power off are disabled (dim) with no ROM. Every action is a button; the shortcut is printed beside it where there is one.
-- The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`tv-model/build_tv.py` on the branch `prototype/console-view`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. A file next to the art records how it was made and the licence it is released under.
+- The TV art is original: a late-80s wood console set, with ribbed speaker grilles each side, two knobs and a channel display reading 03 on a brushed metal strip. No brand, no logo. It is modelled in Blender by a script (`frontend/tv/model/build_tv.py`) and rendered to a PNG with a transparent background and a transparent, 4:3 screen opening, so the picture is drawn under it. Commissioned pixel art is a later option, and only swaps the PNG. `frontend/tv/model/README.md` records how it was made and its licence, CC BY 4.0.
 - **Framing**: a third of the way from the whole set to a crop on its screen, in both scale and centre. The whole set is the art at 97% of the largest scale that fits the window; the crop puts the screen opening at 86% of the largest that fits. In a 1920 x 1000 window the opening is about 680 px tall, the top, speakers and controls all show, and the plinth runs off the bottom.
 - **Launching with a ROM** (`kablaam game.nes`) skips the idle TV and goes straight to the power-on (4.4).
 - **Sound**: quiet static, at the player's volume and with its own switch in Display settings (4.6).
@@ -290,7 +290,7 @@ The strip also holds a volume control. Changing the volume, from the strip or th
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Paused in the Console view: the picture holds, and the TV's OSD says `PAUSED`, like a paused VCR's, in the channel number's place and style (4.2): its top right corner 12 NES pixels in from the picture's. It appears and goes at once, with no blink or fade, whatever the reason for the pause, a Replay that finished included. No dimming: you can still study the picture. A stop on an error shows the error instead, and screenshots (`-shot`) leave `PAUSED` out.
+Paused in the Console view: the picture holds, and the TV's OSD says `PAUSED`, like a paused VCR's, in the channel number's place and style (4.2): its top right corner 12 NES pixels in from the edges the overscan leaves, so it is never hidden. It is written on the picture before the effects, so it bends and glows with it, and a strong curve brings it a few pixels nearer the edge. It appears and goes at once, with no blink or fade, whatever the reason for the pause, a Replay that finished included. No dimming: you can still study the picture. A stop on an error shows the error instead, and screenshots (`-shot`) leave `PAUSED` out unless `-paused` asks for it.
 
 ### 4.6 Display settings
 
@@ -335,8 +335,8 @@ A popup anchored above the strip's Display button. It is closed until the player
 | Overscan | How much of the picture's edge is lost behind the frame, up to 8% each side | not changed by a preset; 25 by default | | |
 
 - At Effects 0 the shader draws the plain picture (#106: the slider is the shader's strength value). The preset whose values match the sliders shows as selected; once a slider moves off them, none does.
-- **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and crops the corners the curve would leave black, as a real set does. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
-- **Frame, None** drops the TV and draws the picture, effects and all, as large as fits.
+- **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and enlarges it until the curve leaves no corner black, as a real set does, which loses a little of the middle of each edge. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
+- **Frame, None** drops the TV and draws the picture, effects and all, as large as fits: 4:3, or the NES's own shape with **NES shape**, with no black at its sides.
 - Below about 3 screen pixels to an NES row the scanlines fade out, and at 2 they are gone, since too few pixels turn them into moiré.
 - **Settings file**: these settings, the volume and the ROM folder are kept between runs, in a small file in the user's configuration folder. A file that is missing or damaged means the defaults, never a failure to start. `-shot`, `-record` and `-play` neither read nor write it, so they give the same result on every machine.
 

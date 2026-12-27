@@ -9,6 +9,7 @@ import (
 	"math"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/frontend/tv"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
 )
 
@@ -16,8 +17,9 @@ import (
 // memory fit in, in window pixels. It is the picture's at 3x.
 const bottomTrayMinWidth = 768
 
-// The least space each view can be laid out in: the picture alone at 1x, and
-// with the trays around it. A smaller window shows the view shrunk to fit.
+// The least space each view can be laid out in: the Console view in the
+// picture's own size, and the picture at 1x with the trays around it. A
+// smaller window shows the view shrunk to fit.
 var (
 	shutMin = image.Pt(palette.Width, palette.Height)
 	openMin = image.Pt(
@@ -37,7 +39,7 @@ const (
 // view is where everything goes on the screen this tick.
 type view struct {
 	Screen  image.Point     // the screen's size, which Ebitengine shrinks to the window's if it is larger
-	Picture image.Rectangle // where the picture is drawn; a whole-number scale only while the trays are at rest
+	Picture image.Rectangle // where the picture is; in the Debugger view, a whole-number scale once the trays are at rest
 	Trays   debugger.Trays  // the trays, partly off the screen while they slide
 	Ruler   image.Rectangle // the raster ruler's gutter, down the open picture's left edge
 }
@@ -66,15 +68,16 @@ func screenSize(window image.Point, trays bool) image.Point {
 // ceilDiv is a/b rounded up, for positive a and b.
 func ceilDiv(a, b int) int { return (a + b - 1) / b }
 
-// divide lays out a window of size window on a screen of size screen, from
-// screenSize, with the trays out by out, from 0 (shut) to 1 (open).
+// divide lays out a screen of size screen, from screenSize, with the trays out
+// by out, from 0 (shut) to 1 (open). With them shut the picture is where the
+// Console view has it, for its settings display.
 //
 // The side trays stand at the window's edges. Between them the picture takes
 // the largest whole-number scale that fits above the bottom tray, centred.
 // The bottom tray starts at the picture's left edge, which keeps the raster
 // ruler against the picture with room for vblank's band beside the tray. When
 // that leaves the tray too little width, the picture gives way to the left.
-func divide(window, screen image.Point, out float64) view {
+func divide(screen image.Point, out float64, display tv.Settings) view {
 	space := image.Rect(debugger.SideTrayWidth, 0, screen.X-debugger.SideTrayWidth, screen.Y-debugger.BottomTrayHeight)
 	scale := fitScale(space.Size())
 	open := centred(space, scale)
@@ -87,7 +90,7 @@ func divide(window, screen image.Point, out float64) view {
 	bottomTop := screen.Y - along(0, debugger.BottomTrayHeight, out)
 	return view{
 		Screen:  screen,
-		Picture: between(shutPicture(window, screen), open, out),
+		Picture: between(tv.Place(screen, display).Picture, open, out),
 		Trays: debugger.Trays{
 			Left:   image.Rect(-side, 0, debugger.SideTrayWidth-debugger.RulerWidth-side, screen.Y),
 			Right:  image.Rect(space.Max.X+side, 0, screen.X+side, screen.Y),
@@ -96,18 +99,6 @@ func divide(window, screen image.Point, out float64) view {
 		},
 		Ruler: image.Rect(open.Min.X-debugger.RulerWidth, open.Min.Y, open.Min.X, screen.Y),
 	}
-}
-
-// shutPicture is where the picture sits with the trays shut, on screen. The
-// trays can need a larger screen than the picture alone does, so its place is
-// worked out for the picture alone, then enlarged to match: it stays where it
-// was in the window.
-func shutPicture(window, screen image.Point) image.Rectangle {
-	alone := screenSize(window, false)
-	r := centred(image.Rectangle{Max: alone}, fitScale(alone))
-	x := func(v int) int { return int(math.Round(float64(v) * float64(screen.X) / float64(alone.X))) }
-	y := func(v int) int { return int(math.Round(float64(v) * float64(screen.Y) / float64(alone.Y))) }
-	return image.Rect(x(r.Min.X), y(r.Min.Y), x(r.Max.X), y(r.Max.Y))
 }
 
 // fitScale is the largest whole-number scale the picture fits space at, and
@@ -136,7 +127,7 @@ func along(a, b int, t float64) int {
 	return a + int(math.Round(float64(b-a)*t))
 }
 
-// MinSize is the smallest the window can be made: the picture at 1x. The
+// MinSize is the smallest the window can be made: the picture's own size. The
 // Debugger's trays need more, and are shrunk to fit.
 func MinSize() (width, height int) { return shutMin.X, shutMin.Y }
 

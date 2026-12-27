@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/frontend/tv"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -82,10 +83,25 @@ func TestParseArgs(t *testing.T) {
 		{"audio without shot", []string{"-audio", "game.nes"}, options{}, true},
 		{"input without debugger, whose bottom tray it opens a tab of", []string{"-shot", "out.png", "-input", "game.nes"}, options{}, true},
 		{"tab without debugger, whose controls it focuses", []string{"-shot", "out.png", "-tab", "2", "game.nes"}, options{}, true},
+		{"display sets how the Console view looks", []string{"-shot", "out.png", "-display", "heavy,curve=20,frame=none", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, scale: 1, display: tv.Settings{
+				Effects: 100, Curve: 20, Scanlines: 85, Glow: 90, Shimmer: 70, Phosphor: 60, Glass: 90,
+				RoomLight: 70, Overscan: 25, Frame: tv.FrameNone}}, false},
+		{"display without shot", []string{"-display", "heavy", "game.nes"}, options{}, true},
+		{"display with debugger, which is always plain", []string{"-shot", "out.png", "-debugger", "-display", "heavy", "game.nes"}, options{}, true},
+		{"display unknown", []string{"-shot", "out.png", "-display", "bright", "game.nes"}, options{}, true},
+		{"paused shows PAUSED", []string{"-shot", "out.png", "-paused", "game.nes"},
+			options{rom: "game.nes", shot: "out.png", frames: 60, scale: 1, paused: true}, false},
+		{"paused without shot", []string{"-paused", "game.nes"}, options{}, true},
+		{"paused with debugger, whose control row says it", []string{"-shot", "out.png", "-debugger", "-paused", "game.nes"}, options{}, true},
 		{"tab negative", []string{"-shot", "out.png", "-debugger", "-tab", "-1", "game.nes"}, options{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// A row that leaves display out wants the default.
+			if tt.want.display == (tv.Settings{}) {
+				tt.want.display = tv.Default()
+			}
 			got, err := parseArgs(tt.args)
 			if tt.wantErr {
 				if err == nil {

@@ -24,6 +24,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
+	"github.com/seanscott00/kablaam-emu/frontend/tv"
 	"github.com/seanscott00/kablaam-emu/internal/palette"
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 	"github.com/seanscott00/kablaam-emu/internal/widget"
@@ -41,6 +42,13 @@ type Game struct {
 
 	// Muted is the channels left out of the sound; none to begin with.
 	Muted Mutes
+
+	// Display is how the Console view looks. It can be changed at any time, and
+	// changes nothing in the Debugger view.
+	Display tv.Settings
+
+	tv          tv.TV  // draws the Console view
+	shimmerTick uint64 // the ticks run, which move the Console view's shimmer
 
 	loadErr   error              // why the ROM didn't load; nil if it did
 	chars     []rune             // the characters typed this tick, reused from tick to tick
@@ -86,7 +94,7 @@ var _ ebiten.Game = (*Game)(nil)
 // doesn't load leaves Console nil, and Err returns why, for the window to show.
 func NewGame(rom []byte) *Game {
 	size := image.Pt(startWidth, startHeight)
-	g := &Game{window: ebitenWindow{}, size: size, screen: size, log: os.Stderr}
+	g := &Game{Display: tv.Default(), window: ebitenWindow{}, size: size, screen: size, log: os.Stderr}
 	cart, err := cartridge.Load(rom)
 	if err != nil {
 		g.loadErr = fmt.Errorf("load ROM: %w", err)
@@ -142,6 +150,7 @@ func (g *Game) Picture() *image.RGBA { return g.picture }
 // error makes Ebitengine close the window, and the window is where the
 // error is shown.
 func (g *Game) Update() error {
+	g.shimmerTick++
 	g.fadeRuler()
 	if g.screen == screenSize(g.size, g.traysInView()) {
 		g.drawer.step()
@@ -268,35 +277,60 @@ func (g *Game) colour() {
 
 // view is where everything goes on the screen, with the trays as far out as
 // they are this tick.
-func (g *Game) view() view { return divide(g.size, g.screen, g.drawer.out()) }
+func (g *Game) view() view { return divide(g.screen, g.drawer.out(), g.Display) }
 
-// Draw draws the last Frame in the well, and the Debugger's trays around it as
-// far as they are out, with the picture outlined. With the trays shut, the
-// error that stopped emulation, if any, is written over the picture, or
-// PAUSED while it is paused.
+// Draw draws the Console view or the Debugger view.
 func (g *Game) Draw(screen *ebiten.Image) {
-	v := g.view()
-	screen.Fill(widget.Well)
 	if g.picture != nil {
 		if g.texture == nil {
 			g.texture = ebiten.NewImage(palette.Width, palette.Height)
 		}
 		g.texture.WritePixels(g.picture.Pix)
+	}
+	if g.consoleShows() {
+		g.drawConsole(screen)
+	} else {
+		g.drawDebugger(screen)
+	}
+}
+
+// consoleShows reports whether the window shows the Console view: the trays
+// are shut, and the screen is no longer the larger one a small window needs
+// for them. The next Layout after they shut sees to that.
+func (g *Game) consoleShows() bool {
+	return !g.drawer.showing() && g.screen == screenSize(g.size, false)
+}
+
+// drawConsole draws the last Frame on the TV, with PAUSED on it while it is
+// paused, and over it the error that stopped emulation, if any.
+func (g *Game) drawConsole(screen *ebiten.Image) {
+	g.tv.Draw(screen, g.texture, g.osd(), g.Display, g.shimmerTick)
+	if err := g.Err(); err != nil {
+		at := errorAt(g.view().Picture)
+		ebitenutil.DebugPrintAt(screen, err.Error(), at.X, at.Y)
+	}
+}
+
+// errorAt is where an error goes over picture: in from its top-left corner,
+// which the TV's frame rounds off.
+func errorAt(picture image.Rectangle) image.Point {
+	const insets = 12 // how many times the inset goes into the picture's height
+	inset := picture.Dy() / insets
+	return picture.Min.Add(image.Pt(inset, inset))
+}
+
+// drawDebugger draws the last Frame plain, in the well, outlined, and the
+// Debugger's trays around it as far as they are out.
+func (g *Game) drawDebugger(screen *ebiten.Image) {
+	v := g.view()
+	screen.Fill(widget.Well)
+	if g.texture != nil {
 		var op ebiten.DrawImageOptions
 		// The default filter is nearest, so pixels stay sharp, between
 		// whole-number scales too, while the trays slide.
 		op.GeoM.Scale(float64(v.Picture.Dx())/palette.Width, float64(v.Picture.Dy())/palette.Height)
 		op.GeoM.Translate(float64(v.Picture.Min.X), float64(v.Picture.Min.Y))
 		screen.DrawImage(g.texture, &op)
-	}
-	if !g.drawer.showing() {
-		// The Debugger view shows the error in its control row, so the
-		// picture shows it only while the trays are shut.
-		if err := g.Err(); err != nil {
-			ebitenutil.DebugPrintAt(screen, err.Error(), v.Picture.Min.X, v.Picture.Min.Y)
-		}
-		g.drawPausedOSD(screen, v.Picture)
-		return
 	}
 	// The grid and the ruler are laid out for the picture at its whole-number
 	// scale, and only show once it is there.

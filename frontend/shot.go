@@ -9,18 +9,19 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
-	"github.com/seanscott00/kablaam-emu/internal/palette"
 )
 
 // Shot is an ebiten.Game that runs Game to the start of Frame, captures the
 // screen there as a PNG, and closes the window. It counts Frames, not
 // seconds, so the same Shot gives the same picture each run.
 //
-// The capture is what Draw put on the screen: the picture, any error over
-// it, and the Debugger's trays if Debugger is set, but not the window's
-// frame. It leaves out PAUSED, which would otherwise be in every capture,
-// since a Shot pauses to take it. The Game still takes input while the Shot runs, so a key pressed in
-// its window, or the mouse over its panels, can change the picture.
+// The capture is what Draw put on the screen: the Console view as the Game's
+// Display has it, with any error over it, or the Debugger view if Debugger is
+// set, but not the window's frame. The shimmer is held where it would be at
+// Frame. It leaves out PAUSED, which would otherwise be in every capture, since
+// a Shot pauses to take it, unless Paused asks for it. The Game still takes
+// input while the Shot runs, so a key pressed in its window, or the mouse over
+// its panels, can change the picture.
 //
 // A breakpoint that stops emulation before Frame captures it stopped there
 // instead, as the Debugger shows a breakpoint stop.
@@ -32,12 +33,13 @@ type Shot struct {
 	Breakpoints []uint16      // the PCs to set breakpoints at before running
 	InputTab    bool          // whether to open the bottom tray's Input tab; it shows only with Debugger
 	AudioTab    bool          // the same for the Audio tab, in place of the Input tab
+	Paused      bool          // whether to show PAUSED on the TV; it shows only without Debugger
 	Tabs        int           // how many times to press Tab, once the trays are open, to show the focus outline
 	// Size is the window the Game is laid out for, whatever size the real one
 	// is, so the PNG doesn't depend on the screen. The zero Point is
-	// 768x720, the picture at 3x, or 1568x994 with Debugger, the trays round
-	// it. A Size too small for the view gives a PNG as large as the view
-	// needs, which a real window would show shrunk.
+	// 1568x994, which the real window opens at where there is room. A Size too
+	// small for the view gives a PNG as large as the view needs, which a real
+	// window would show shrunk.
 	Size image.Point
 	// Crop is the part of the screen, in window pixels, the PNG keeps; the
 	// zero Rectangle keeps it all. Scale enlarges what is kept that many
@@ -78,7 +80,7 @@ func (s *Shot) Update() error {
 		s.started = true
 		s.Game.debugger.Grid = s.Grid
 		s.Game.tabs = s.Tabs
-		s.Game.noPausedOSD = true
+		s.Game.noPausedOSD = !s.Paused
 		if s.InputTab {
 			s.Game.debugger.OpenInput()
 		}
@@ -96,7 +98,10 @@ func (s *Shot) Update() error {
 			run.RunToFrame(c, s.Frame)
 		}
 	}
-	return s.Game.Update()
+	err := s.Game.Update()
+	// The ticks it takes to get here can vary, so the shimmer doesn't count them.
+	s.Game.shimmerTick = s.Frame
+	return err
 }
 
 // ready reports whether the screen shows what the Shot captures: emulation
@@ -145,10 +150,7 @@ func cropScale(screen *image.RGBA, crop image.Rectangle, scale int) (*image.RGBA
 func (s *Shot) Layout(_, _ int) (int, int) {
 	size := s.Size
 	if size == (image.Point{}) {
-		size = image.Pt(palette.Width, palette.Height).Mul(startScale)
-		if s.Debugger {
-			size = image.Pt(startWidth, startHeight)
-		}
+		size = image.Pt(startWidth, startHeight)
 	}
 	return s.Game.Layout(size.X, size.Y)
 }

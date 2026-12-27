@@ -9,8 +9,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// OSDPixel is how many window pixels wide and high each pixel of the OSD's
-// font is drawn: 3, so it matches an NES pixel in the window's picture.
+// OSDPixel is how many pixels wide and high each pixel of the OSD's font is
+// drawn: 3, so it matches an NES pixel in the 3x picture the TV writes it on.
 const OSDPixel = 3
 
 // Departure Mono's measures, in its own pixels. It is drawn on an 11-pixel

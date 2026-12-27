@@ -191,10 +191,18 @@ func TestASmallWindowEnlargesItsScreenBeforeTheTraysMove(t *testing.T) {
 	g.ToggleDebugger()
 	tickAt(t, g, window, traySlideTicks)
 	// The screen is still the large one, but the picture is where it was.
-	if got, want := g.View().Picture, image.Rect(16, 0, 1552, 1440); got != want {
+	if got, want := g.View().Picture, image.Rect(229, 276, 1237, 1038); got != want {
 		t.Errorf("just shut: Picture = %v, want %v", got, want)
 	}
+	// Drawn on that screen and shrunk, the Console view would show scanlines
+	// too fine for the window, so it waits for its own.
+	if g.ConsoleShows() {
+		t.Error("just shut: ConsoleShows() = true, want false until the screen is the window's size")
+	}
 	tickAt(t, g, window, 1)
+	if !g.ConsoleShows() {
+		t.Error("shut again: ConsoleShows() = false, want true")
+	}
 	if got := g.View().Screen; got != window {
 		t.Errorf("shut again: Screen = %v, want the window's %v", got, window)
 	}

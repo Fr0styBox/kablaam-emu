@@ -10,11 +10,12 @@
 // While the game is paused, PAUSED shows at the picture's top right, unless the
 // Debugger is open, where the control row says it, and why.
 //
-// The window can be resized, and Alt+Enter makes it fullscreen and back. The
-// picture is drawn at the largest whole-number scale that fits, centred.
+// The window opens on the Console view: the game on an old TV, with a CRT's
+// curve, scanlines and glow. It can be resized, and Alt+Enter makes it
+// fullscreen and back, and the TV is fitted to it.
 //
-// F1 slides the Debugger's trays open around the picture, and shut again:
-// the CPU's on the left, the PPU's on the right, and the control row and
+// F1 leaves the TV for the plain picture, and slides the Debugger's trays open
+// around it, and shut again: the CPU's on the left, the PPU's on the right, and the control row and
 // video memory below. The window stays the size it is, and the picture eases
 // to the scale that fits between them. In a short window the PPU's tray leaves
 // out its last panels, and a window too small for the trays shows it all
@@ -103,12 +104,23 @@
 //	go run ./cmd/kablaam -shot out.png -frames 90 -debugger path/to/game.nes
 //
 // It runs the ROM to the start of Frame -frames (60 if not given), pauses
-// there, and saves the window's contents as a PNG: the picture, any error
-// over it, and with -debugger the trays all the way open, but not the
-// window's frame, and not PAUSED. It counts Frames, not seconds, so the same command gives
-// the same picture each time, and it runs them as fast as it can rather than
-// at 60 a second. The window opens without taking focus. The flags go before
-// the ROM.
+// there, and saves the window's contents as a PNG: the Console view, with any
+// error over it, or with -debugger the Debugger view, its trays all the way
+// open, but not the window's frame, and not PAUSED. It counts Frames, not
+// seconds, so the same command gives the same picture each time, and it runs
+// them as fast as it can rather than at 60 a second. The window opens without
+// taking focus. The flags go before the ROM.
+//
+// -display sets how the Console view looks, for the screenshot only:
+//
+//	go run ./cmd/kablaam -shot out.png -display heavy,curve=20,frame=none path/to/game.nes
+//
+// It takes any of these, with commas between, each applied in turn to the
+// defaults: a preset (light, medium or heavy; medium is the default); a slider
+// from 0 to 100 (effects, curve, scanlines, glow, shimmer, phosphor, glass, room
+// or overscan); shape=fill or shape=nes; frame=tv or frame=none; and motion=full
+// or motion=reduced. effects=0 turns every effect off. -paused shows PAUSED on
+// the TV. Neither goes with -debugger, whose picture is always plain.
 //
 // More flags set up the Debugger for the screenshot, and trim it:
 //
@@ -122,7 +134,7 @@
 // -break sets a breakpoint at a hex address, with or without a $ or 0x, and
 // can be given more than once; a breakpoint that stops the run before Frame
 // -frames is what the screenshot shows. -size lays the screenshot out for a
-// window of WxH pixels, in place of 768x720, or 1568x994 with -debugger; one
+// window of WxH pixels, in place of 1568x994, the size it opens at; one
 // too small for the trays is saved at the size they need, before the window
 // would shrink it. -crop keeps only the rectangle
 // x,y,w,h of the window, in its own pixels, and -scale then enlarges that n
@@ -147,6 +159,7 @@ import (
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
 	"github.com/seanscott00/kablaam-emu/frontend/audio"
+	"github.com/seanscott00/kablaam-emu/frontend/tv"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 )
@@ -154,6 +167,7 @@ import (
 const usage = "usage: kablaam -tone\n" +
 	"       kablaam [-record out.replay | -play in.replay]\n" +
 	"                    [-shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-tab n]]\n" +
+	"                    [-display settings] [-paused]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n]] <rom.nes>"
 
 // options is what the command line asks for.
@@ -172,6 +186,8 @@ type options struct {
 	inputTab    bool            // whether to open the Debugger's Input tab for the screenshot
 	audioTab    bool            // whether to open its Audio tab instead
 	tabs        int             // how many times to press Tab in the Debugger before the screenshot
+	display     tv.Settings     // how the Console view looks in the screenshot
+	paused      bool            // whether the screenshot shows PAUSED on the TV
 	tone        bool            // play the audio test tone instead of a ROM
 }
 
@@ -185,7 +201,7 @@ var grids = map[string]debugger.Grid{
 
 // parseArgs reads the command line's arguments, without the program name.
 func parseArgs(args []string) (options, error) {
-	var o options
+	o := options{display: tv.Default()}
 	fs := flag.NewFlagSet("kablaam", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // main prints the error and usage itself
 	fs.StringVar(&o.record, "record", "", "record the run to this Replay file, written when the window closes")
@@ -217,6 +233,11 @@ func parseArgs(args []string) (options, error) {
 		o.crop, err = parseCrop(s)
 		return err
 	})
+	fs.Func("display", "how the Console view looks: a preset, settings such as curve=20, or both", func(s string) (err error) {
+		o.display, err = parseDisplay(s)
+		return err
+	})
+	fs.BoolVar(&o.paused, "paused", false, "show PAUSED on the TV, which a screenshot leaves out")
 	fs.IntVar(&o.scale, "scale", 1, "enlarge the screenshot this many times")
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
 	fs.BoolVar(&o.audioTab, "audio", false, "open the Debugger's Audio tab, in the bottom tray")
@@ -257,6 +278,10 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-audio needs -debugger: the Audio tab is in the Debugger's bottom tray")
 		case f.Name == "audio" && o.inputTab:
 			err = errors.New("-audio can't go with -input: the bottom tray shows one tab at a time")
+		case f.Name == "display" && o.debugger:
+			err = errors.New("-display can't go with -debugger: the Debugger view's picture is always plain")
+		case f.Name == "paused" && o.debugger:
+			err = errors.New("-paused can't go with -debugger: the control row says it is paused, and the TV isn't there")
 		case f.Name == "tab" && !o.debugger:
 			err = errors.New("-tab needs -debugger: it focuses the Debugger's controls")
 		}
@@ -444,6 +469,7 @@ func run(o options, rom []byte) error {
 		return runWindow(game)
 	}
 
+	game.Display = o.display
 	// The PNG goes to memory first, so the file is only written, or an old
 	// one replaced, once there is a screenshot to put in it.
 	var buf bytes.Buffer
@@ -459,6 +485,7 @@ func run(o options, rom []byte) error {
 		InputTab:    o.inputTab,
 		AudioTab:    o.audioTab,
 		Tabs:        o.tabs,
+		Paused:      o.paused,
 		Out:         &buf,
 	}
 	// The Shot counts ticks, not seconds, so it needn't wait for the clock:
