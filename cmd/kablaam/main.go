@@ -231,7 +231,6 @@ import (
 	"github.com/seanscott00/kablaam-emu/frontend/audio"
 	"github.com/seanscott00/kablaam-emu/frontend/tv"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
-	"github.com/seanscott00/kablaam-emu/internal/testroms"
 )
 
 const usage = "usage: kablaam [rom.nes]\n" +
@@ -553,7 +552,7 @@ func runWithSound(game *frontend.Game) error {
 // says why, a Replay that doesn't parse or was recorded on another ROM, before
 // opening the window.
 func playRun(o options, rom []byte, game *frontend.Game) error {
-	hash, err := testroms.HeaderlessSHA256(rom)
+	hash, err := replay.HeaderlessSHA256(rom)
 	if err != nil {
 		return fmt.Errorf("play: hash the ROM: %w", err)
 	}

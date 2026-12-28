@@ -7,7 +7,6 @@ import (
 	"github.com/seanscott00/kablaam-emu/debugger"
 	"github.com/seanscott00/kablaam-emu/frontend"
 	"github.com/seanscott00/kablaam-emu/internal/replay"
-	"github.com/seanscott00/kablaam-emu/internal/testroms"
 	"github.com/seanscott00/kablaam-emu/nes"
 )
 
@@ -23,7 +22,7 @@ func playbackReplay(t *testing.T, presses ...replay.Press) *replay.Replay {
 // playbackHash is playbackROM's headerless SHA-256.
 func playbackHash(t *testing.T) string {
 	t.Helper()
-	hash, err := testroms.HeaderlessSHA256(playbackROM)
+	hash, err := replay.HeaderlessSHA256(playbackROM)
 	if err != nil {
 		t.Fatalf("HeaderlessSHA256: %v", err)
 	}
