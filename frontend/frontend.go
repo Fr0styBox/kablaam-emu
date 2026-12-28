@@ -53,6 +53,9 @@ type Game struct {
 	Volume   int
 	TVSounds bool
 
+	// Version is the release this is, for the window's title with no ROM.
+	Version string
+
 	// ROMFolder is the folder the ROM browser opens at, and follows the player
 	// from folder to folder. Empty is the folder kablaam was run from. UseSettings
 	// sets it, and the settings above, from the last run's.
@@ -126,7 +129,7 @@ type Game struct {
 	volumeKeyDown func(ebiten.Key) bool // whether a key went down this tick, for the volume's keys (volume.go)
 	volumeShown   int                   // ticks left to show the volume for
 
-	title      string    // the window's title, which windowTitle adds to while recording
+	title      string    // the window's title, which windowTitle adds to while recording; empty with no ROM
 	shownTitle string    // the title the window was last given
 	log        io.Writer // where the Game prints a recording's checkpoints; stderr
 }
@@ -140,7 +143,7 @@ func NewIdleGame() *Game {
 	size := image.Pt(startWidth, startHeight)
 	g := &Game{
 		Display: tv.Default(), Volume: startVolume, TVSounds: true, window: ebitenWindow{}, size: size, screen: size,
-		title: Title(""), log: os.Stderr,
+		log:     os.Stderr,
 		browser: rombrowser.New(rombrowser.Disk{}), volumeKeyDown: inpututil.IsKeyJustPressed,
 	}
 	g.input, g.browseKeys, g.buttons = g.readInput, g.readBrowseKeys, g.pollButtons

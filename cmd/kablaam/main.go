@@ -143,6 +143,14 @@
 // The window's title shows the buffer's fill in Frames and the count of
 // underruns. Close the window to stop.
 //
+// With -version, it prints its version, which the window's title also shows while
+// no ROM is in: "dev", or in a release (cmd/release) the one it was built as.
+//
+// A release has no console window of its own, but still prints to the terminal it
+// was started from, or wherever its output is redirected. cmd and PowerShell don't
+// wait for such a program, so what it prints can come after their next prompt.
+// For the same reason Ctrl+C there doesn't end it, but closing that terminal does.
+//
 // With -shot, it saves a screenshot instead and exits:
 //
 //	go run ./cmd/kablaam -shot out.png -frames 90 -debugger path/to/game.nes
@@ -234,12 +242,16 @@ import (
 )
 
 const usage = "usage: kablaam [rom.nes]\n" +
+	"       kablaam -version\n" +
 	"       kablaam -tone\n" +
 	"       kablaam -record out.replay <rom.nes>\n" +
 	"       kablaam -play in.replay <rom.nes>\n" +
 	"       kablaam -shot out.png [-frames n] [-debugger [-grid off|tiles|pixels|both] [-audio|-input] [-halted] [-tab n|-slide n]]\n" +
 	"                    [-display settings] [-paused] [-volume n] [-strip|-settings [-tab n]] [-browse folder [-filter text] [-down n]] [-drop file]\n" +
 	"                    [-break addr]... [-size WxH] [-crop x,y,w,h] [-scale n] [rom.nes]"
+
+// version is the release this is. cmd/release sets it with the linker.
+var version = "dev"
 
 // options is what the command line asks for.
 type options struct {
@@ -269,6 +281,7 @@ type options struct {
 	down        int             // how many times to press Down in it
 	drop        string          // the file the screenshot has dropped on the window; "" for none
 	tone        bool            // play the audio test tone instead of a ROM
+	version     bool            // print the version instead of opening a window
 }
 
 // grids are -grid's values.
@@ -336,11 +349,15 @@ func parseArgs(args []string) (options, error) {
 	fs.BoolVar(&o.inputTab, "input", false, "open the Debugger's Input tab, in the bottom tray")
 	fs.BoolVar(&o.audioTab, "audio", false, "open the Debugger's Audio tab, in the bottom tray")
 	fs.BoolVar(&o.tone, "tone", false, "play a 440 Hz test tone through the audio pipeline, with no ROM")
+	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	fs.IntVar(&o.slide, "slide", 0, "stop this many ticks into the case opening from the TV to the Debugger")
 	fs.BoolVar(&o.halted, "halted", false, "halt the ROM at power-on, as the first one chosen in the Debugger does")
 	fs.IntVar(&o.tabs, "tab", 0, "press Tab this many times in the Debugger, the control strip or the Display settings, to show the focus outline")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
+	}
+	if o.version && (fs.NFlag() != 1 || fs.NArg() != 0) {
+		return options{}, errors.New("-version prints the version and exits, and can't go with a ROM or another flag")
 	}
 	if o.tone {
 		if fs.NArg() != 0 || o.shot != "" || o.record != "" || o.play != "" {
@@ -364,7 +381,7 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-record can't go with -shot: a screenshot exits before anyone plays")
 		case f.Name == "record" && o.record == "":
 			err = errors.New("-record needs a file to write the Replay to")
-		case o.shot == "" && f.Name != "shot" && f.Name != "record" && f.Name != "play" && f.Name != "tone":
+		case o.shot == "" && !slices.Contains([]string{"shot", "record", "play", "tone", "version"}, f.Name):
 			err = fmt.Errorf("-%s needs -shot", f.Name)
 		case o.rom == "" && slices.Contains([]string{"record", "play", "break", "paused", "halted"}, f.Name):
 			err = fmt.Errorf("-%s needs a ROM", f.Name)
@@ -484,11 +501,16 @@ func parseCrop(s string) (image.Rectangle, error) {
 }
 
 func main() {
+	attachTerminal()
 	o, err := parseArgs(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if o.version {
+		fmt.Println("kablaam", version)
+		return
 	}
 	if o.tone {
 		if err := playTone(); err != nil {
@@ -607,6 +629,7 @@ func newGame(o options, rom []byte) *frontend.Game {
 // no ROM in o, both have the idle TV.
 func run(o options, rom []byte) error {
 	game := newGame(o, rom)
+	game.Version = version
 	if o.shot == "" {
 		openWindow()
 		switch {

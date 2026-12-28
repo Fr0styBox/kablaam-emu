@@ -3,6 +3,7 @@ package frontend
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -129,27 +130,32 @@ func (g *Game) logCheckpoint(label string, frame uint64) {
 	fmt.Fprintf(g.log, "checkpoint %s at Frame %d\n", label, frame)
 }
 
-// SetTitle sets the window's title. While recording, the Game adds REC and
-// the number of checkpoints marked so far to it, and in the Debugger view the
-// volume for a moment after a change.
+// SetTitle sets the window's title; empty is the one for no ROM. While recording,
+// the Game adds REC and the number of checkpoints marked so far to it, and in the
+// Debugger view the volume for a moment after a change.
 func (g *Game) SetTitle(title string) { g.title = title }
 
-// windowTitle is the title the window should show: the one SetTitle set,
-// with REC and the checkpoint count while recording, or the volume as it
-// changes in the Debugger view, which has no TV to show it.
+// windowTitle is the title the window should show: the one SetTitle set, or with
+// none, the program's name and version. While recording it adds REC and the
+// checkpoint count, and in the Debugger view, which has no TV to show it, the
+// volume as it changes.
 func (g *Game) windowTitle() string {
+	title := g.title
+	if title == "" {
+		title = strings.TrimSpace(Title("") + " " + g.Version)
+	}
 	if g.volumeShown > 0 && g.debuggerInView() {
-		return fmt.Sprintf("%s · Volume %d", g.title, g.Volume)
+		return fmt.Sprintf("%s · Volume %d", title, g.Volume)
 	}
 	if g.recorder == nil {
-		return g.title
+		return title
 	}
 	n := g.recorder.checkpoints
 	unit := "checkpoints"
 	if n == 1 {
 		unit = "checkpoint"
 	}
-	return fmt.Sprintf("%s · REC · %d %s", g.title, n, unit)
+	return fmt.Sprintf("%s · REC · %d %s", title, n, unit)
 }
 
 // showTitle gives the window windowTitle, if that has changed.

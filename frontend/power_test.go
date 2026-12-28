@@ -273,6 +273,33 @@ func TestPowerOffCutsToTheIdleTV(t *testing.T) {
 	}
 }
 
+func TestIdleTitleHasTheVersion(t *testing.T) {
+	g, w := newIdleGame()
+	g.Version = "v1"
+	steps := []struct {
+		name string
+		do   func(t *testing.T)
+		want string
+	}{
+		{"no ROM yet", func(*testing.T) {}, "kablaam v1"},
+		{"a ROM chosen", func(t *testing.T) { choose(t, g, "smb.nes", nromFile(loopForever)) }, "kablaam - smb.nes"},
+		{"the power off", func(t *testing.T) {
+			if err := g.PowerOff(); err != nil {
+				t.Fatalf("PowerOff() = %v, want nil", err)
+			}
+		}, "kablaam v1"},
+	}
+	for _, s := range steps { // in order, on one Game
+		t.Run(s.name, func(t *testing.T) {
+			s.do(t)
+			tick(t, g, 1)
+			if w.title != s.want {
+				t.Errorf("window title = %q, want %q", w.title, s.want)
+			}
+		})
+	}
+}
+
 func TestPowerOffStopsTheSound(t *testing.T) {
 	g, s := newSoundGame(dmcAt64)
 	tick(t, g, 2)

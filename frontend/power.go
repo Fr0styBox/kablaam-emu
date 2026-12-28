@@ -117,7 +117,7 @@ func (g *Game) unplug() {
 	g.batch = g.batch[:0]
 	g.player = nil
 	g.romHash, g.replayMessage, g.playCheck = "", "", playCheck{}
-	g.title = Title("")
+	g.title = ""
 }
 
 // stepPower moves a power-on under way on a tick. It counts on for a while
