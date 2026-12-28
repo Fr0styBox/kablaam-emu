@@ -51,7 +51,9 @@ jobs:
 
       - name: Run what was built
         run: |
-          unzip -q "dist/kablaam-$VERSION-windows-amd64.zip" -d unzipped
+          mkdir unzipped
+          # Windows' tar reads zips. The runner's Git Bash has no unzip.
+          /c/Windows/System32/tar.exe -xf "dist/kablaam-$VERSION-windows-amd64.zip" -C unzipped
           got="$("unzipped/kablaam-$VERSION/kablaam.exe" -version)"
           echo "$got"
           [[ "$got" == "kablaam $VERSION" ]]
