@@ -67,7 +67,7 @@ func gameROM() []byte {
 
 func gameReplay(t *testing.T, rom []byte, presses ...replay.Press) *replay.Replay {
 	t.Helper()
-	hash, err := testroms.HeaderlessSHA256(rom)
+	hash, err := replay.HeaderlessSHA256(rom)
 	if err != nil {
 		t.Fatal(err)
 	}

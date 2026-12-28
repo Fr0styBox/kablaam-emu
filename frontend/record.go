@@ -114,10 +114,6 @@ func (g *Game) record(buttons nes.Buttons) {
 	}
 }
 
-// markCheckpoint marks a checkpoint at the Frame the recording has reached,
-// with port 1's buttons as they were.
-func (g *Game) markCheckpoint() { g.tickRecorder(g.recorder.held, true) }
-
 // tickRecorder feeds the Recorder a tick at the Frame the recording has
 // reached, and logs the checkpoint it marks, if any.
 func (g *Game) tickRecorder(buttons nes.Buttons, checkpoint bool) {

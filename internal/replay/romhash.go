@@ -1,4 +1,4 @@
-package testroms
+package replay
 
 import (
 	"crypto/sha256"

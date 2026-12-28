@@ -14,8 +14,8 @@ import (
 // the PNGs written for the checkpoints that fail: <dir>/<name>-<label>.png
 // (see CheckFrame).
 //
-// It refuses a rom whose headerless SHA-256 (see HeaderlessSHA256) isn't the
-// one r pins, before running anything.
+// It refuses a rom whose headerless SHA-256 (see replay.HeaderlessSHA256)
+// isn't the one r pins, before running anything.
 //
 // A press is applied as its Frame begins, counted from 0 at power-on and
 // carrying on through power cycles and resets, which is how a recording
@@ -32,7 +32,7 @@ import (
 // The Console's error (such as a *cpu.UnknownOpcodeError) stops the run and
 // is returned wrapped, naming the frame it happened in.
 func PlayGame(rom []byte, r *replay.Replay, dir, name string) error {
-	got, err := HeaderlessSHA256(rom)
+	got, err := replay.HeaderlessSHA256(rom)
 	if err != nil {
 		return err
 	}

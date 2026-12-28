@@ -6,8 +6,10 @@
 // It is its own package, not part of internal/testroms, so the Frontend's
 // record mode can write Replays without importing the harness's ROM fetching
 // and PNG code. The harness imports it for Press, the type its input scripts
-// and Replays share. It only reads and writes text: applying a Press to a
-// Console belongs to the code that plays it.
+// and Replays share. Applying a Press to a Console belongs to the code that
+// plays it.
+//
+// It also has HeaderlessSHA256, the hash a Replay pins its ROM by.
 package replay
 
 import (

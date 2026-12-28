@@ -67,8 +67,8 @@ func (g *Game) ReplayActions() debugger.ReplayActions { return g.debugger.Replay
 func (g *Game) SetLog(w io.Writer) { g.log = w }
 
 // MarkCheckpoint marks a checkpoint at the Frame the recording has reached,
-// as F6 does.
-func (g *Game) MarkCheckpoint() { g.markCheckpoint() }
+// as F6 does, with port 1's buttons as they were.
+func (g *Game) MarkCheckpoint() { g.tickRecorder(g.recorder.held, true) }
 
 // SetInput has the Game take its mouse and widget keys from read, not from the
 // real ones.

@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/seanscott00/kablaam-emu/internal/replay"
 	"github.com/seanscott00/kablaam-emu/internal/testroms"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
@@ -48,7 +49,7 @@ func printFilePin(w io.Writer, path string) error {
 	if err != nil {
 		return err
 	}
-	headerless, err := testroms.HeaderlessSHA256(rom)
+	headerless, err := replay.HeaderlessSHA256(rom)
 	if err != nil {
 		headerless = "n/a (" + err.Error() + ")"
 	}

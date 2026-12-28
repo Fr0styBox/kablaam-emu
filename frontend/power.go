@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	"github.com/seanscott00/kablaam-emu/debugger"
-	"github.com/seanscott00/kablaam-emu/internal/testroms"
+	"github.com/seanscott00/kablaam-emu/internal/replay"
 	"github.com/seanscott00/kablaam-emu/nes/cartridge"
 )
 
@@ -99,7 +99,7 @@ func loadROM(rom []byte) (cartridge.Mapper, error) {
 // plugIn puts cart, loaded from rom, in the Game with the power off.
 func (g *Game) plugIn(name string, cart cartridge.Mapper, rom []byte) {
 	g.cart = cart
-	g.romHash, _ = testroms.HeaderlessSHA256(rom) // a ROM that loaded hashes
+	g.romHash, _ = replay.HeaderlessSHA256(rom) // a ROM that loaded hashes
 	g.title = Title(name)
 }
 
