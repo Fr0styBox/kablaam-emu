@@ -25,8 +25,11 @@ var (
 	iconDigits = color.RGBA{60, 235, 90, 255}
 )
 
-// iconPart is a rectangle of the icon with rounded corners, in thousandths of its
-// width.
+// iconUnits is the icon's width and height in the units its parts are placed in,
+// whatever size it is drawn at.
+const iconUnits = 1000
+
+// iconPart is a rectangle of the icon with rounded corners, in iconUnits.
 type iconPart struct {
 	x0, y0, x1, y1 int
 	radius         int
@@ -47,7 +50,7 @@ var iconParts = []iconPart{
 }
 
 // iconThree is the channel number, and where its top-left corner and how large its
-// cells are, in thousandths of the icon's width.
+// cells are, in iconUnits.
 var iconThree = [...]string{
 	"####.",
 	"....#",
@@ -74,8 +77,8 @@ func (p iconPart) covers(x, y int) bool {
 	return dx*dx+dy*dy <= p.radius*p.radius
 }
 
-// iconAt is the icon's colour at (x, y), in thousandths of its width. Round the TV
-// it is transparent.
+// iconAt is the icon's colour at (x, y), in iconUnits. Round the TV it is
+// transparent.
 func iconAt(x, y int) color.RGBA {
 	if x >= threeX && y >= threeY {
 		col, row := (x-threeX)/threeCell, (y-threeY)/threeCell
@@ -100,7 +103,7 @@ func drawIcon(size int) *image.RGBA {
 			var r, g, b, a int
 			for i := range iconSamples * iconSamples {
 				sx, sy := x*iconSamples+i%iconSamples, y*iconSamples+i/iconSamples
-				c := iconAt((2*sx+1)*500/across, (2*sy+1)*500/across) // the sample's middle
+				c := iconAt((2*sx+1)*iconUnits/(2*across), (2*sy+1)*iconUnits/(2*across)) // the sample's middle
 				r, g, b, a = r+int(c.R), g+int(c.G), b+int(c.B), a+int(c.A)
 			}
 			const n = iconSamples * iconSamples

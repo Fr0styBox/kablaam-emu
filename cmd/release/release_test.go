@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"image/color"
 	"io"
 	"os"
@@ -211,27 +212,33 @@ func TestResources(t *testing.T) {
 
 func TestDrawIcon(t *testing.T) {
 	for _, size := range iconSizes {
-		img := drawIcon(size)
-		if got := img.Bounds().Size(); got.X != size || got.Y != size {
-			t.Fatalf("the icon at %d px is %v", size, got)
-		}
-		if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
-			t.Errorf("at %d px the corner isn't transparent", size)
-		}
-		// The 3 must still be on the screen: some of its left two thirds is
-		// much greener than it is red or blue.
-		green := 0
-		for y := range size {
-			for x := range size * 2 / 3 {
-				c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
-				if c.A > 200 && int(c.G) > 100 && int(c.G) > 2*int(c.R) && int(c.G) > 2*int(c.B) {
-					green++
-				}
+		t.Run(fmt.Sprintf("%d px", size), func(t *testing.T) { checkIcon(t, size) })
+	}
+}
+
+// checkIcon checks the icon at size.
+func checkIcon(t *testing.T, size int) {
+	t.Helper()
+	img := drawIcon(size)
+	if got := img.Bounds().Size(); got.X != size || got.Y != size {
+		t.Fatalf("the icon at %d px is %v", size, got)
+	}
+	if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+		t.Errorf("at %d px the corner isn't transparent", size)
+	}
+	// The 3 must still be on the screen: some of its left two thirds is
+	// much greener than it is red or blue.
+	green := 0
+	for y := range size {
+		for x := range size * 2 / 3 {
+			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			if c.A > 200 && int(c.G) > 100 && int(c.G) > 2*int(c.R) && int(c.G) > 2*int(c.B) {
+				green++
 			}
 		}
-		if share := float64(green) / float64(size*size); share < 0.05 {
-			t.Errorf("at %d px %.1f%% of the icon is the green 3, want 5%% or more", size, 100*share)
-		}
+	}
+	if share := float64(green) / float64(size*size); share < 0.05 {
+		t.Errorf("at %d px %.1f%% of the icon is the green 3, want 5%% or more", size, 100*share)
 	}
 }
 

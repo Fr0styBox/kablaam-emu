@@ -149,6 +149,7 @@
 // A release has no console window of its own, but still prints to the terminal it
 // was started from, or wherever its output is redirected. cmd and PowerShell don't
 // wait for such a program, so what it prints can come after their next prompt.
+// For the same reason Ctrl+C there doesn't end it, but closing that terminal does.
 //
 // With -shot, it saves a screenshot instead and exits:
 //
@@ -380,7 +381,7 @@ func parseArgs(args []string) (options, error) {
 			err = errors.New("-record can't go with -shot: a screenshot exits before anyone plays")
 		case f.Name == "record" && o.record == "":
 			err = errors.New("-record needs a file to write the Replay to")
-		case o.shot == "" && f.Name != "shot" && f.Name != "record" && f.Name != "play" && f.Name != "tone" && f.Name != "version":
+		case o.shot == "" && !slices.Contains([]string{"shot", "record", "play", "tone", "version"}, f.Name):
 			err = fmt.Errorf("-%s needs -shot", f.Name)
 		case o.rom == "" && slices.Contains([]string{"record", "play", "break", "paused", "halted"}, f.Name):
 			err = fmt.Errorf("-%s needs a ROM", f.Name)

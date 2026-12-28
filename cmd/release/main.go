@@ -105,16 +105,19 @@ func run(version, out string) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(out, "kablaam-"+version+"-windows-amd64.zip")
-	return path, os.WriteFile(path, buf.Bytes(), 0o644)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
-// windows is the environment that makes the go command work on the release's
+// windowsEnv is the environment that makes the go command work on the release's
 // platform, whatever this one is.
-var windows = []string{"GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0"}
+var windowsEnv = []string{"GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0"}
 
 // packages lists every package built into the release.
 func packages(root string) ([]goPackage, error) {
-	list, err := command(root, windows, "go", "list", "-deps", "-json=Dir,Module", "./cmd/kablaam")
+	list, err := command(root, windowsEnv, "go", "list", "-deps", "-json=Dir,Module", "./cmd/kablaam")
 	if err != nil {
 		return nil, err
 	}
@@ -132,16 +135,16 @@ func packages(root string) ([]goPackage, error) {
 }
 
 // build is kablaam.exe, with version and the icon in it.
-func build(root, version string) (exe []byte, err error) {
+func build(root, version string) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "kablaam-release")
 	if err != nil {
 		return nil, err
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	defer os.RemoveAll(dir) // a scratch folder left behind doesn't spoil the release
 
 	path := filepath.Join(dir, "kablaam.exe")
 	ldflags := "-s -w -H windowsgui -X main.version=" + version
-	if _, err := command(root, windows, "go", "build", "-trimpath", "-ldflags", ldflags, "-o", path, "./cmd/kablaam"); err != nil {
+	if _, err := command(root, windowsEnv, "go", "build", "-trimpath", "-ldflags", ldflags, "-o", path, "./cmd/kablaam"); err != nil {
 		return nil, err
 	}
 

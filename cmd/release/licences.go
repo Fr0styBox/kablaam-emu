@@ -72,7 +72,12 @@ func goLicences() ([]file, error) {
 	if err != nil {
 		return nil, err
 	}
-	return licencesIn(strings.TrimSpace(string(root)), path.Join(licenceFolder, "go"))
+	dir := strings.TrimSpace(string(root))
+	files, err := licencesIn(dir, path.Join(licenceFolder, "go"))
+	if err == nil && len(files) == 0 {
+		err = fmt.Errorf("no licence found for Go, in %s", dir)
+	}
+	return files, err
 }
 
 // libraryLicences are the terms of the libraries that pkgs come from: the licences

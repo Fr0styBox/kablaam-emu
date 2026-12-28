@@ -37,7 +37,7 @@ The keys can't be changed yet.
 | F1 | Open the debugger, and shut it |
 | F10, F11, F12 | Step an instruction, a scanline or a frame |
 
-Move the mouse to show the buttons along the bottom: reset, power off, volume, and Display, which has the TV's effects. Turn on "Reduce motion" there for less movement.
+Move the mouse to show the buttons along the bottom. They do most of the above, and also reset the game, turn the power off and open the Display settings, which have the TV's effects. Turn on "Reduce motion" there for less movement.
 
 There is no way to save a game yet.
 
