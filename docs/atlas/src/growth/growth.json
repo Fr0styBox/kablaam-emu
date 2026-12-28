@@ -103,5 +103,5 @@
     {"name": "Sound", "last": "381a671"}
   ],
   "ending": {"title": "The build so far", "text": "Super Mario Bros. plays, with picture and sound. Next come the cartridges with extra chips inside."},
-  "ignore": ["docs/atlas/", "internal/widget/fonts/", "testdata/", "bat.md", "ss.md"]
+  "ignore": ["docs/atlas/", "internal/widget/fonts/", "testdata/", "bat.md", "ss.md", "LICENSE"]
 }
