@@ -65,7 +65,7 @@ step "errors.As"
 grep_status=0
 hits=$(git grep -n 'errors\.As(' -- '*.go') || grep_status=$?
 if [[ $grep_status -eq 0 ]]; then
-	echo "use errors.AsType[T](err); see docs/idiomatic-go.md, Errors:" >&2
+	echo "use errors.AsType[T](err) instead of errors.As:" >&2
 	echo "$hits" >&2
 	exit 1
 elif [[ $grep_status -ne 1 ]]; then

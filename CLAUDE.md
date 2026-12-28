@@ -27,11 +27,12 @@ Subagents (launching several Tooling issues at once, a retro's log readers, or a
 Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.
 Game acceptance checks (routes, Replays, ROM dumps): see `docs/agents/game-acceptance-checks.md`.
 Starting or closing a milestone (Units of work, the Gate issue, Tooling issues, Gate close): see `docs/agents/milestone-kickoff.md`.
-Story notes (one per milestone, agent-written at Gate close, material for a possible video after v1): see `docs/story/README.md`.
+Author's notes: `KABLAAM_NOTES` names a folder outside the repo, holding the author's Go reference (`idiomatic-go.md`) and the Story notes (`story/`). Edits there need no branch or PR. If the variable is unset or the folder is missing, say so and carry on without it; don't recreate the files in the repo.
+Story notes (one per milestone, agent-written at Gate close, material for a possible video after v1): see `$KABLAAM_NOTES/story/README.md`.
 
 ### Teaching Go
 
-- `docs/idiomatic-go.md` is the author's Go reference. Keep it current: when a Unit of work needs a Go concept it doesn't cover, add it; when the author struggles with a topic it covers, deepen that part. Keep its examples project-agnostic. It is long: read its Contents, then only the sections you need.
+- `$KABLAAM_NOTES/idiomatic-go.md` is the author's Go reference. Keep it current: when a Unit of work needs a Go concept it doesn't cover, add it; when the author struggles with a topic it covers, deepen that part. Keep its examples project-agnostic. It is long: read its Contents, then only the sections you need.
 - When the author restates a rule in their own words, confirm it or correct it before the next test.
 - Tests use the standard library only (`testing`, table-driven style); no testify or other assertion libraries.
 - When a test uses a Go feature the author may not have met yet, briefly explain it.

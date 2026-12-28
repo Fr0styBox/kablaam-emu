@@ -21,7 +21,7 @@ Steps 1–3 run even when the Unit's code is already committed (at mechanism bou
 
 The author's uncommitted work stays in the working tree for the whole wrap-up. To run something against `main`, check it out beside the tree with `git worktree add <scratch> main`, so nothing in it is stashed or switched away.
 
-If the author struggled with a Go topic during the Unit, deepen that part of `docs/idiomatic-go.md` on this branch, project-agnostic as always, and say so in the PR body.
+If the author struggled with a Go topic during the Unit, deepen that part of `$KABLAAM_NOTES/idiomatic-go.md`, project-agnostic as always, and say so in the PR body.
 
 The wrap-up leaves the Wayfinder map (#1) alone; Gate close updates it (see `docs/agents/milestone-kickoff.md`).
 

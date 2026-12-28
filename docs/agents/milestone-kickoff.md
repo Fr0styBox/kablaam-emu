@@ -36,7 +36,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 
 ## Closing a Gate
 
-The author asks for it once the last sub-issue's PR is merged. It runs in a plain session, not `/tdd`: no Test list, and no branch except the Story note's (step 7).
+The author asks for it once the last sub-issue's PR is merged. It runs in a plain session, not `/tdd`: no Test list and no branch.
 
 1. **Preconditions.** Every sub-issue is closed: `gh api repos/{owner}/{repo}/issues/<gate>/sub_issues --jq '.[] | {number, state, title}'`. Local `main` matches `origin/main` (`git fetch && git switch main && git merge --ff-only origin/main`); note `git rev-parse --short HEAD`.
 2. **Evidence.** On that `main`, run each Gate's command: `scripts/check.sh` for unit tests and SingleStepTests (`TestSingleStepOpcodes` covers the opcode count), the harness for test ROMs (`docs/agents/test-rom-harness.md`). A "unit tests" Gate passes when every Unit sub-issue's Test list is fully ticked (`go run ./cmd/tick -issue <n>`). Tick each Gate on the issue once seen passing. A Gate ROM still entered as a `Landmark` (see the harness doc, *Gates and Landmarks*) is promoted to `Gate` in the manifest first, in a PR merged before the close.
@@ -49,7 +49,7 @@ The author asks for it once the last sub-issue's PR is merged. It runs in a plai
 4. **Close the Milestone**: `gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed`, with the number from `gh api repos/{owner}/{repo}/milestones --jq '.[] | {number, title}'`. If the issues sit on a GitHub Project, check each one's Status reads Done.
 5. **Wayfinder map.** Append a pointer to the map's (#1) Decisions-so-far: `Milestone <N> closed: <Gate issue link>`.
 6. **Offer the retro**: `/mattpocock-skills:retro` with "Milestone <N> retro: read the session logs that worked the milestone's issues, one agent per session, then merge the findings by severity". Brief the agents as in `docs/agents/subagents.md`.
-7. **Story note.** In the same pass over the session logs, write the milestone's Story note (`docs/story/README.md`). It needs nothing from the author. It is the one Gate-close output that is a file, so it goes on a `story-<N>` branch with its own PR.
+7. **Story note.** In the same pass over the session logs, write the milestone's Story note (`$KABLAAM_NOTES/story/README.md`). It needs nothing from the author. It is saved there, outside the repo, so it has no branch or PR.
 
 ## Worked example: milestone 1 (CPU)
 
