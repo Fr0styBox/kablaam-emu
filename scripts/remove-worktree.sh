@@ -60,7 +60,9 @@ for path in "$@"; do
 	fi
 
 	git worktree remove --force "$tree" 2>/dev/null || true
-	rm -rf "$tree" "$record"
+	# A folder some program still has open makes rm fail. Report it below and
+	# go on to the next path.
+	rm -rf "$tree" "$record" || true
 	if [[ -e "$tree" || -e "$record" ]]; then
 		refuse "$path" "could not delete all of it"
 		continue
