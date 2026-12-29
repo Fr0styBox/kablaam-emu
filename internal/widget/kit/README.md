@@ -22,7 +22,7 @@ The modelled parts that the Debugger's trays, wells and controls, and the mainfr
 
 ## How it was made
 
-`build_kit.py` models each part from code, with procedural materials: no photos, textures or models from anywhere else. It was written with an AI agent, to the author's direction, first for the prototype on the branch `prototype/debugger-bench`. The renders are Blender 5.3's Cycles at 512 samples, about 25 seconds for all of them:
+`build_kit.py` models each part from code, with procedural materials: no photos, textures or models from anywhere else. It was written with an AI agent, to the author's direction, first for a prototype of the Debugger's bench. The renders are Blender 5.3's Cycles at 512 samples, about 25 seconds for all of them:
 
     blender -b --factory-startup -P build_kit.py -- OUT_DIR 512 [PART...]
 

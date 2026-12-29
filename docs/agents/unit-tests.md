@@ -1,6 +1,6 @@
 # Unit-test conventions
 
-How agents write Core unit tests in the test-first loop. Decided in [Unit-test conventions](https://github.com/seanscott00/kablaam-emu/issues/7).
+How agents write Core unit tests in the test-first loop.
 
 ## The Unit of work issue
 
@@ -34,7 +34,7 @@ How agents write Core unit tests in the test-first loop. Decided in [Unit-test c
 4. The agent writes the next failing test, runs it, and confirms it fails for the expected reason: an assertion failure, or a compile error naming an identifier approved in the Test list. Either counts as red.
    - **Batching:** when the next rows only vary data over a code path the author has already built (a shared helper, one more opcode of a family), offer to write them together, and batch once the author agrees. One row at a time for new mechanism.
    - **Green on arrival:** a row that passes on its first run is reported as such, with the reason read from the code path. Keep it when it pins behavior, and tick it.
-5. The agent stops with the **handoff**: what the next row expects, and nothing about how to implement it. Suggestions about code already written (duplication, a helper to extract) wait for the quick review notes. Working that out is the author's part. Constraints aren't hints, so the handoff states them: what a new method does when it is called (stores something, or acts now), and which existing signatures the tests rely on. Give a hint only when the author asks, and more help only if the hint isn't enough. Exception: when the requirement is unusual or esoteric (hardware trivia, a Go construct the Core hasn't used yet), write the hint up front, but after a clear break: a `---` line, then **Hint (optional):**, so the author chooses whether to read it. Any hint that needs a Go construct names its section of `$KABLAAM_NOTES/idiomatic-go.md`, adding the section first if it is missing.
+5. The agent stops with the **handoff**: what the next row expects, and nothing about how to implement it. Suggestions about code already written (duplication, a helper to extract) wait for the quick review notes. Working that out is the author's part. Constraints aren't hints, so the handoff states them: what a new method does when it is called (stores something, or acts now), and which existing signatures the tests rely on. Give a hint only when the author asks, and more help only if the hint isn't enough. Exception: when the requirement is unusual or esoteric (hardware trivia, a Go construct the Core hasn't used yet), write the hint up front, but after a clear break: a `---` line, then **Hint (optional):**, so the author chooses whether to read it.
 6. At an instruction boundary (its SingleStepTests item ticked), the agent waits for the author's go-ahead before writing the next instruction's first row.
 
 ### Commits
@@ -79,7 +79,7 @@ The quick review notes and the wrap-up review (`docs/agents/unit-of-work-wrapup.
 - The SingleStepTests JSON runs as an ordinary unit test in `cpu_test`: a loader with one subtest per case. `TestSingleStepOpcodes` checks that its opcode table is exactly the 151 official opcodes.
 - For each instruction in a Unit of work, the last Test list item is "SingleStepTests pass for its opcodes". A family sharing one mechanism (the eight branches, say) may share one item. Hand-written rows build the behavior first, and the suite then sweeps the edge cases.
 - Gates per case: final registers, final RAM, the cycle count returned by `Step`, and the **sequence** of bus accesses (compared against the bus log). Per-cycle timing is ignored (ADR 0002).
-- Unofficial opcodes are Landmarks: the loader calls `t.Skip` with a reason like `unofficial opcode $XX: Landmark` (see [Unofficial opcode scope](https://github.com/seanscott00/kablaam-emu/issues/13)).
+- Unofficial opcodes are Landmarks: the loader calls `t.Skip` with a reason like `unofficial opcode $XX: Landmark`.
 - If the gitignored test-data cache is missing, the test calls `t.Skip` with a message naming the fetch command. With `KABLAAM_TESTDATA=require`, as `scripts/check.sh` sets it for the full suite, it fails instead.
 - Slow data-driven tests skip under `-short` (`testing.Short()`). The loop uses `-short`. The full suite (`scripts/check.sh`) runs before the SingleStepTests item is ticked. tick's own check uses `-short`, so it reports that item as skipped: once `scripts/check.sh` has passed, tick it with `-no-verify`.
 

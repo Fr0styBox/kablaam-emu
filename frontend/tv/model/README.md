@@ -10,7 +10,7 @@ An original late-80s wood console TV, drawn round the picture in the Console vie
 
 ## How it was made
 
-`build_tv.py` models the whole set from code, with procedural materials: no photos, textures or models from anywhere else. It was written with an AI agent, to the author's direction, for the prototype on the branch `prototype/console-view`. The render is Blender 5.3's Cycles at 128 samples:
+`build_tv.py` models the whole set from code, with procedural materials: no photos, textures or models from anywhere else. It was written with an AI agent, to the author's direction, for a prototype of the Console view. The render is Blender 5.3's Cycles at 128 samples:
 
     blender -b --factory-startup -P build_tv.py -- OUT_DIR 2560 128
 

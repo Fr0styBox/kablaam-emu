@@ -140,7 +140,7 @@ func TestBackgroundA12(t *testing.T) {
 		},
 		{
 			// The pre-render line fetches as a visible one does. It stops at
-			// Dot 336, short of Dot 339, which the odd-frame skip (#111)
+			// Dot 336, short of Dot 339, which the odd-frame skip
 			// may drop. V moves as on a visible line, and the vertical copy
 			// from T ($0000) then clears its fine Y: it ends at $0002.
 			name: "the pre-render line's Dots 1-336 make 68 changes, the last low on Dot 336",

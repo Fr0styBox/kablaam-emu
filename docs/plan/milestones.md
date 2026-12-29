@@ -1,6 +1,6 @@
 # Milestones
 
-The phased order the Core is built in, from an empty repo to all five **Target games** playable. Decided in [Milestone order](https://github.com/seanscott00/kablaam-emu/issues/11). Gate ROMs and their judges: `docs/agents/test-rom-harness.md`. Game routes: `docs/agents/game-acceptance-checks.md`.
+The phased order the Core is built in, from an empty repo to all five **Target games** playable. Gate ROMs and their judges: `docs/agents/test-rom-harness.md`. Game routes: `docs/agents/game-acceptance-checks.md`.
 
 ## On GitHub
 
@@ -37,7 +37,7 @@ $2000–$2007 and mirrors, the VRAM read buffer, palette RAM and its mirroring, 
 - **Landmarks**: `ppu_vbl_nmi` 02–03; `vbl_clear_time`; `ppu_open_bus` (the open-bus bits of `$2002` and the other registers are left out).
 - **Tooling**: zero-page judge; nestest PPU columns switched on; the judges' frame clock switched from 29,781 CPU cycles to the PPU frame counter.
 - **A12** (ADR 0005): the PPU's cartridge interface gains the A12-level report, and the PPU reports A12 from `v` while not fetching (`$2006` writes, `$2007` increments). Unit-tested against a fake cartridge that records the calls. NROM gets a no-op.
-- **Decided first**: [MMC3 IRQ clocking under the timing model](https://github.com/seanscott00/kablaam-emu/issues/15) (#15), closed.
+- **Decided first**: MMC3 IRQ clocking under the timing model, closed.
 
 ## 4. PPU background
 
@@ -48,7 +48,7 @@ Background fetch and drawing into the palette-index frame buffer, scrolling, nam
 - **Debugger hooks** (Units of work): `(*PPU).Peek`, a side-effect-free read of PPU addresses $0000-$3FFF (CHR through the cartridge, nametables through Mirroring, palette); and CPU dispatch moved from the switch to a `[256]` opcode table, since the Debugger's disassembler is ADR 0004's trigger (SingleStepTests guard the refactor).
 - **Frontend hook** (Unit of work): `Console.RunFrame`, which the Frontend runs once per 60 Hz tick (ADR 0006). Added at the milestone 4 kickoff.
 - **Tooling**: frame-hash judge and PNG output; the Frontend as a video-only window that opens a ROM file, running one Frame per fixed 60 Hz tick (ADR 0006); the Debugger's first slice, as panels in trays around the picture in that window (CPU left, PPU right, PPU memory below). It shows CPU registers, decoded flags and `Cycles`; PPU timing, decoded `Ctrl`/`Mask` and `V`/`T`/`X`/`W`; palette swatches; all four nametables with the scroll window outlined; both pattern tables in a chosen palette; a raw OAM table; and disassembly around PC with breakpoints marked. Run control: pause/resume, step instruction, step Scanline, step Frame, run to Frame N, PC breakpoints. Watchpoints and Scanline/Dot breakpoints wait until a bug calls for them.
-- **Decided first**: [Debugger UI: what it shows and its form](https://github.com/seanscott00/kablaam-emu/issues/63) (#63), closed; [Emulation pacing and audio/video sync](https://github.com/seanscott00/kablaam-emu/issues/12) (#12), closed (ADR 0006); [Frontend choice](https://github.com/seanscott00/kablaam-emu/issues/10) (#10), closed (ADR 0007: Ebitengine, with debugui for the Debugger).
+- **Decided first**: Debugger UI: what it shows and its form, closed; Emulation pacing and audio/video sync, closed (ADR 0006); Frontend choice, closed (ADR 0007: Ebitengine, with debugui for the Debugger).
 
 ## 5. PPU sprites
 
@@ -57,16 +57,16 @@ Sprite evaluation with the 8-per-Scanline limit, 8x8 and 8x16 sprites, priority 
 - **Gates**: sprite_hit_tests_2005 01–06, sprite_overflow_tests 1–2 (zero-page).
 - **Landmarks**: sprite_hit_tests_2005 07–11; sprite_overflow_tests 3-Timing, 4-Obscure (the evaluation bug, Deferred) and 5-Emulator.
 - **Debugger hook** (Unit of work): a PPU observer that reports register writes, with the Scanline and Dot they take effect at, and the `V`/`X` each visible Scanline was drawn with (ADR 0009).
-- **Tooling**: the sprite ROMs' manifest entries (added at the milestone 5 kickoff); Debugger sprite previews (rendered OAM entries), checked against the Core's sprite drawing; the raster ruler itself (the strip, the beam marker and the vblank band) and its event ticks (register writes from the observer; NMI, cartridge IRQ, sprite 0 hit and breakpoint hits from state between Steps); the grid overlay (off, tiles, pixels, both; from #106, added at the milestone 5 kickoff) and a tile grid that follows each Scanline's drawn scroll. The ruler and the grid are plain Ebitengine drawing (ADR 0007), so they don't wait for the custom-widget rebuild; the sprite previews go on debugui until it lands. The ruler's explain-line hover comes with the rebuild, and its cartridge IRQ tick with MMC3 (milestone 13), the first Mapper with `IRQ()`.
-- **Decided first**: [Per-Scanline PPU events for Tooling](https://github.com/seanscott00/kablaam-emu/issues/152) (#152), closed (ADR 0009).
+- **Tooling**: the sprite ROMs' manifest entries (added at the milestone 5 kickoff); Debugger sprite previews (rendered OAM entries), checked against the Core's sprite drawing; the raster ruler itself (the strip, the beam marker and the vblank band) and its event ticks (register writes from the observer; NMI, cartridge IRQ, sprite 0 hit and breakpoint hits from state between Steps); the grid overlay (off, tiles, pixels, both, added at the milestone 5 kickoff) and a tile grid that follows each Scanline's drawn scroll. The ruler and the grid are plain Ebitengine drawing (ADR 0007), so they don't wait for the custom-widget rebuild; the sprite previews go on debugui until it lands. The ruler's explain-line hover comes with the rebuild, and its cartridge IRQ tick with MMC3 (milestone 13), the first Mapper with `IRQ()`.
+- **Decided first**: Per-Scanline PPU events for Tooling, closed (ADR 0009).
 
 ## 6. APU timing
 
 Frame counter and frame IRQ, length counters, $4015 and $4017. No sound yet.
 
-- **Gates**: apu_test 1, 2, 3, 5, and 6 (planned as a Landmark, a Gate since it passed when added); apu_reset, except works_immediately, which reads the DMC's `$4015` bits and moved to milestone 8 (#191); cpu_interrupts_v2 1-cli_latency (the CPU side is built in milestone 1; this is its first test with a real IRQ source); instr_timing 2-branch_timing.
+- **Gates**: apu_test 1, 2, 3, 5, and 6 (planned as a Landmark, a Gate since it passed when added); apu_reset, except works_immediately, which reads the DMC's `$4015` bits and moved to milestone 8; cpu_interrupts_v2 1-cli_latency (the CPU side is built in milestone 1; this is its first test with a real IRQ source); instr_timing 2-branch_timing.
 - **Landmarks**: apu_test 4 (cycle-parity jitter); cpu_interrupts_v2 2 and 3 (mid-instruction NMI hijack), 4 (IRQ timing during DMA) and 5 (branch-delayed IRQ), all cycle-exact polling, see ADR 0002; instr_timing 1 (times unofficial opcodes).
-- **Tooling**: the APU ROMs' manifest entries; `cmd/kablaam`'s `-shot` flags for Debugger state and cropping (#186), which the agents checking the rebuild's drawing use (both added at the milestone 6 kickoff); the Debugger's panels rebuilt on custom widgets (ADR 0007, *UI substrate*; `docs/design/ui.md`), with the explain line, keyboard focus and text fields, and debugui removed. The rebuild is here because no Gate needs it, and so milestone 7's input panel and milestone 8's audio panel are built once (added at the milestone 5 kickoff). It covers the Debugger view of 4.8, 4.9 and 4.11; the Console view and TV (4.2–4.6), the case-open transition (4.7), the halted-at-power-on prompt (4.10) and tray collapse and the full-width switch (4.12) are not scheduled. (Milestone 8.5 takes all of these but 4.12.)
+- **Tooling**: the APU ROMs' manifest entries; `cmd/kablaam`'s `-shot` flags for Debugger state and cropping, which the agents checking the rebuild's drawing use (both added at the milestone 6 kickoff); the Debugger's panels rebuilt on custom widgets (ADR 0007, *UI substrate*; `docs/design/ui.md`), with the explain line, keyboard focus and text fields, and debugui removed. The rebuild is here because no Gate needs it, and so milestone 7's input panel and milestone 8's audio panel are built once (added at the milestone 5 kickoff). It covers the Debugger view of 4.8, 4.9 and 4.11; the Console view and TV (4.2–4.6), the case-open transition (4.7), the halted-at-power-on prompt (4.10) and tray collapse and the full-width switch (4.12) are not scheduled. (Milestone 8.5 takes all of these but 4.12.)
 
 ## 7. Super Mario Bros.
 
@@ -87,10 +87,10 @@ From here on, every game route is recorded with sound.
 
 ## 8.5. Console view (v1)
 
-The Frontend becomes a player: the Console view of `docs/design/ui.md` (4.2–4.7, 4.10), from the idle TV on channel 3 to a ROM chosen, played and adjusted on a CRT. It ends in **v1**, the first release: a player for NROM games, tagged before the Mappers start. The look was settled in a prototype (branch `prototype/console-view`). It is all Tooling, with no Units of work: the Core already has what it needs (`nes.New`, `Reset`, and a typed error for an unsupported Mapper).
+The Frontend becomes a player: the Console view of `docs/design/ui.md` (4.2–4.7, 4.10), from the idle TV on channel 3 to a ROM chosen, played and adjusted on a CRT. It ends in **v1**, the first release: a player for NROM games, tagged before the Mappers start. The look was settled in a prototype. It is all Tooling, with no Units of work: the Core already has what it needs (`nes.New`, `Reset`, and a typed error for an unsupported Mapper).
 
 - **Gates**: the Console view route, a checklist the author plays: launch to the idle TV, choose Super Mario Bros. from the browser, play with sound, change the display settings, open the Debugger and close it, then relaunch and find the settings kept. `scripts/check.sh` passes, with every earlier Gate in it.
-- **Tooling**: a resizable, fullscreen-capable window that the Debugger divides instead of growing (ADR 0008), built first because the rest sits on it; the TV frame and CRT shader (#106); the idle TV, power on and off; the control strip; the ROM browser, usable from a gamepad; drag-and-drop and load errors; the Display settings popup; volume and the TV's sounds; the settings file; the Debugger's modelled bench (#291): its trays, wells and controls drawn from a kit of rendered parts, then the mainframe and the scope's bezel; the case-open transition and the Debugger opened with no ROM; the v1 build, README and tag.
+- **Tooling**: a resizable, fullscreen-capable window that the Debugger divides instead of growing (ADR 0008), built first because the rest sits on it; the TV frame and CRT shader; the idle TV, power on and off; the control strip; the ROM browser, usable from a gamepad; drag-and-drop and load errors; the Display settings popup; volume and the TV's sounds; the settings file; the Debugger's modelled bench: its trays, wells and controls drawn from a kit of rendered parts, then the mainframe and the scope's bezel; the case-open transition and the Debugger opened with no ROM; the v1 build, README and tag.
 - **Left out**: tray collapse and the full-width switch (4.12), the System picker (4.1), installers and key rebinding.
 
 ## 9. MMC1
@@ -110,7 +110,7 @@ The shift-register interface, PRG and CHR banking modes, runtime mirroring contr
 
 - **Gates**: the Zelda route, including the Battery save across a power cycle.
 - **Tooling**: Battery save files.
-- **Decide first**: [Battery save handling](https://github.com/seanscott00/kablaam-emu/issues/64) (#64).
+- **Decide first**: [Battery save handling](https://github.com/seanscott00/kablaam-emu/issues/1) (#1).
 
 ## 12. Final Fantasy
 
@@ -130,7 +130,7 @@ PRG and CHR banking, mirroring, PRG-RAM protect, the Scanline IRQ counter: the A
 
 - **Gates**: the Super Mario Bros. 3 route.
 - **Tooling**: Save states, scheduled after this milestone's Gate; no Gate needs them, and record mode refuses them.
-- **Decide first**: [Save state format and versioning](https://github.com/seanscott00/kablaam-emu/issues/65) (#65).
+- **Decide first**: [Save state format and versioning](https://github.com/seanscott00/kablaam-emu/issues/2) (#2).
 
 ## After the Destination
 

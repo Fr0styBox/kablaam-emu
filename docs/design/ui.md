@@ -1,6 +1,6 @@
 # Frontend and Debugger UI design
 
-The design language for the Frontend and Debugger, shared across Systems (ADR 0008). From [UI design pass](https://github.com/seanscott00/kablaam-emu/issues/148), which records the review decisions; the draft and its self-critique are on the branch `prototype/ui-design-pass`. Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6). So has the Console view's look (4.2, 4.6), in the prototype on the branch `prototype/console-view`. The rest of the motion has not. The Debugger's modelled look was chosen in [Debugger as a modelled oscilloscope bench](https://github.com/seanscott00/kablaam-emu/issues/291), from the prototype on the branch `prototype/debugger-bench`.
+The design language for the Frontend and Debugger, shared across Systems (ADR 0008). Wireframes are ASCII, so colour, type and motion are specified in section 2. Colour and type have been checked on screen (section 6). So has the Console view's look (4.2, 4.6), in a prototype. The rest of the motion has not. The Debugger's modelled look was chosen from a prototype too.
 
 ## Contents
 
@@ -70,7 +70,7 @@ Rules for channel colours:
 - It appears as a 4 px spine let into a tray's face down its left side, the tick before a panel's name, a lane on the raster ruler, the outline of a highlight in a memory view, and the flash on a value that changed.
 - Text stays silk or dim on bezel or well. Dim is never used on a raised key, where it is only 3.6:1. Channel colour is never used for body text, so legibility doesn't depend on telling yellow from green. Every coloured mark also has a label or a position that says the same thing (accessible without colour vision).
 
-**The System's own accent** sits inside the frame, never on it: for the NES, the picture, real palette swatches, and the 8x8 tile grid (the layout unit below and the optional dot grid from #106).
+**The System's own accent** sits inside the frame, never on it: for the NES, the picture, real palette swatches, and the 8x8 tile grid (the layout unit below and the optional dot grid).
 
 ### Type
 
@@ -137,7 +137,7 @@ Every motion answers something the user did, except the channel-3 snow and the s
 
 | Motion | Duration | Curve | Reduced motion |
 |---|---|---|---|
-| Trays slide in or out | 300 ms | smoothstep (as now, #119) | 100 ms crossfade |
+| Trays slide in or out | 300 ms | smoothstep (as now) | 100 ms crossfade |
 | Picture eases to its new scale | 300 ms, with the trays | smoothstep; nearest-neighbour while moving | jumps |
 | The bezel follows the picture, and the fittings ride in with the side trays | 300 ms, with the trays | smoothstep. All solid: fading them in looked like ghosts passing through each other | with the trays |
 | Case opens (Console to Debugger, 4.7) | 400 ms total | staged | 100 ms crossfade |
@@ -380,7 +380,7 @@ A popup anchored above the strip's Display button. It is closed until the player
 - **Keyboard**: opened with Enter or Space, it has focus on its first control. Tab stays inside it, and Esc shuts it and gives focus back to the Display button.
 - **A control that would change nothing is dim**, and the line at the foot says why when it is pointed at or focused: the six effects at Effects 0, Shimmer with Reduce motion on, Room light with no TV, Scanlines in a picture too small for them.
 - **Size**: 352 x 528. It has its own size in a window 584 px high or more, inside. In a smaller one it shrinks to fit, down to the smallest the Console view supports, 256 x 240, where it is at about 40%, with every control still on it.
-- At Effects 0 the shader draws the plain picture (#106: the slider is the shader's strength value). The preset whose values match the sliders shows as selected; once a slider moves off them, none does.
+- At Effects 0 the shader draws the plain picture (the slider is the shader's strength value). The preset whose values match the sliders shows as selected; once a slider moves off them, none does.
 - **Fill the glass** (the default) stretches the picture to the TV's 4:3 screen, about 9% wider than the NES's own shape, and enlarges it until the curve leaves no corner black, as a real set does, which loses a little of the middle of each edge. **NES shape** keeps the 8:7 pixels and leaves black at the sides and corners.
 - **Frame, None** drops the TV and draws the picture, effects and all, as large as fits: 4:3, or the NES's own shape with **NES shape**, with no black at its sides.
 - Below about 3 screen pixels to an NES row the scanlines fade out, and at 2 they are gone, since too few pixels turn them into moiré.
@@ -459,8 +459,8 @@ Reading it:
 
 - **Spines** `▌`: the left tray is ch1 yellow (CPU), the right tray ch2 cyan (PPU). The bottom tray's tabs each carry their own channel spine: Video memory cyan, Audio magenta, Input green.
 - **Raster ruler** `┊` down the picture's left edge: 240 rows lined up with the picture, then a short vblank band below it (Scanlines 240-261) in a slot of its own. The beam marker `━━▶` is the current Scanline, in ch2 cyan. Ticks `·` mark Scanlines where something happened this Frame: a PPU register write (cyan), a sprite 0 hit (cyan, in a narrow lane of its own right of the writes), an IRQ from the cartridge (green), a breakpoint hit (ch1 yellow). NMI is labelled in the vblank band. The mouse over a tick explains it in the explain line: `Scanline 31: write to PPUSCROLL $2005 (split scroll)`. Every register write counts, `$2007` included, and several on one Scanline share a tick whose explanation names the registers and counts: `Scanline 245: 64 writes to PPUDATA $2007`.
-- **Control row**: the run controls are the shared frame; step sizes are the System's. Holding a step, its button with the mouse or its key, repeats it: once on the press, again after 0.5 s, then 30 times a second, until release, the cursor leaving the button, a breakpoint or an error. Enter or Space on a focused step button steps once (#269). The state message sits in the middle (`Running`), in silk, with no colour: state is words, not a colour.
-- **Picture caption**: `256 x 240 at 3x`, and `[#]` cycles the grid overlay: off, tiles, pixels, tiles and pixels (#106). The pixel grid darkens the last screen pixel of each Dot; the tile grid marks the background's tile edges, which move with the scroll each Scanline was drawn with (#167), darkening light colours and lightening dark ones so it shows on any game colour. The caption names the grid that is on. Debugger view only, never the Console view.
+- **Control row**: the run controls are the shared frame; step sizes are the System's. Holding a step, its button with the mouse or its key, repeats it: once on the press, again after 0.5 s, then 30 times a second, until release, the cursor leaving the button, a breakpoint or an error. Enter or Space on a focused step button steps once. The state message sits in the middle (`Running`), in silk, with no colour: state is words, not a colour.
+- **Picture caption**: `256 x 240 at 3x`, and `[#]` cycles the grid overlay: off, tiles, pixels, tiles and pixels. The pixel grid darkens the last screen pixel of each Dot; the tile grid marks the background's tile edges, which move with the scroll each Scanline was drawn with, darkening light colours and lightening dark ones so it shows on any game colour. The caption names the grid that is on. Debugger view only, never the Console view.
 - **Disassembly**: `▶` is PC; `●` a breakpoint, in silk, since fault red is for errors only (click a line's gutter to toggle, as now). The wireframe leaves out the instruction bytes; at 384 px there is room for them (`AD 02 20`) between the address and the mnemonic.
 - **Value flash**: after a step, a changed register's value flashes in its chip's colour and fades (600 ms). So after `LDA $2002` you see A flash yellow and, because reading PPUSTATUS clears its vblank flag and resets W, the PPU's W flashes cyan if it was 1.
 
@@ -610,7 +610,7 @@ Each tray's title is a control: clicking it collapses the tray to its 24 px spin
 
 Below 2x with everything open, the picture goes to 1x and the caption says `Make the window larger for 2x.` above `256 x 240 at 1x` (and offers collapsing a tray, once that is built). It never resizes the window (ADR 0008).
 
-**As built (#281)**, with every tray open, by the inside height of a window at least 1568 px wide:
+**As built**, with every tray open, by the inside height of a window at least 1568 px wide:
 
 | Height | Picture | PPU tray |
 |---|---|---|
@@ -686,5 +686,5 @@ Where it strains (for later Systems, not the NES):
   | bezel colour on a selected key | 7.1:1 |
 
   Dim passes on a tray because the tray is darker than the flat bezel was (`#34414C`). A changed value's flash is the exception: it starts at 2.4:1 to 3.9:1 behind its text, and fades past 4.5:1 within about 0.2 s.
-- **The tile grid follows the background's scroll, not the screen** (settled, #167). Once a game scrolls, its background tiles sit up to 7 Dots off the screen's 8 Dot grid, and a split screen (the status bar in Super Mario Bros.) scrolls each part differently. A grid that marks real tile edges needs the scroll on each Scanline, and the raster ruler's ticks need the register writes. Neither is state, so the PPU reports both to an optional observer, added in milestone 5 (ADR 0009). The tile grid now follows each Scanline's drawn scroll, and falls back to the screen's grid where the background is off.
-- **ASCII can't show colour, type or motion.** This document settles structure. The palette and type were confirmed on a rendered still of 4.8 in the real fonts and colours, drawn by [UI substrate](https://github.com/seanscott00/kablaam-emu/issues/149) (`cmd/ui-substrate-prototype/stills/debugger-view-4.8-confirmed.png` on the branch `prototype/ui-substrate`, never merged).
+- **The tile grid follows the background's scroll, not the screen** (settled). Once a game scrolls, its background tiles sit up to 7 Dots off the screen's 8 Dot grid, and a split screen (the status bar in Super Mario Bros.) scrolls each part differently. A grid that marks real tile edges needs the scroll on each Scanline, and the raster ruler's ticks need the register writes. Neither is state, so the PPU reports both to an optional observer, added in milestone 5 (ADR 0009). The tile grid now follows each Scanline's drawn scroll, and falls back to the screen's grid where the background is off.
+- **ASCII can't show colour, type or motion.** This document settles structure. The palette and type were confirmed on a rendered still of 4.8 in the real fonts and colours, drawn by a prototype.

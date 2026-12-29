@@ -1,6 +1,6 @@
 # Play first, one design language across Systems
 
-The Frontend is a player first. The Debugger is a fundamental part of it, but it is hidden until asked for. The Frontend should also be usable by people who didn't build it. And although the NES is the only System this plan builds, the Frontend and Debugger are designed as one tool shared across Systems (Game Boy, GBA, SNES, N64, PS1, DS). Each System supplies its own picture, input, frame art and Debugger panels inside a shared frame, layout and look. The aim is that opening the Debugger on a PS1 game feels like the same tool as on an NES game. We decided this before building more panels (#141) so that later Systems and the player-facing flow don't force a rebuild.
+The Frontend is a player first. The Debugger is a fundamental part of it, but it is hidden until asked for. The Frontend should also be usable by people who didn't build it. And although the NES is the only System this plan builds, the Frontend and Debugger are designed as one tool shared across Systems (Game Boy, GBA, SNES, N64, PS1, DS). Each System supplies its own picture, input, frame art and Debugger panels inside a shared frame, layout and look. The aim is that opening the Debugger on a PS1 game feels like the same tool as on an NES game. We decided this before building more panels so that later Systems and the player-facing flow don't force a rebuild.
 
 - **Flow**: the System picker, then that System's Console view, idling (for the NES, a TV on channel 3). A ROM is chosen from an in-app ROM browser or dropped on the window. The screen flashes to black and the System powers on. Choosing a new ROM powers off and goes back to the idle screen first. The System picker is designed now and built when a second System exists. Until then the Frontend starts at the NES's idle TV.
 - **Console view**: the default view. It shows the picture inside an original TV or handheld frame, with display effects (CRT filter, screen curve, scanlines) that the player can turn down or off. The frames copy no real hardware's logos or trade dress, and their licence is recorded next to the art files.
@@ -12,7 +12,7 @@ The Frontend is a player first. The Debugger is a fundamental part of it, but it
 
 - **Debugger first, for the author alone**: the draft brief. It is simpler, but it builds the wrong product if the Frontend is ever shared, and every panel would need redesigning for strangers later.
 - **NES-only vernacular** (the 2C02 palette, CHR sheets as the whole look): strong for one System, but it doesn't carry over to a PS1 or DS.
-- **The window grows as trays open** (ADR 0007, #119): keeps the picture still, but can't work in fullscreen, and two behaviours would have to be maintained.
+- **The window grows as trays open** (ADR 0007): keeps the picture still, but can't work in fullscreen, and two behaviours would have to be maintained.
 
 ## Consequences
 

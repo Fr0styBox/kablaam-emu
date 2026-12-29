@@ -9,7 +9,7 @@
     "feedback_links": false,
     "repository": {
       "url": "https://github.com/seanscott00/kablaam-emu.git",
-      "revision": "586ad6cb93f010df03a887c90a674172b342d1c1"
+      "revision": "5d19130b9faf505149bda2539801ba16da9ffec7"
     },
     "output": "docs/atlas/smb-frame-clock.html",
     "evidence": "measured",

@@ -53,7 +53,7 @@ The main simplifications, each also noted on its page:
 
 To bring `growth.html` up to date, run `go run ./docs/atlas/src/growth` from the repository root. It rereads the git history, so run it on `main`. The parts, wires and captions are in `src/growth/growth.json`, and the page itself is `src/growth/page.html`. It stops with an error if a file belongs to no part. Commits are named by hash, so rewriting history would break the captions. It doesn't draw the atlas's own files.
 
-The other pages describe commit `586ad6c`, at the end of milestone 8. `src/` holds the source of each of them as JSON; the HTML is generated from it by the Archify skill, so edit the JSON and never the HTML.
+The other pages describe commit `5d19130`, at the end of milestone 8. `src/` holds the source of each of them as JSON; the HTML is generated from it by the Archify skill, so edit the JSON and never the HTML.
 
 1. Edit `src/<page>.json`. If the code moved, set `meta.repository.revision` to the new commit and correct the `sources` line numbers.
 2. Run `node <archify>/bin/archify.mjs finalize <diagram_type> src/<page>.json <temp folder>/<page>.html --repo-root <repo> --quality showcase --json`.

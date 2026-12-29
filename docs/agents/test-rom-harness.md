@@ -1,6 +1,6 @@
 # Test-ROM harness
 
-How the **Test-ROM harness** runs community test ROMs against the Core. Decided in [Test-ROM harness design](https://github.com/seanscott00/kablaam-emu/issues/8). Which ROMs gate which phase: [Community test-ROM catalogue](https://github.com/seanscott00/kablaam-emu/issues/3).
+How the **Test-ROM harness** runs community test ROMs against the Core. Which ROMs gate which milestone: `docs/plan/milestones.md`.
 
 ## Ownership and growth
 

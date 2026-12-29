@@ -1,6 +1,6 @@
 # Unit of work wrap-up
 
-How a Unit of work goes from its last ticked Test list item to an open PR. Decided after [Read-modify-write](https://github.com/seanscott00/kablaam-emu/issues/24).
+How a Unit of work goes from its last ticked Test list item to an open PR.
 
 ## When
 
@@ -20,10 +20,6 @@ The wrap-up starts when the author asks for it ("wrap up", "finish up", or simil
 Steps 1–3 run even when the Unit's code is already committed (at mechanism boundaries, or because the author asked for an early commit). Review the whole Unit's diff against `main`, and commit any refactor on its own. Skip the review only when the author says so.
 
 The author's uncommitted work stays in the working tree for the whole wrap-up. To run something against `main`, check it out beside the tree with `git worktree add <scratch> main`, so nothing in it is stashed or switched away.
-
-If the author struggled with a Go topic during the Unit, deepen that part of `$KABLAAM_NOTES/idiomatic-go.md`, project-agnostic as always, and say so in the PR body.
-
-The wrap-up leaves the Wayfinder map (#1) alone; Gate close updates it (see `docs/agents/milestone-kickoff.md`).
 
 ## Comment pass
 
