@@ -3,6 +3,9 @@
 //
 //	go run ./cmd/release -version v1 -out <folder>
 //
+// The release workflow runs it on each push to a release branch
+// (docs/agents/releases.md).
+//
 // It writes <folder>/kablaam-v1-windows-amd64.zip, from the files as they are now,
 // committed or not. The .exe has no console window, and carries its version and an
 // icon, which Ebitengine gives the window too. It isn't signed.

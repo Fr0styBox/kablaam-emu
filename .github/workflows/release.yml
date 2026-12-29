@@ -1,0 +1,68 @@
+# Pushing a branch named release/<version>, such as release/v1, checks it, builds
+# the Windows download, and drafts a GitHub release with it. Publishing the draft,
+# which makes the tag, is done by hand. See docs/agents/releases.md.
+name: release
+
+on:
+  push:
+    branches: ["release/v*"]
+
+# A newer push replaces the draft, so an older run has nothing left to do.
+concurrency:
+  group: ${{ github.ref }}-release
+  cancel-in-progress: true
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: check
+    # The build works on any OS. Windows lets it run the .exe it made.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to draft the release
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Name the version
+        run: echo "VERSION=${GITHUB_REF_NAME#release/}" >> "$GITHUB_ENV"
+
+      # A version that is out can't change under those who have it.
+      - name: Refuse a version already published
+        run: |
+          if [[ "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" == false ]]; then
+            echo "::error::$VERSION is already published; cut release/<next version> instead"
+            exit 1
+          fi
+
+      - name: Build
+        run: go run ./cmd/release -version "$VERSION" -out dist
+
+      - name: Run what was built
+        run: |
+          mkdir unzipped
+          # Windows' tar reads zips. The runner's Git Bash has no unzip.
+          /c/Windows/System32/tar.exe -xf "dist/kablaam-$VERSION-windows-amd64.zip" -C unzipped
+          got="$("unzipped/kablaam-$VERSION/kablaam.exe" -version)"
+          echo "$got"
+          [[ "$got" == "kablaam $VERSION" ]]
+
+      - name: Draft the release
+        run: |
+          if gh release view "$VERSION" --json isDraft >/dev/null 2>&1; then
+            gh release delete "$VERSION" --yes
+          fi
+          gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "kablaam $VERSION" \
+            --notes "Extract the zip and run kablaam.exe. README.txt, inside, has the controls and what it plays. No ROMs are included." \
+            "dist/kablaam-$VERSION-windows-amd64.zip"

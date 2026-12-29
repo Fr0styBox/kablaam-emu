@@ -27,6 +27,7 @@ Subagents (launching several Tooling issues at once, a retro's log readers, or a
 Test-ROM harness (manifest, judges, Gates vs Landmarks, what it needs from the Core): see `docs/agents/test-rom-harness.md`.
 Game acceptance checks (routes, Replays, ROM dumps): see `docs/agents/game-acceptance-checks.md`.
 Starting or closing a milestone (Units of work, the Gate issue, Tooling issues, Gate close): see `docs/agents/milestone-kickoff.md`.
+Releases (cutting a `release/<version>` branch, the draft, fixes): see `docs/agents/releases.md`.
 Author's notes: `KABLAAM_NOTES` names a folder outside the repo, holding the author's Go reference (`idiomatic-go.md`) and the Story notes (`story/`). Edits there need no branch or PR. If the variable is unset or the folder is missing, say so and carry on without it; don't recreate the files in the repo.
 Story notes (one per milestone, agent-written at Gate close, material for a possible video after v1): see `$KABLAAM_NOTES/story/README.md`.
 
