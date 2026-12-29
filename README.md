@@ -53,6 +53,10 @@ The command's documentation, in [cmd/kablaam/main.go](cmd/kablaam/main.go), cove
 
     go run ./cmd/release -version v1 -out <folder>
 
+## What's next
+
+More cartridge types, saves, and in time perhaps more consoles. The [roadmap](ROADMAP.md) has the plan, and what kablaam will never be.
+
 ## How it was made
 
 The author wrote the emulator's core by hand: the CPU, PPU, APU, bus and cartridges, all under `nes/`. AI agents wrote its tests and comments, and much of the tooling around it, such as the window and the debugger.
