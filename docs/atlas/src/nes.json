@@ -428,7 +428,7 @@
       "id": "history",
       "type": "external",
       "label": "How it was built",
-      "sublabel": "537 commits, animated",
+      "sublabel": "commit by commit, animated",
       "drilldowns": [
         {
           "href": "growth.html",

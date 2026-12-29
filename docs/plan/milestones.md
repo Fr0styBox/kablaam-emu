@@ -4,7 +4,7 @@ The phased order the Core is built in, from an empty repo to all five **Target g
 
 ## On GitHub
 
-- Each milestone below is one **GitHub Milestone**. All of them exist from the start, each with a one-line description linking to its section here.
+- Each milestone below is one **GitHub Milestone**. Those from 9 on are in this repo, and the finished ones in the private archive (`docs/agents/issue-tracker.md`, *Older issues*). Each has a one-line description linking to its section here.
 - When the author starts a milestone, its issues are created, following `docs/agents/milestone-kickoff.md`:
   - one **Gate issue**, whose task list is the milestone's Gates (ROMs, or for a game milestone, its route). It closes last, and the Milestone closes with it.
   - one `ready-for-human` issue per **Unit of work**, holding its **Test list** (see `docs/agents/unit-tests.md`).
@@ -12,7 +12,7 @@ The phased order the Core is built in, from an empty repo to all five **Target g
 - One **GitHub Project** board spans all issues, using only the built-in Status field (Todo / In progress / Done), grouped by Milestone.
 - Tooling has no milestones of its own. Each piece is listed under the milestone that first needs it.
 - A Gate stays a Gate for every later milestone. Landmarks run but never fail (see the harness doc).
-- **Decide first** lists the planning tickets (Wayfinder map sub-issues) that must be closed before the milestone's kickoff, because they shape its seams or Tooling. They can be picked up any time before then. When a ticket closes and moves another one's deadline, update these lines.
+- **Decide first** lists the planning tickets that must be closed before the milestone's kickoff, because they shape its seams or Tooling. They can be picked up any time before then. When a ticket closes and moves another one's deadline, update these lines.
 
 ## 1. CPU
 
@@ -137,6 +137,18 @@ PRG and CHR banking, mirroring, PRG-RAM protect, the Scanline IRQ counter: the A
 Work for once the five Target games are playable. Nothing here is scheduled; each entry links notes to check at its kickoff.
 
 - **NES Radar**: run [NES Radar](https://github.com/k6lcm/nes-radar), a live air-traffic scope fed by a nesp32 on controller port 2. Needs CNROM, a port device on the `Console` that sees controller-port accesses at their exact CPU cycle, and a software nesp32 as Tooling. Its ROM joins the manifest as a Landmark. Notes: [`nes-radar.md`](nes-radar.md).
+
+## Out of scope
+
+- Mappers beyond NROM, MMC1 and MMC3. More may follow the Destination.
+- Other Systems (SNES, GBA). The layout leaves room for them beside `nes/`, and the design language is shared (ADR 0008), but nothing is built.
+- Installers and key rebinding.
+- PAL and other non-NTSC regions.
+- Netplay.
+- Circuit-level accuracy (ADR 0001).
+- Unofficial opcodes: no Target game needs them, and their tests stay Landmarks.
+
+A cycle-exact CPU would be an effort of its own, marked by the Landmark ROMs (ADR 0002).
 
 ## Deferred
 

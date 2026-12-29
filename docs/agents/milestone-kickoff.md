@@ -21,6 +21,7 @@ How a milestone from `docs/plan/milestones.md` is broken into issues when the au
 - **Unit of work**: labelled `ready-for-human`, with the scope only. The Test list is proposed when the author picks the Unit (`CLAUDE.md`, *Test-first loop*), so it can reuse names that earlier Units approved.
 - **Tooling**: labelled `ready-for-agent`, with what it builds and which Gate or Unit needs it.
 - **Gate issue**: a task list with one checkbox per Gate on the milestone's `milestones.md` line, including a "unit tests" Gate. The agent ticks a Gate only after it has seen it pass. The Gate issue closes last (see **Closing a Gate**), and the GitHub Milestone closes with it.
+- **Ordered checklist**: under **Recommended order**, one flat numbered list in dependency order, each line naming its direct blockers (`4. [ ] #283 ... (needs #282)`). When an issue is added, rebuild the whole list, so that every issue still comes after the ones it needs.
 - **Flowchart**: the Gate issue's **Recommended order** section opens with a Mermaid `flowchart TD` of the milestone's issues, above the ordered checklist.
   - One box per issue (`283["#283 Control strip"]`), and one arrow per `blocked_by` edge, blocker to blocked. Leave out an arrow that a longer path already implies.
   - Colour closed issues green (`:::done`) and open issues with no open blocker amber (`:::ready`). Blocked issues keep the default colour. One line under the chart says so.
@@ -47,7 +48,8 @@ The author asks for it once the last sub-issue's PR is merged. It runs in a plai
    - Sub-issues closed: #a, #b, ...
    ```
 4. **Close the Milestone**: `gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed`, with the number from `gh api repos/{owner}/{repo}/milestones --jq '.[] | {number, title}'`. If the issues sit on a GitHub Project, check each one's Status reads Done.
-5. **Offer the retro**: `/mattpocock-skills:retro` with "Milestone <N> retro: read the session logs that worked the milestone's issues, one agent per session, then merge the findings by severity". Brief the agents as in `docs/agents/subagents.md`.
+5. **Refresh the atlas**: on `main`, `go run ./docs/atlas/src/growth`, and commit the result on the retro's branch.
+6. **Offer the retro**: `/mattpocock-skills:retro` with "Milestone <N> retro: read the session logs that worked the milestone's issues, one agent per session, then merge the findings by severity". Brief the agents as in `docs/agents/subagents.md`.
 
 ## Worked example: milestone 1 (CPU)
 
