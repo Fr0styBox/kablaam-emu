@@ -12,6 +12,10 @@ Quirks of the author's Windows machine that every session can hit, Core or Tooli
 - **Run `scripts/check.sh` from the Bash tool.** PowerShell has no `bash` on its PATH.
 - **Single-quote PowerShell arguments that contain `$`**, such as a tick prefix `'STA $4014'`: double quotes interpolate `$4014` as a variable.
 - **Run `git commit`, `cmd/tick` and `scripts/check.sh` unpiped, with their output showing.** A pipe into `tail`, `head` or `grep` returns that command's exit status, so `tick ... | tail -1 && git commit` commits after a failed tick, and `>/dev/null` hides a hook failure. For short output use `scripts/check.sh -q`.
+- **A `cd` can carry over to the next command.** Use absolute paths, `git -C <path>`, or a subshell `( cd <path> && ... )`.
+- **Keep one command's output under about 25 KB**, or it may come back cut off. Check a file with `wc -c` first. Search with `git grep -- '*.md' '*.go'`: a plain `grep -r` also reads the worktrees and the 1 MB pages in `docs/atlas`.
+- **Avast blocks scratch PowerShell scripts that call Windows APIs** (`Add-Type` with P/Invoke), and shows the author an alarm. Test such things from Go, or leave them to the author as a smoke test.
+- **Python has no Pillow.** Inspect images with a small Go program (`image/png`).
 - **Process substitution `<(...)` fails as a file argument** (`git diff --no-index <(git show ...)` gives `Could not access '/proc/...'`). Write a temp file in the scratchpad instead.
 - **Git Bash `curl` fails TLS verification**, because Avast intercepts TLS with its own certificate. From Git Bash call `/c/Windows/System32/curl.exe` by its full path (plain `curl.exe` there is still Git's), or use `curl.exe` from PowerShell, `gh api`, or Go (as `cmd/fetchtestdata` does).
 
