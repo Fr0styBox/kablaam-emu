@@ -41,5 +41,9 @@ testdata/cache/
 # Delve debug binaries left by VS Code
 __debug_bin*
 
+# Blender scenes: the build scripts make them, and they hold the folder's path
+*.blend
+*.blend1
+
 # Frames the Test-ROM harness writes as PNGs
 testdata/out/
