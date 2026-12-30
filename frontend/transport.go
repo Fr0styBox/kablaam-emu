@@ -101,8 +101,10 @@ func (g *Game) loadReplay(file string) (*replay.Replay, error) {
 	return r, nil
 }
 
-// restart powers the Console on again, with a run control that runs: a
-// Replay counts Frames from power-on. Breakpoints stay.
+// restart powers the Console on again with a fresh cartridge built from the
+// ROM, so PRG-RAM and CHR-RAM start zeroed as on a first power-on, and with a
+// run control that runs: a Replay counts Frames from power-on. Breakpoints
+// stay.
 func (g *Game) restart() {
 	g.stopDrop()
 	breakpoints := g.debugger.Run.Breakpoints()
@@ -110,6 +112,11 @@ func (g *Game) restart() {
 	for _, pc := range breakpoints {
 		g.debugger.Run.AddBreakpoint(pc)
 	}
+	cart, err := loadROM(g.rom)
+	if err != nil {
+		panic(err) // plugIn only stores a ROM that loaded
+	}
+	g.cart = cart
 	g.powerOn()
 }
 

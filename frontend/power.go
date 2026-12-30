@@ -99,6 +99,7 @@ func loadROM(rom []byte) (cartridge.Mapper, error) {
 // plugIn puts cart, loaded from rom, in the Game with the power off.
 func (g *Game) plugIn(name string, cart cartridge.Mapper, rom []byte) {
 	g.cart = cart
+	g.rom = rom
 	g.romHash, _ = replay.HeaderlessSHA256(rom) // a ROM that loaded hashes
 	g.title = Title(name)
 }
@@ -109,7 +110,7 @@ func (g *Game) plugIn(name string, cart cartridge.Mapper, rom []byte) {
 // player's settings, mutes and open trays stay.
 func (g *Game) unplug() {
 	g.stopDrop()
-	g.Console, g.cart, g.loadErr = nil, nil, nil
+	g.Console, g.cart, g.rom, g.loadErr = nil, nil, nil, nil
 	g.picture = nil
 	g.power = powerSequence{}
 	g.debugger.Run = debugger.RunControl{}

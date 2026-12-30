@@ -68,6 +68,7 @@ type Game struct {
 	shimmerTick uint64 // the ticks run, which move the Console view's shimmer and snow
 
 	loadErr   error              // why the ROM didn't load; nil if it did
+	rom       []byte             // the iNES file of the cartridge in; nil with the power off
 	chars     []rune             // the characters typed this tick, reused from tick to tick
 	padIDs    []ebiten.GamepadID // the connected gamepads, reused from tick to tick
 	tabs      int                // Tab presses a Shot has asked for, one a tick once the trays are open or the strip shows
