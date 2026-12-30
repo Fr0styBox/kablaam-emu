@@ -1,4 +1,4 @@
-# kablaam
+# KablaamEmu
 
 An NES emulator for Windows that plays your games on an old wooden TV. Behind the TV is a debugger, which shows what the console is doing as it runs.
 
@@ -55,7 +55,7 @@ The command's documentation, in [cmd/kablaam/main.go](cmd/kablaam/main.go), cove
 
 ## What's next
 
-More cartridge types, saves, and in time perhaps more consoles. The [roadmap](ROADMAP.md) has the plan, and what kablaam will never be.
+More cartridge types, saves, and in time perhaps more consoles. The [roadmap](ROADMAP.md) has the plan, and what KablaamEmu will never be.
 
 ## How it was made
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-What kablaam is, where it's going, and what it will never be. This is a hobby project, so there are no dates, and plans can change.
+What KablaamEmu is, where it's going, and what it will never be. This is a hobby project, so there are no dates, and plans can change.
 
 ## What it is
 
@@ -52,7 +52,7 @@ I may not get to all of these, or any of them. Other emulators already play thei
 - PAL and other non-NTSC consoles.
 - Online play.
 - An installer. Extracting a zip is enough for now.
-- Circuit-level emulation. kablaam reproduces what the console does, not how its circuits do it. I might try the other approach one day, but it would be a rewrite or a separate emulator.
+- Circuit-level emulation. KablaamEmu reproduces what the console does, not how its circuits do it. I might try the other approach one day, but it would be a rewrite or a separate emulator.
 
 ## What it will never be
 
