@@ -97,9 +97,9 @@ The Frontend becomes a player: the Console view of `docs/design/ui.md` (4.2–4.
 
 The shift-register interface, PRG and CHR banking modes, runtime mirroring control, PRG-RAM enable.
 
-- **Gates**: MMC1 unit tests; Holy Mapperel, mapper-1 build; instr_test-v5 `official_only.nes`.
+- **Gates**: MMC1 unit tests; Holy Mapperel `M1_P128K_C128K_S8K` (CHR-ROM) and `M1_P128K_CR8K` (CHR-RAM, as Metroid, Zelda and Final Fantasy use); instr_test-v5 `official_only.nes`.
 - **Excluded**: `MMC1_A12` (an interactive demo with no result).
-- **Tooling**: none.
+- **Tooling** (all added at the kickoff): the MMC1 ROMs' manifest entries; the Frontend tests that use mapper 1 as their unsupported Mapper, moved to another; a fresh cartridge when Record or Play restarts the Console, so that no bank or RAM carries over from the game before it.
 
 ## 10. Metroid
 
@@ -109,7 +109,7 @@ The shift-register interface, PRG and CHR banking modes, runtime mirroring contr
 ## 11. The Legend of Zelda
 
 - **Gates**: the Zelda route, including the Battery save across a power cycle.
-- **Tooling**: Battery save files.
+- **Tooling**: Battery save files; a Replay's power cycle, in the Frontend and in `PlayGame`, on a fresh cartridge that keeps only the Battery save RAM (added at the milestone 9 kickoff: until then it reuses the cartridge, MMC1's registers included).
 - **Decide first**: [Battery save handling](https://github.com/seanscott00/kablaam-emu/issues/1) (#1).
 
 ## 12. Final Fantasy
@@ -186,3 +186,7 @@ Behaviour no milestone builds, because no Gate or Target game needs it and no te
 - **Reads repeated by DMC DMA**: a fetch that lands on a `$2007` read repeats it, so the VRAM address moves twice (the `$4016`/`$4017` case is the entry above). No Target game relies on it and no Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 8 kickoff.
 - **The cycle a `$4015` write's first DMC fetch lands**: 2-3 cycles after the write on hardware (dmc_tests latency). Under ADR 0002 it lands in the write's catch-up. No Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 8 kickoff.
 - **Expansion audio** (VRC6, MMC5, FDS and the like): none of the Mappers in milestones 1 to 14 has it. MMC5's comes with that Mapper (*After the Destination*). Left out at the milestone 8 kickoff.
+- **MMC1 writes on consecutive CPU cycles**: MMC1 ignores the second, which a read-modify-write instruction's double write produces, except that a bit 7 reset always counts. A Mapper isn't told the cycle of a write, so it would need an interface change. No Gate checks it. NESdev names Bill & Ted's Excellent Adventure and Shinsenden as relying on it. Bring it in when a Target game is seen to need it. Left out at the milestone 9 kickoff.
+- **MMC1 boards with 512 KiB of PRG-ROM or banked PRG-RAM** (SUROM, SOROM, SXROM): the CHR bank registers' upper bits choose the 256 KiB half and the PRG-RAM bank. No Target game uses them. `Load` refuses the 512 KiB ROMs. An iNES 1.0 header can't tell a banked-RAM board apart, so such a game gets 8 KiB. Holy Mapperel's `M1_P512K` builds check them. Bring them in when one of those is promoted to a Gate. Left out at the milestone 9 kickoff.
+- **SNROM's PRG-RAM disable in 4 KiB CHR mode**: there the disable follows whichever CHR bank register the PPU's fetch selects, so `$C000` bit 4 counts too. Only `$A000` bit 4 is built. No Gate checks the rest. Bring it in when a Target game is seen to need it. Left out at the milestone 9 kickoff.
+- **MMC1A and the fixed 32 KiB PRG boards** (SEROM, SHROM, SH1ROM): MMC1A can't disable PRG-RAM and uses the PRG bank register's bit 3 differently; the fixed boards ignore that register. An iNES 1.0 header identifies neither. No Gate checks them. Bring them in when a game is seen to need one. Left out at the milestone 9 kickoff.
