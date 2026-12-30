@@ -134,21 +134,32 @@ PRG and CHR banking, mirroring, PRG-RAM protect, the Scanline IRQ counter: the A
 
 ## After the Destination
 
-Work for once the five Target games are playable. Nothing here is scheduled; each entry links notes to check at its kickoff.
+Work for once the five Target games are playable, in the order the author plans it (`ROADMAP.md`). None of it has a milestone, Gates or a kickoff yet. After the last item the NES is finished.
 
-- **NES Radar**: run [NES Radar](https://github.com/k6lcm/nes-radar), a live air-traffic scope fed by a nesp32 on controller port 2. Needs CNROM, a port device on the `Console` that sees controller-port accesses at their exact CPU cycle, and a software nesp32 as Tooling. Its ROM joins the manifest as a Landmark. Notes: [`nes-radar.md`](nes-radar.md).
+1. **UxROM** (mapper 2), with Contra as its game.
+2. **A second controller and key rebinding.** The controller is the port 2 part of *Other port devices* under Deferred.
+3. **CNROM** (mapper 3).
+4. **macOS and Linux builds.**
+5. **Accuracy**: the unofficial opcodes, then cycle-exact timing, measured by AccuracyCoin. A target score is set at its kickoff, so the phase has an end. **Decide first**: what replaces ADR 0002's timing model, and how far ADR 0001 still limits detail to what games need. New timing can change frame hashes, so some Replays may need recording again.
+6. **MMC2** (mapper 9, Punch-Out!!) and **MMC5** (mapper 5, Castlevania III, with its expansion audio). **Decide first**: what the PPU reports to the cartridge. ADR 0005 reports only A12, and MMC2 latches on particular pattern addresses.
+
+Later, and only a wish: other Systems, with the System picker (ADR 0008) drawn as shelves of consoles. The picker is built with the second System.
+
+**NES Radar** ([k6lcm/nes-radar](https://github.com/k6lcm/nes-radar)) may become a separate project of the author's, outside this repo. It would need CNROM, and a port device on the `Console` that sees controller-port accesses at their exact CPU cycle. Notes: [`nes-radar.md`](nes-radar.md).
+
+## Releases
+
+- **v1**: milestone 8.5.
+- **v2**: after milestone 12. Not sooner, because from milestone 9 until Battery saves arrive in 11, Zelda could start but not keep a save.
+- **v3**: after milestone 14 and its Save states.
 
 ## Out of scope
 
-- Mappers beyond NROM, MMC1 and MMC3. More may follow the Destination.
-- Other Systems (SNES, GBA). The layout leaves room for them beside `nes/`, and the design language is shared (ADR 0008), but nothing is built.
-- Installers and key rebinding.
+- Mappers other than 0 to 5 and 9.
+- Installers.
 - PAL and other non-NTSC regions.
 - Netplay.
-- Circuit-level accuracy (ADR 0001).
-- Unofficial opcodes: no Target game needs them, and their tests stay Landmarks.
-
-A cycle-exact CPU would be an effort of its own, marked by the Landmark ROMs (ADR 0002).
+- Circuit-level accuracy (ADR 0001). It would be a rewrite or a second emulator.
 
 ## Deferred
 
@@ -157,7 +168,7 @@ Behaviour no milestone builds, because no Gate or Target game needs it and no te
 - **PPU state on reset**: `Console.Reset` clears `$2000` and `$2001`, and the PPU ignores writes to `$2000`, `$2001`, `$2005` and `$2006` until the end of the first vblank (about 29,658 CPU cycles). The Target games wait two vblanks after reset, so neither changes what they do, and the pinned blargg mirror has no ROM for it (`cpu_reset` and `apu_reset` cover only their own components). Bring it in when a Replay that resets misbehaves, or when a ROM that tests it is found. Left out at the milestone 3 kickoff.
 - **Greyscale** (`$2001` bit 0): no Gate ROM checks it. Bring it in when a Target game or a Gate ROM is seen to use it. Left out at the milestone 4 kickoff.
 - **`$2007` accesses during rendering**: on hardware they move V by both the coarse X and the Y increment at once. No Target game relies on it and no Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 4 kickoff.
-- **Four-screen mirroring**: needs extra nametable RAM on the cartridge, which none of the in-scope Mappers has. Single-screen mirroring arrives with MMC1 (milestone 9). Left out at the milestone 4 kickoff.
+- **Four-screen mirroring**: needs extra nametable RAM on the cartridge, which none of the Mappers in milestones 1 to 14 has. Single-screen mirroring arrives with MMC1 (milestone 9). Left out at the milestone 4 kickoff.
 - **The sprite overflow bug**: past the eighth sprite on a Scanline, hardware evaluation steps through OAM diagonally, so the overflow flag gives false positives and negatives. No Target game relies on it; sprite_overflow_tests 4-Obscure checks it and stays a Landmark. Bring it in when that ROM is promoted to a Gate. Left out at the milestone 5 kickoff.
 - **The overflow flag's exact Dot**: the flag is set during the previous Scanline's evaluation, at a Dot that depends on where the ninth sprite sits in OAM. sprite_overflow_tests 3-Timing checks it and stays a Landmark. Bring it in when that ROM is promoted. Left out at the milestone 5 kickoff.
 - **OAMADDR during rendering**: hardware resets it to 0 on Dots 257–320 of each rendering Scanline, and a Frame that starts rendering with OAMADDR at 8 or more copies part of OAM over its first 8 bytes. The Target games write `$2003` before each OAM DMA. Bring it in when a Target game or a Gate ROM is seen to need it. Left out at the milestone 5 kickoff.
@@ -170,8 +181,8 @@ Behaviour no milestone builds, because no Gate or Target game needs it and no te
 - **Unofficial opcode timing**: instr_timing 1 times the unofficial opcodes, which the CPU doesn't run. It stays a Landmark. Left out at the milestone 6 kickoff.
 - **Controller open bus**: reads of `$4016` and `$4017` return 0 in bits 1-7; on hardware the upper bits come from open bus (usually `$40`). The AccuracyCoin scorecard may count it, but it is a Landmark, and no Target game relies on it. Bring it in when a Gate ROM or Target game needs it. Left out at the milestone 7 kickoff.
 - **Controller reads during DMC DMA**: on hardware a DMC fetch that lands on a `$4016` read clocks the shift register an extra time and drops a bit. DMC DMA arrives in milestone 8, and no Gate checks this. Bring it in when a Target game is seen to misread its input. Left out at the milestone 7 kickoff.
-- **Other port devices**: a second controller, the Zapper, the Four Score and Famicom expansion devices. The routes are one-player, so port 2 reads as unconnected. NES Radar (*After the Destination*) brings the first port device. Left out at the milestone 7 kickoff.
+- **Other port devices**: a second controller, the Zapper, the Four Score and Famicom expansion devices. The routes are one-player, so port 2 reads as unconnected. The second controller is planned (*After the Destination*); the rest are not. Left out at the milestone 7 kickoff.
 - **DMC DMA's exact stall**: on hardware a DMC fetch stalls the CPU 1-4 cycles, by alignment and by whether the CPU is reading or writing. ADR 0002 fixes it at 4. No Gate checks it (dmc_dma_during_read4 is not in the manifest). Bring it in with a cycle-exact CPU, or when a Target game is seen to need it. Left out at the milestone 8 kickoff.
 - **Reads repeated by DMC DMA**: a fetch that lands on a `$2007` read repeats it, so the VRAM address moves twice (the `$4016`/`$4017` case is the entry above). No Target game relies on it and no Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 8 kickoff.
 - **The cycle a `$4015` write's first DMC fetch lands**: 2-3 cycles after the write on hardware (dmc_tests latency). Under ADR 0002 it lands in the write's catch-up. No Gate checks it. Bring it in when a ROM that tests it is promoted to a Gate. Left out at the milestone 8 kickoff.
-- **Expansion audio** (VRC6, MMC5, FDS and the like): none of the in-scope Mappers has it. Left out at the milestone 8 kickoff.
+- **Expansion audio** (VRC6, MMC5, FDS and the like): none of the Mappers in milestones 1 to 14 has it. MMC5's comes with that Mapper (*After the Destination*). Left out at the milestone 8 kickoff.

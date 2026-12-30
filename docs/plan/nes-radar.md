@@ -1,6 +1,6 @@
 # NES Radar
 
-Notes for running [NES Radar](https://github.com/k6lcm/nes-radar) in this emulator, a follow-on for once the five Target games are playable (`milestones.md`, *After the Destination*). Nothing here is scheduled. These notes come from a cursory read of the ROM's repository (last pushed 2026-11-27) and of [nesp32](https://github.com/Armitage64/nesp32)'s link protocol (version 1). They are guesses to check before a kickoff, not decisions.
+Notes for running [NES Radar](https://github.com/k6lcm/nes-radar) in this emulator. It may become a separate project outside this repo, once the NES is finished (`milestones.md`, *After the Destination*). Nothing here is scheduled. These notes come from a cursory read of the ROM's repository (last pushed 2026-11-27) and of [nesp32](https://github.com/Armitage64/nesp32)'s link protocol (version 1). They are guesses to check before a kickoff, not decisions.
 
 ## What it is
 
@@ -12,7 +12,7 @@ Easier ways to show the same data exist. That is not the point.
 
 ### 1. CNROM (mapper 3): Core
 
-The ROM is CNROM: 32 KiB PRG fixed at `$8000`, 32 KiB CHR in four 8 KiB banks chosen by a write to `$8000–$FFFF` (`nes_radar/nes/cnrom256.cfg`). It is the simplest mapper after NROM: one cartridge Unit, plus the bus conflict CNROM boards have (the written value is ANDed with the ROM byte at that address). The plan's scope names only NROM, MMC1 and MMC3, and the map leaves room for more mappers as a later effort.
+The ROM is CNROM: 32 KiB PRG fixed at `$8000`, 32 KiB CHR in four 8 KiB banks chosen by a write to `$8000–$FFFF` (`nes_radar/nes/cnrom256.cfg`). It is the simplest mapper after NROM: one cartridge Unit, plus the bus conflict CNROM boards have (the written value is ANDed with the ROM byte at that address). CNROM is planned for after the five Target games.
 
 ### 2. Controller port 2 as a serial line: Core
 

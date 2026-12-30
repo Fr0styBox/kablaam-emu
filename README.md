@@ -1,4 +1,4 @@
-# kablaam
+# KablaamEmu
 
 An NES emulator for Windows that plays your games on an old wooden TV. Behind the TV is a debugger, which shows what the console is doing as it runs.
 
@@ -52,6 +52,10 @@ With Go installed, this plays a game from the source:
 The command's documentation, in [cmd/kablaam/main.go](cmd/kablaam/main.go), covers its flags and the debugger. This builds the Windows download:
 
     go run ./cmd/release -version v1 -out <folder>
+
+## What's next
+
+More cartridge types, saves, and in time perhaps more consoles. The [roadmap](ROADMAP.md) has the plan, and what KablaamEmu will never be.
 
 ## How it was made
 
